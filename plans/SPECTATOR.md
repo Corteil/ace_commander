@@ -19,7 +19,7 @@ Every device already sends everything to everyone (ESP-NOW and UDP are both broa
 | Where each player is, which way they point, speed, firing, dead | POSE, 15 a second each (`netplay.py`) |
 | The pirates and the convoy's escort | NPCS, 10 a second, from the host |
 | Scores, match time, result, flags, convoy and station energy, docked | STATE, 4 a second, from the host |
-| Missiles, hits, kills | MISSILE / GONE, HIT, KILLED |
+| Missiles (launch, target, end), hits, kills | MISSILE / GONE, HIT, KILLED (see Missiles) |
 | Rings, the convoy's place, the station | worked out from the mode and the match time (as every player does) |
 
 So **phase 1 sends nothing in flight**: no load on the radio and no change for the
@@ -74,6 +74,33 @@ Keys (keyboard or pad):
   - to the convoy or station when it is under attack;
   - otherwise OVERALL. It never stays on one player more than ~10 s.
 - **F:** leave.
+
+## Missiles (Brian: "also need to track misules")
+
+**How missiles work today:** the shooter sends MISSILE once, repeated against loss. It says
+where the missile starts, which way it points, and its target: a player, or one of the
+host's ships. From then on **the target's game flies it**, with the game's own homing
+(`duel._hear_missile`): a player flies the ones at them, and the host flies the ones at its
+pirates and the convoy. Nobody sends its position after the launch. GONE ends it, with why
+(hit, ECM, ran out).
+
+**The spectator (phase 1, no badge change)** flies its own copy of every missile:
+- from MISSILE's start and direction, with the same homing (`Game`'s missile steering, the
+  same `t` life), at the target's ship as the poses show it;
+- the target's dodging is in its poses, so the copy follows close to the real one;
+- GONE ends the copy wherever it is. A hit explodes at the target, and ECM explodes it
+  where it is.
+
+**What it shows:**
+- FOLLOW panes: missiles in 3D, as players see them.
+- The map: each missile a dot with a line to its target, in the shooter's colour.
+- The kill feed: "ALICE > BOB: MISSILE", then "HIT", "ECM" or "MISSED".
+- The director cuts to a missile's target while one is in flight at them.
+
+**If the copy drifts visibly** (a target that turns hard, a lost packet): in phase 2,
+which changes the badges anyway, the game flying a missile also sends MISSILE_AT, its
+position about 5 times a second (16 bytes, one packet for all its missiles). The spectator
+then pulls its copy to the real place. Measure the drift in phase 1 before adding it.
 
 ## Pi and PC only (except phase 2's small change)
 
