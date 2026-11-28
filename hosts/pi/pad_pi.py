@@ -327,7 +327,7 @@ class Pads:
         elif what == "ecm":
             g = getattr(self._game(), "game", None)
             if g is not None and g.rules.manual_ecm:
-                self._tap(KEYBOARD["E"])
+                self._tap(KEYBOARD["R"])    # Hardcore's ECM key (build 176; was E)
         elif what == "screens":
             self._next_screen()
         elif what == "screens_back":

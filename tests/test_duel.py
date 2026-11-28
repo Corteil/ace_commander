@@ -392,6 +392,30 @@ a.game.ecm_t = 0.0
 bs.tick(a, fresh=["B"])
 check("app: B fires the ECM in a duel, not the energy bomb (Brian)", a.game.ecm_t > 0
       and a.game.bombs == bombs and a.game.msg == "ECM", "%s %.2f" % (a.game.msg, a.game.ecm_t))
+# multiplayer: the ECM by hand (Brian: "auto makes the missiles pointless"), on R from a
+# keyboard; E stays speed up (build 176: it was the ECM, so the CardputerZero lost speed up)
+r = a.game.rules
+check("multiplayer: manual ECM, but missiles lock by themselves", r.manual_ecm and not r.missile_lock_required)
+a.game.ecm_t = 0.0
+bs.tick(a, fresh=["KEY_R"])
+check("multiplayer: R fires the ECM", a.game.ecm_t > 0)
+v = a.game.speed
+for _ in range(5):
+    bs.tick(a, held=["KEY_E"])
+check("multiplayer: E speeds up", a.game.speed > v, "%.1f -> %.1f" % (v, a.game.speed))
+# the pause menu has RETURN TO LOBBY in a multiplayer game (Brian, build 177)
+items = a._fitems_top()
+check("pause menu: RETURN TO LOBBY, before QUIT TO TITLE",
+      "RETURN TO LOBBY" in items and items.index("RETURN TO LOBBY") < items.index("QUIT TO TITLE"), str(items))
+a.paused = True
+a._fpick("RETURN TO LOBBY")
+bs.tick(a)
+check("RETURN TO LOBBY: in the lobby, not flying, not paused",
+      a.mode == "duel" and not a.dueling and not a.paused and a.duel.role == duel.LOBBY)
+for _ in range(5):
+    od.flight_step(og, DT)
+check("... and the other player is told we left", od.ended is not None, str(od.ended))
+check("... no RETURN TO LOBBY outside a multiplayer game", "RETURN TO LOBBY" not in a._fitems_top())
 a._to_title()
 bs.tick(a)
 check("app: to the title ends the duel", not a.dueling and not a.game.quiet and a.game.anchor is None)
@@ -436,6 +460,84 @@ b.draw(c)
 check("app join: HAL leaves, the guest is back in the lobby saying so",
       b.mode == "duel" and not b.dueling and b.duel.role == duel.LOBBY
       and "HOST LEFT" in [t[0] for t in c.texts], str([t[0] for t in c.texts]))
+
+# ---- practice's HARDCORE doesn't reach multiplayer (build 176: armed missiles needed T)
+h = ace_commander.AceCommander()
+h.p_hardcore = True
+h.game = None
+h._start_flight(False, duel=True)
+check("a multiplayer flight with practice HARDCORE on: standard rules",
+      not h.game.rules.hardcore and not h.game.rules.missile_lock_required)
+h.game = None
+h._start_flight(False)
+check("... while practice itself keeps its HARDCORE", h.game.rules.hardcore)
+
+# ---- B opens NETWORK INFO from the lobby, and B closes it (Brian: a button for it)
+bs.tick(b, fresh=["B"])
+check("lobby: B opens NETWORK INFO", b.d_info)
+bs.tick(b, fresh=["B"])
+check("NETWORK INFO: B closes it", not b.d_info and b.mode == "duel")
+c = bs.CountCtx()
+b.draw(c)
+check("lobby hints name B", "C: choose  B: network  F: back" in [t[0] for t in c.texts])
+
+# ---- NETWORK INFO (Brian, 2026-11-28): the lobby's last line; the link's own lines,
+# who is heard; on a badge on Wi-Fi C leaves it
+c = bs.CountCtx()
+b.draw(c)
+check("lobby: NETWORK INFO is its last line", "NETWORK INFO" in [t[0] for t in c.texts],
+      str([t[0] for t in c.texts]))
+left = []
+mine3.net_info = lambda: [("LINK: TEST", "ok"), ("CHANNEL: 6", "")]
+mine3.can_leave_wifi = lambda: not left
+mine3.leave_wifi = lambda: left.append(1)
+for _ in range(6):
+    if b.d_info:
+        break
+    bs.tick(b, fresh=["JOYUP"])         # up from HOST A GAME goes round to NETWORK INFO
+    if not b.d_info:
+        bs.tick(b, fresh=["CONFIRM"])
+check("lobby: C on NETWORK INFO opens it", b.d_info and b.duel.role == duel.LOBBY)
+c = bs.CountCtx()
+b.draw(c)
+got = [t[0] for t in c.texts]
+check("NETWORK INFO: the link's lines, who is heard, C to leave Wi-Fi",
+      "LINK: TEST" in got and "CHANNEL: 6" in got and any(t.startswith("HEARD: HAL") for t in got)
+      and any("LEAVE WI-FI" in t for t in got), str(got))
+bs.tick(b, fresh=["CONFIRM"])
+c = bs.CountCtx()
+b.draw(c)
+check("NETWORK INFO: C left Wi-Fi, and isn't offered again",
+      left == [1] and not any("LEAVE WI-FI" in t[0] for t in c.texts))
+bs.tick(b, fresh=["CANCEL"])
+check("NETWORK INFO: F back to the lobby", not b.d_info and b.mode == "duel")
+# UPDATE REQUIRED: players on another version (the link's version_issues)
+b.d_info = False
+mine3.version_issues = lambda: (2, 0)
+c = bs.CountCtx()
+b.draw(c)
+check("lobby: UPDATE REQUIRED: 2 PLAYERS", "UPDATE REQUIRED: 2 PLAYERS" in [t[0] for t in c.texts],
+      str([t[0] for t in c.texts]))
+mine3.version_issues = lambda: (0, 1)
+b.d_info = True
+b.d_info_lines = None
+c = bs.CountCtx()
+b.draw(c)
+check("NETWORK INFO: a newer game about: UPDATE REQUIRED: THIS ONE",
+      "UPDATE REQUIRED: THIS ONE" in [t[0] for t in c.texts], str([t[0] for t in c.texts]))
+mine3.version_issues = lambda: (0, 0)
+c = bs.CountCtx()
+b.draw(c)
+check("no mismatch: no UPDATE line", not any("UPDATE" in t[0] for t in c.texts))
+del mine3.version_issues
+b.d_info = False
+del mine3.net_info
+b.d_info = True
+b.d_info_lines = None
+c = bs.CountCtx()
+b.draw(c)
+check("NETWORK INFO: a link without net_info says LINK: ?", "LINK: ?" in [t[0] for t in c.texts])
+b.d_info = False
 
 print()
 if fails:

@@ -203,17 +203,17 @@ g.ecm = True
 m = put(g, "MISSILE", "missile", 0, 0, 2000)
 m.t = 8.0
 s0 = g.speed
-tick(a, fresh=["KEY_E"])
-assert m.dead and g.ecm_t > 0, "hardcore: the E key pulses the ECM"
+tick(a, fresh=["KEY_R"])
+assert m.dead and g.ecm_t > 0, "hardcore: the R key pulses the ECM (build 176; it was E)"
 for _ in range(8):
     tick(a, held=["KEY_E"])
-assert g.speed <= s0 + 0.01, "hardcore: the E key no longer changes speed"
+assert g.speed > s0, "hardcore: E is speed up as in standard (build 176)"
 t = target(g)
 tick(a, fresh=["KEY_T"])
 assert g.armed, "hardcore: T arms"
 tick(a, fresh=["KEY_U"])
 assert not g.armed, "hardcore: U disarms"
-print("hardcore keys (E, T, U): ok")
+print("hardcore keys (R the ECM, E speed, T, U): ok")
 
 a, g = app_flight(True)       # the badge alone: both speed buttons pulse the ECM, D arms then fires
 g.ecm = True
@@ -321,7 +321,7 @@ m = put(g, "MISSILE", "missile", 0, 0, 2000)
 m.t = 8.0
 tick(p)
 assert not m.dead, "Hardcore: the ECM waits for its key"
-tick(p, fresh=["KEY_E"])
+tick(p, fresh=["KEY_R"])
 assert m.dead and g.ecm_t > 0, "and fires on it"
 q = ace_commander.AceCommander()
 assert q.p_level == 2 and q.p_hardcore, "both kept in options.json"

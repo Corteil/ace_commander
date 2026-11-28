@@ -110,7 +110,7 @@ class Input:
             table.append(("j_" + name.lower(), JOY[name]))
         for name in "ABCDEF":
             table.append((name, FB[name]))
-        for name in ("W", "S", "A", "D", "E", "Q", "F", "M", "P", "N", "T", "U", "V", "C", "SPACE",
+        for name in ("W", "S", "A", "D", "E", "Q", "R", "F", "M", "P", "N", "T", "U", "V", "C", "SPACE",
                      "BACKSPACE",
                      "UP", "DOWN", "LEFT", "RIGHT"):
             key = KEYBOARD_BUTTONS.get(name)

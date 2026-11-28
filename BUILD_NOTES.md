@@ -2008,3 +2008,46 @@ what is now `ace.py` (renamed in build 50).
    holding angle, the badge's tilt axes corrected and each device's in device.json; the
    CardputerZero's accelerometer and its key guide; the game pad guide (PAD_GUIDE.pdf) and
    --pad; the fitted title screen steady; README and README_PI for Windows and --duel.
+   **Build 173** (2026-11-28, Brian: "22 badge link", "should there be an ip info sub menu"):
+   the Pi and the CardputerZero play badges through a dongle, Brian's 2022 EMF badge (TiDAL)
+   flashed with stock MicroPython 1.28 (its own 1.18 firmware has no espnow; full flash backup
+   kept off the repo) running `tools/bridge/main.py` with a status page on its screen
+   (`tools/bridge/tidal_screen.py`); `run.py --bridge DEVICE` (`hosts/pi/net_bridge.py`). The
+   dongle hunts the badges' Wi-Fi channel (6, 1, 11, then the rest): a badge on a network is on
+   its channel (Brian's: 6), not 1. The link's id is the dongle's radio address (MAC_ASK). The
+   lobby's last line NETWORK INFO: the link (ESP-NOW, UDP or bridge), channel, Wi-Fi and IP,
+   your id, who is heard; on a badge on Wi-Fi, C leaves it for channel 1. Dongle tried with
+   Brian's badge (packets both ways, channel 6 found); NETWORK INFO tested on the PC only.
+   **Build 174** (2026-11-28): the badge link is now text lines (">" / "<", address and packet in
+   hex), so a 2024 badge's firmware prints can share the port and no byte is Ctrl-C;
+   `--bridge` probes Espressif ports, then badges, for one that answers MAC_ASK. The 2024
+   badge's side is its own app, ESP-NOW Link (`~/Code/espnow_link`, Brian: "the link app
+   should be it own app", "a general tool"); the 2022 dongle's main.py speaks the same lines
+   (not yet copied to it). The 2022 dongle was one-way: the Pi heard Brian's badge, the badge
+   never heard the Pi (104 packets sent, no failures, same channel); cause not found.
+   **Build 175** (2026-11-28, Brian: "pi version not connecting to local network at same
+   time", "should the packets not have an uid for each player so the sender id does not matter
+   including the badges", "and flag update required", "network info as a button option",
+   "change here to lobby"): every packet on every link is in an envelope (`hosts/pi/envelope.py`;
+   inline in `net_espnow.py`, no garbage): VERSION 0xA1, the sender's 6-byte player id, the
+   game's packet. The id, not the radio address, says who sent it, so `--bridge --duel` relays
+   packets unchanged (`hosts/pi/net_relay.py`: radio to network, network to radio, echoes
+   dropped; one id, the link badge's; one relay a game). Players on another version (no
+   envelope, or another VERSION) are skipped and flagged: UPDATE REQUIRED: n PLAYERS (older) or
+   UPDATE REQUIRED: THIS ONE (newer heard), in the lobby (before its notice) and on NETWORK
+   INFO. Every badge and computer needs build 175 to play together. Also: B opens NETWORK INFO
+   from the lobby (B or F closes it); HERE: is LOBBY:; the badge-link desktop icon uses both
+   links. Tested on the PC and over UDP on this Pi; not yet on badges.
+   **Build 176** (2026-11-28, Brian: "check how hardcore flags effect the multi players, had to
+   plug in a keebd to target the badges missles and on cardputer speed up is disabled, maybe r
+   should be the ecm button", "i want manual ecm in multiplayer games, auto makes the missiles
+   pointless"): a multiplayer flight was a practice one, so practice's HARDCORE gave it armed
+   missiles (T on a keyboard) and manual docking. Now multiplayer is on standard rules
+   (`_start_flight(duel=True)`) except the ECM, which duel.py keeps by hand. Hardcore's (and
+   multiplayer's) manual ECM key is R, no longer E: E is speed up in every mode, which the
+   CardputerZero needs (its + is awkward). R added to the keys the badge and the Pi pass on.
+   Key guides changed to match.
+   **Build 177** (2026-11-28, Brian: "add a 'return to lobby' option in the pause menu in multi
+   player"): RETURN TO LOBBY in the pause menu during a multiplayer game (before QUIT TO TITLE):
+   leaves the game (END to the others, who see HOST LEFT / LEFT) and goes to the MULTIPLAYER
+   lobby instead of the title screen.

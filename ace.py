@@ -379,7 +379,11 @@ class AceCommander(PLATFORM.App):
         self.d_mode = 0         # the mode the next game hosted starts on (duel.MODE_NAMES)
         self.d_row = 0          # the HOSTING page's line: mode, team, pirates
         self.duel_err = None    # the radio wouldn't open: why
-        self.d_sel = 0          # the duel lobby's line: 0 HOST A GAME, then a JOIN for each host
+        self.d_sel = 0          # the duel lobby's line: 0 HOST A GAME, then a JOIN for each host,
+                                # then NETWORK INFO
+        self.d_info = False     # the NETWORK INFO page is open (from the lobby)
+        self.d_info_lines = None    # its link lines, asked again every second
+        self.d_info_t = 0
         self.n_hardcore = False # the new-commander page's HARDCORE
         self.n_sel = 0          # and its line: 0 NAME (build 89), 1 LEVEL, 2 HARDCORE
         self.game = None
@@ -936,18 +940,28 @@ class AceCommander(PLATFORM.App):
         d.lobby_step(dt)
         if d.go:                    # START: said by us (host) or to us (guest): fly
             self.game = None        # a fresh flight: a practice one left part-way is dropped
-            self._start_flight(False)
+            self._start_flight(False, duel=True)
             d.start(self.game)
             self.dueling = True
             return
         hit = self.pad.hit
+        if d.role == dm.LOBBY and self.d_info:     # NETWORK INFO: F or B back, C leaves Wi-Fi
+            if cancel or self.pad.hit("B"):
+                self.d_info = False
+            elif confirm and self._can_leave_wifi(d):
+                d.link.leave_wifi()
+                self.d_info_lines = None
+            return
         if d.role == dm.LOBBY:
             hosts = d.hosts()
-            n = 1 + len(hosts)
+            n = 2 + len(hosts)          # HOST A GAME, the JOINs, NETWORK INFO
             if self.d_sel >= n:
                 self.d_sel = n - 1
             if cancel:
                 self.mode = "menu"
+            elif hit("B"):              # B: NETWORK INFO at once (Brian: a button for it)
+                self.d_info = True
+                self.d_info_lines = None
             elif hit("up"):
                 self.d_sel = (self.d_sel - 1) % n
             elif hit("down"):
@@ -956,6 +970,9 @@ class AceCommander(PLATFORM.App):
                 if self.d_sel == 0:
                     d.host(self.d_mode)
                     self.d_row = 0
+                elif self.d_sel == n - 1:
+                    self.d_info = True
+                    self.d_info_lines = None
                 else:
                     d.join(hosts[self.d_sel - 1])
         elif cancel:
@@ -1000,6 +1017,63 @@ class AceCommander(PLATFORM.App):
                 d.choose_team(1 - t)
 
     SHOWN = 6           # the HOSTING page's lines shown at once (it scrolls)
+
+    @staticmethod
+    def _update_line(d):
+        """UPDATE REQUIRED (Brian, build 175): players heard on another version of the
+        game (the envelope's VERSION, net_espnow / envelope.py), or None."""
+        f = getattr(d.link, "version_issues", None)
+        if f is None:
+            return None
+        try:
+            older, newer = f()
+        except Exception:
+            return None
+        if newer:
+            return "UPDATE REQUIRED: THIS ONE"      # a newer game is about
+        if older:
+            return "UPDATE REQUIRED: %d PLAYER%s" % (older, "" if older == 1 else "S")
+        return None
+
+    @staticmethod
+    def _can_leave_wifi(d):
+        f = getattr(d.link, "can_leave_wifi", None)
+        return f is not None and f()
+
+    def _draw_netinfo(self, ctx, d):
+        """NETWORK INFO (Brian, 2026-11-28): how this device talks to the others, so
+        a channel that doesn't match shows (a badge on Wi-Fi is on its network's
+        channel, the others on 1): the link's own lines (its net_info()), then the
+        players heard and how long ago. On a badge on Wi-Fi, C leaves it for channel 1."""
+        text = cockpit.text
+        now = _ms()
+        if self.d_info_lines is None or now - self.d_info_t > 1000:
+            f = getattr(d.link, "net_info", None)
+            try:
+                self.d_info_lines = f() if f is not None else [("LINK: ?", "warn")]
+            except Exception as e:
+                self.d_info_lines = [("LINK: " + str(e)[:20], "warn")]
+            self.d_info_t = now
+        colour = {"ok": cockpit.GREEN, "warn": cockpit.YELLOW}
+        text(ctx, "NETWORK INFO", 0, -84, 15, cockpit.WHITE)
+        lines = self.d_info_lines
+        most, step = cockpit.menu_rows(7, 13)
+        y = -64
+        for t, kind in lines[:most]:
+            text(ctx, t[:26], 0, y, 11, colour.get(kind, cockpit.GREY))
+            y += step
+        upd = self._update_line(d)
+        if upd:
+            text(ctx, upd, 0, y + 2, 10, cockpit.RED)
+            y += 12
+        heard = d.lobby()
+        if heard:
+            names = ", ".join("%s %ds" % (p.name[:8], int(p.t)) for p in heard[:3])
+            text(ctx, ("HEARD: " + names)[:28], 0, y + 2, 10, cockpit.GREEN)
+        else:
+            text(ctx, "HEARD: NOBODY YET", 0, y + 2, 10, cockpit.YELLOW)
+        hint = "C: LEAVE WI-FI   F: back" if self._can_leave_wifi(d) else "B / F: back"
+        text(ctx, hint, 0, 82, 12, cockpit.GREY)
 
     @staticmethod
     def _host_rows(d):
@@ -1050,32 +1124,38 @@ class AceCommander(PLATFORM.App):
             return
         me = cockpit.ship_rgb(d.colour)
         dots = "." * (1 + (_ms() // 500) % 3)
+        if d.role == dm.LOBBY and self.d_info:
+            self._draw_netinfo(ctx, d)
+            return
         if d.role == dm.LOBBY:
             text(ctx, "MULTIPLAYER", 0, -80, 17, cockpit.WHITE)
             text(ctx, d.name, 0, -62, 12, me)
             hosts = d.hosts()
-            rows = ["HOST A GAME"] + ["JOIN " + p.name for p in hosts]
+            rows = ["HOST A GAME"] + ["JOIN " + p.name for p in hosts] + ["NETWORK INFO"]
             most, step = cockpit.menu_rows(4, 20)
             top = max(0, min(self.d_sel - most // 2, len(rows) - most))
             for i in range(top, min(len(rows), top + most)):
                 y = -38 + (i - top) * step
                 on = i == self.d_sel
-                rgb = cockpit.ship_rgb(hosts[i - 1].colour) if i and not on else (
+                rgb = cockpit.ship_rgb(hosts[i - 1].colour) if 0 < i <= len(hosts) and not on else (
                     cockpit.GREEN if on else cockpit.GREY)
                 text(ctx, ("< %s >" if on else "%s") % rows[i][:18], 0, y, 14 if on else 12, rgb)
-            if self.d_sel:          # the game picked: its mode and how full it is
+            if 0 < self.d_sel <= len(hosts):    # the game picked: its mode and how full it is
                 p = hosts[self.d_sel - 1]
                 text(ctx, "%s  %d/%d" % (dm.MODE_NAMES[p.mode], 1 + len(p.guests), dm.MODE_MAX[p.mode]),
                      0, 44, 11, cockpit.YELLOW)
             others = d.lobby()
-            if d.notice:                # why the last game ended
+            upd = self._update_line(d)
+            if upd:                     # someone is on another version: first, it is why
+                text(ctx, upd, 0, 62, 11, cockpit.RED)      # they can't be seen
+            elif d.notice:              # why the last game ended
                 text(ctx, d.notice, 0, 62, 12, cockpit.RED)
             elif others:
                 names = ", ".join(p.name for p in others[:3]) + ("..." if len(others) > 3 else "")
-                text(ctx, "HERE: " + names[:26], 0, 62, 10, cockpit.GREY)
+                text(ctx, "LOBBY: " + names[:25], 0, 62, 10, cockpit.GREY)
             else:
                 text(ctx, "nobody else yet" + dots, 0, 62, 10, cockpit.YELLOW)
-            text(ctx, "C: choose   F: back", 0, 82, 12, cockpit.GREY)
+            text(ctx, "C: choose  B: network  F: back", 0, 82, 11, cockpit.GREY)
         elif d.role == dm.HOST:
             text(ctx, "HOSTING", 0, -86, 14, cockpit.WHITE)
             rows = self._host_rows(d)
@@ -1198,9 +1278,13 @@ class AceCommander(PLATFORM.App):
             if on:
                 text(ctx, note, 0, y + 38, 11, cockpit.YELLOW)
 
-    def _start_flight(self, career):
+    def _start_flight(self, career, duel=False):
         """Go into flight: as the commander, or for practice. A game that was
-        left part-way carries on if it is the same kind."""
+        left part-way carries on if it is the same kind. A multiplayer flight (duel)
+        is practice's but always on standard rules (Brian, build 176: practice's
+        HARDCORE made missiles need arming with T and the ECM a key, which a badge
+        without a keyboard, or the CardputerZero's speed key, can't give)."""
+        hc = False if duel else (self._hardcore() if career else self.p_hardcore)
         level = self.cmdr.level if career else self.p_level
         if not career:
             self.glow = 0.0
@@ -1215,7 +1299,7 @@ class AceCommander(PLATFORM.App):
         if config.practice_missile is not None:
             g.pickup_missile = config.practice_missile
         elif g.over or career != self.career or g.level != level \
-                or g.rules.hardcore != (self._hardcore() if career else self.p_hardcore):
+                or g.rules.hardcore != hc:
             # HARDCORE changed since the last flight: practice's, or the commander's (build 137:
             # a new Hardcore commander kept a standard one's rules, tractor beam and all)
             g.set_level(level)
@@ -1225,7 +1309,7 @@ class AceCommander(PLATFORM.App):
         else:
             fresh = False
         if fresh:
-            g.rules = rules.GameRules(self._hardcore() if career else self.p_hardcore)
+            g.rules = rules.GameRules(hc)
             if not career:
                 g.ecm = True    # practice flies with an ECM (by hand in Hardcore)
                 g.set_ship(ships.COBRA)     # practice is always in a Cobra Mk III
@@ -2081,15 +2165,15 @@ class AceCommander(PLATFORM.App):
         if self.tilt_flip & 2 and self.tilt_ok:     # (without tilt only PITCH is offered)
             roll = -roll
             yaw = -yaw
-        if g.rules.manual_ecm:      # Hardcore: E is the ECM (or both speed buttons together)
-            if not busy and (hit("k_E") or (hit(BTN_SPEED_UP) and held(BTN_SPEED_DOWN))
+        if g.rules.manual_ecm:      # Hardcore: R is the ECM (or both speed buttons together);
+            if not busy and (hit("k_R") or (hit(BTN_SPEED_UP) and held(BTN_SPEED_DOWN))
                              or (hit(BTN_SPEED_DOWN) and held(BTN_SPEED_UP))):
-                g.fire_ecm()
-        elif held("k_E"):
+                g.fire_ecm()        # it was E until build 176 (Brian: E stays speed up)
+        if held("k_E"):
             throttle += 1.0
         if held("k_Q"):
             throttle -= 1.0
-        # + / - in every mode (in Hardcore E is the ECM); J holds speed up, which
+        # + / - in every mode too; J holds speed up, which
         # at full speed with no ships about is the jump drive (Elite's J)
         if held("k_faster") or (held("k_J") and not busy):
             throttle += 1.0
@@ -3284,6 +3368,15 @@ class AceCommander(PLATFORM.App):
             self.game.start_jump()
             self.game.say("GALACTIC HYPERSPACE", 1.5)
             self._resume()
+        elif item == "RETURN TO LOBBY":     # leave the game (END to the others), stay in MULTIPLAYER
+            self.duel.stop(self.game)
+            self.duel.leave()
+            self.dueling = False
+            self.paused = False
+            self.fsub = None
+            self.d_sel = 0
+            self.d_info = False
+            self.mode = "duel"
         elif item == "QUIT TO TITLE":
             self._to_title()
         elif item == "DEBUG":
@@ -3568,6 +3661,8 @@ class AceCommander(PLATFORM.App):
                 items.append("GALACTIC JUMP")
             items.append("STATUS")
         items.append("SETTINGS")
+        if self.dueling:            # (Brian, build 177) out of the game, to the lobby
+            items.append("RETURN TO LOBBY")
         items.append("QUIT TO TITLE")
         if DEBUG_MENU:
             items.append("DEBUG")
