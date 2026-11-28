@@ -68,6 +68,25 @@ def data_dir():
     return d
 
 
+def radio_maker(bridge, duel):
+    """What opens the multiplayer link for these flags, or None without one:
+    --bridge and --duel both: badges and the network, relayed (net_relay);
+    --bridge DEVICE: with badges, through a link badge;
+    --duel: over UDP."""
+    if bridge and duel:
+        import net_bridge
+        import net_relay
+        import net_udp
+        return lambda: net_relay.Link(net_bridge.Link(bridge), net_udp.Link(duel))
+    if bridge:
+        import net_bridge
+        return lambda: net_bridge.Link(bridge)
+    if duel:
+        import net_udp
+        return lambda: net_udp.Link(duel)
+    return None
+
+
 def load_game(d, debug=False):
     """Import the game (ace.py) with its files in data folder d: the save,
     options.json and debug.txt. The game reads where its files are and the
@@ -173,17 +192,9 @@ class Host:
             p.set_volume = self.player.set_volume       # Options > VOLUME (build 145)
             p.sound_stop = self.player.stop
             self.app._apply_volume()        # options.json's, read before the player was there
-        if bridge and duel:                 # both: badges and the network, relayed (net_relay)
-            import net_bridge
-            import net_relay
-            import net_udp
-            self.app.platform.radio = lambda: net_relay.Link(net_bridge.Link(bridge), net_udp.Link(duel))
-        elif bridge:                        # --bridge DEVICE: with badges, through a link badge
-            import net_bridge
-            self.app.platform.radio = lambda: net_bridge.Link(bridge)
-        elif duel:                          # --duel: DUEL on the title screen, over UDP
-            import net_udp
-            self.app.platform.radio = lambda: net_udp.Link(duel)
+        radio = radio_maker(bridge, duel)
+        if radio is not None:
+            self.app.platform.radio = radio
         self.clock = pygame.time.Clock()
         self.running = True
         self.frames = 0
@@ -496,7 +507,18 @@ def main(argv=None):
     ap.add_argument("--duel", type=int, nargs="?", const=47001, default=None, metavar="PORT",
                     help="MULTIPLAYER on the title screen: up to four players over UDP broadcast (two windows "
                          "on one Pi, or two computers on one network); PORT default 47001")
+    ap.add_argument("--spectate", action="store_true",
+                    help="watch a multiplayer game (no ship, sends nothing): follow each player; "
+                         "with --duel and/or --bridge")
     args = ap.parse_args(argv)
+    if args.spectate:
+        radio = radio_maker(args.bridge, args.duel)
+        if radio is None:
+            ap.error("--spectate needs --duel and/or --bridge (where to hear the game)")
+        ace = load_game(data_dir(), args.debug)
+        import spectate_view
+        spectate_view.run(radio(), ace, full=bool(args.full), frames=args.frames)
+        return
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,
          pad=args.pad, bridge=args.bridge).run(args.frames)

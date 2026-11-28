@@ -63,6 +63,7 @@ class Seen:
         self.teams = (0, 1, 0, 1)
         self.opts = 0
         self.lives = 0
+        self.defend_colour = duel.DEFEND_COLOUR
         self.t = 0.0                # seconds since last heard (any packet)
         self.slot = None            # in the watched game
         self.pos = None             # world (x, y, z), carried on between poses
@@ -137,6 +138,8 @@ class Spectator:
     def _game_reset(self):
         self.mode = duel.DUEL
         self.lives = 0
+        self.defend_colour = duel.DEFEND_COLOUR
+        self.station_i = 0
         self.match = 0
         self.result = 0
         self.mtime = 0.0
@@ -186,6 +189,8 @@ class Spectator:
         self.host_id = host.id
         self.mode = mode
         self.lives = lives
+        self.defend_colour = host.defend_colour
+        self.station_i = (host.opts >> 6) & 3       # duel._take_options
         self.teams = [t & 1 for t in teams]
         self.roster = {0: host}
         host.slot = 0
@@ -209,6 +214,17 @@ class Spectator:
 
     def team_of(self, slot):
         return self.teams[slot] & 1 if duel.TEAMED[self.mode] and slot < len(self.teams) else 0
+
+    def team_rgb(self, t):
+        if duel.RAIDED[self.mode]:
+            return duel.raid_rgb(self.defend_colour, t)
+        return duel.TEAM_RGB[t]
+
+    def rgb_of(self, p):
+        """How a player's ship is drawn: its team's colour, or its owner's paint (duel._rgb)."""
+        if duel.TEAMED[self.mode] and p.slot is not None:
+            return self.team_rgb(self.team_of(p.slot))
+        return duel.colour_rgb(p.colour)
 
     # ---- each frame -----------------------------------------------------------------
 
@@ -298,7 +314,7 @@ class Spectator:
             return
         if kind == duel.START_PKT:
             p.role, p.mode, p.guests, p.target = duel.FLYING, mode, guests, hid
-            p.teams, p.lives = tuple(bytes(teams)), opts2
+            p.teams, p.lives, p.opts, p.defend_colour = tuple(bytes(teams)), opts2, opts, dcol & 1
             if not self.flying and self.want in (None, hid):
                 self._begin(p, guests, mode, bytes(teams), opts2)
             return
@@ -306,6 +322,7 @@ class Spectator:
         p.guests = guests if role in (duel.HOST, duel.FLYING) else ()
         if role in (duel.HOST, duel.FLYING):
             p.teams, p.opts, p.lives = tuple(bytes(teams)), opts, opts2
+            p.defend_colour = dcol & 1
         hosting_flight = role == duel.FLYING and p.target == hid
         if self.flying:
             if hid == self.host_id and not hosting_flight:

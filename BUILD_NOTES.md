@@ -2072,3 +2072,21 @@ what is now `ace.py` (renamed in build 50).
    - Missiles: it flies its own copy of each with the game's homing. On the pretend radio
      the copy stays within ~50 units of the real one, at a still target and a turning one.
    - No views yet: hosts/pi/tests/test_pi_spectate.py.
+   **Build 179** (2026-11-28): the spectator's window, `hosts/pi/spectate_view.py`, opened by
+   `run.py --spectate` with `--duel` and/or `--bridge` (it needs one). Pi and PC only.
+   - FOLLOW: a camera behind and above a player, at the game's chase-view spot
+     (`cockpit.CHASE_BACK`, `CHASE_UP`). It's eased, so 15 poses a second don't jitter.
+     1-4 picks a player, left / right steps through them, F11 is full screen, Esc or F
+     leaves.
+   - Drawn with the game's own `cockpit._draw_world` on a Game of its own, whose anchor is
+     the camera. It shows the players in their paint or team colours with their names, the
+     pirates, the missiles, the rings, the convoy and the stations. Stardust is fixed in the
+     world so motion shows. Lasers (twin beams) and explosions are drawn here in the world.
+   - On screen: FOLLOWING <name>, the mode and match time, the kill feed (top right), each
+     player's key, name and score along the bottom, and a waiting screen listing the games
+     until one flies (and after it ends).
+   - A FOLLOW frame at 960x540 draws in ~3 ms on this Pi.
+   - `run.py`: `radio_maker()` (the link for --bridge / --duel) shared by the game and the
+     spectator.
+   - Tests: `hosts/pi/tests/test_pi_spectate_view.py` (headless); the pretend radio is
+     `spectate_rig.py`, shared with test_pi_spectate.

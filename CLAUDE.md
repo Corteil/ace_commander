@@ -88,6 +88,11 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   `tools/bridge/` is the same link for an ESP32 on stock MicroPython (the 2022 badge, since
   restored to its own firmware). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
   on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
+  **Builds 178-179 (spectator, Pi and PC only, plans/SPECTATOR.md):** `hosts/pi/spectate.py`
+  hears a game with no ship and never sends; it reads duel.py's packet formats (a packet change
+  there must follow here) and flies its own copy of each missile. `hosts/pi/spectate_view.py`
+  (`run.py --spectate`) draws FOLLOW with `cockpit._draw_world` on a Game of its own (the
+  camera is its anchor). Nothing of it goes on the badges (Brian: no badge payload).
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.
