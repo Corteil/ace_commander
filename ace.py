@@ -940,7 +940,7 @@ class AceCommander(PLATFORM.App):
         d.lobby_step(dt)
         if d.go:                    # START: said by us (host) or to us (guest): fly
             self.game = None        # a fresh flight: a practice one left part-way is dropped
-            self._start_flight(False)
+            self._start_flight(False, duel=True)
             d.start(self.game)
             self.dueling = True
             return
@@ -1278,9 +1278,13 @@ class AceCommander(PLATFORM.App):
             if on:
                 text(ctx, note, 0, y + 38, 11, cockpit.YELLOW)
 
-    def _start_flight(self, career):
+    def _start_flight(self, career, duel=False):
         """Go into flight: as the commander, or for practice. A game that was
-        left part-way carries on if it is the same kind."""
+        left part-way carries on if it is the same kind. A multiplayer flight (duel)
+        is practice's but always on standard rules (Brian, build 176: practice's
+        HARDCORE made missiles need arming with T and the ECM a key, which a badge
+        without a keyboard, or the CardputerZero's speed key, can't give)."""
+        hc = False if duel else (self._hardcore() if career else self.p_hardcore)
         level = self.cmdr.level if career else self.p_level
         if not career:
             self.glow = 0.0
@@ -1295,7 +1299,7 @@ class AceCommander(PLATFORM.App):
         if config.practice_missile is not None:
             g.pickup_missile = config.practice_missile
         elif g.over or career != self.career or g.level != level \
-                or g.rules.hardcore != (self._hardcore() if career else self.p_hardcore):
+                or g.rules.hardcore != hc:
             # HARDCORE changed since the last flight: practice's, or the commander's (build 137:
             # a new Hardcore commander kept a standard one's rules, tractor beam and all)
             g.set_level(level)
@@ -1305,7 +1309,7 @@ class AceCommander(PLATFORM.App):
         else:
             fresh = False
         if fresh:
-            g.rules = rules.GameRules(self._hardcore() if career else self.p_hardcore)
+            g.rules = rules.GameRules(hc)
             if not career:
                 g.ecm = True    # practice flies with an ECM (by hand in Hardcore)
                 g.set_ship(ships.COBRA)     # practice is always in a Cobra Mk III
@@ -2161,15 +2165,15 @@ class AceCommander(PLATFORM.App):
         if self.tilt_flip & 2 and self.tilt_ok:     # (without tilt only PITCH is offered)
             roll = -roll
             yaw = -yaw
-        if g.rules.manual_ecm:      # Hardcore: E is the ECM (or both speed buttons together)
-            if not busy and (hit("k_E") or (hit(BTN_SPEED_UP) and held(BTN_SPEED_DOWN))
+        if g.rules.manual_ecm:      # Hardcore: R is the ECM (or both speed buttons together);
+            if not busy and (hit("k_R") or (hit(BTN_SPEED_UP) and held(BTN_SPEED_DOWN))
                              or (hit(BTN_SPEED_DOWN) and held(BTN_SPEED_UP))):
-                g.fire_ecm()
-        elif held("k_E"):
+                g.fire_ecm()        # it was E until build 176 (Brian: E stays speed up)
+        if held("k_E"):
             throttle += 1.0
         if held("k_Q"):
             throttle -= 1.0
-        # + / - in every mode (in Hardcore E is the ECM); J holds speed up, which
+        # + / - in every mode too; J holds speed up, which
         # at full speed with no ships about is the jump drive (Elite's J)
         if held("k_faster") or (held("k_J") and not busy):
             throttle += 1.0

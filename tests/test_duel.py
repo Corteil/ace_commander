@@ -392,6 +392,17 @@ a.game.ecm_t = 0.0
 bs.tick(a, fresh=["B"])
 check("app: B fires the ECM in a duel, not the energy bomb (Brian)", a.game.ecm_t > 0
       and a.game.bombs == bombs and a.game.msg == "ECM", "%s %.2f" % (a.game.msg, a.game.ecm_t))
+# multiplayer: the ECM by hand (Brian: "auto makes the missiles pointless"), on R from a
+# keyboard; E stays speed up (build 176: it was the ECM, so the CardputerZero lost speed up)
+r = a.game.rules
+check("multiplayer: manual ECM, but missiles lock by themselves", r.manual_ecm and not r.missile_lock_required)
+a.game.ecm_t = 0.0
+bs.tick(a, fresh=["KEY_R"])
+check("multiplayer: R fires the ECM", a.game.ecm_t > 0)
+v = a.game.speed
+for _ in range(5):
+    bs.tick(a, held=["KEY_E"])
+check("multiplayer: E speeds up", a.game.speed > v, "%.1f -> %.1f" % (v, a.game.speed))
 a._to_title()
 bs.tick(a)
 check("app: to the title ends the duel", not a.dueling and not a.game.quiet and a.game.anchor is None)
@@ -436,6 +447,17 @@ b.draw(c)
 check("app join: HAL leaves, the guest is back in the lobby saying so",
       b.mode == "duel" and not b.dueling and b.duel.role == duel.LOBBY
       and "HOST LEFT" in [t[0] for t in c.texts], str([t[0] for t in c.texts]))
+
+# ---- practice's HARDCORE doesn't reach multiplayer (build 176: armed missiles needed T)
+h = ace_commander.AceCommander()
+h.p_hardcore = True
+h.game = None
+h._start_flight(False, duel=True)
+check("a multiplayer flight with practice HARDCORE on: standard rules",
+      not h.game.rules.hardcore and not h.game.rules.missile_lock_required)
+h.game = None
+h._start_flight(False)
+check("... while practice itself keeps its HARDCORE", h.game.rules.hardcore)
 
 # ---- B opens NETWORK INFO from the lobby, and B closes it (Brian: a button for it)
 bs.tick(b, fresh=["B"])

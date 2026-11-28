@@ -113,16 +113,16 @@ def badge():
                   "then " + k("H") + " jumps.", note),
 
         section("HARDCORE MODE", table([
-            ["Fire the E.C.M.", k("E") + " + " + k("F") + " together", k("E")],
+            ["Fire the E.C.M.", k("E") + " + " + k("F") + " together", k("R")],
             ["Arm / disarm a missile", k("D") + " arms, " + k("D") + " again fires", k("T") + " / " + k("U")],
         ], [A, B, C], H)),
         Paragraph("Select HARDCORE: ON when you make a new commander (it stays for that commander), "
                   "or on the Combat practice page. "
-                  "In Hardcore " + k("E") + " is the E.C.M., so use " + k("+") + " to speed up; "
+                  "In Hardcore " + k("R") + " is the E.C.M.; "
                   "missiles lock only while armed; docking is by hand only, unless you have "
                   "bought a docking computer.", note),
         Paragraph("<b>MULTIPLAYER</b> (2-4 badges): the E.C.M. is by hand: " + k("B") + " on the badge, "
-                  + k("E") + " on a keyboard. Duel destroyed: " + k("C") + " next round; other modes "
+                  + k("R") + " on a keyboard; Hardcore's rules don't apply (missiles lock by themselves). Duel destroyed: " + k("C") + " next round; other modes "
                   "come back by themselves. " + k("F") + " leaves the game.", note),
     ]
 
@@ -224,15 +224,15 @@ def pi():
 
     right = [
         section("HARDCORE MODE", table([
-            ["Fire the E.C.M.", k("E"), k("LB")],
+            ["Fire the E.C.M.", k("R"), k("LB")],
             ["Arm / disarm a missile", k("T") + " / " + k("U"), k("L3") + " arms · " + k("LT") + " arms, then fires"],
         ], [A2, B2, C2], H)),
         Paragraph("Select HARDCORE: ON when you make a new commander (it stays for that commander), "
-                  "or on the Combat practice page. In Hardcore " + k("E") + " is the E.C.M., so use "
-                  + k("+") + " to speed up; missiles lock only while armed; docking is by hand "
+                  "or on the Combat practice page. In Hardcore " + k("R") + " is the E.C.M.; "
+                  "missiles lock only while armed; docking is by hand "
                   "only, unless you have bought a docking computer.", note),
-        Paragraph("<b>MULTIPLAYER</b> (start with " + k("--duel") + "): the E.C.M. is by hand: " + k("E")
-                  + ", " + k("F2") + " or the pad's " + k("LB") + ". Duel destroyed: " + k("Enter")
+        Paragraph("<b>MULTIPLAYER</b> (start with " + k("--duel") + "): the E.C.M. is by hand: " + k("R")
+                  + ", " + k("F2") + " or the pad's " + k("LB") + "; Hardcore's rules don't apply. Duel destroyed: " + k("Enter")
                   + " next round; other modes come back by themselves. " + k("Esc") + " leaves the game.", note),
 
         section("SCREENS IN FLIGHT  (Elite's f4–f9)", table([
@@ -329,8 +329,10 @@ def cardputerzero():
         ], [A2, B2], H)),
         Paragraph(k("H") + " hyperspace to the target, " + k("Shift") + " + " + k("H")
                   + " the galactic hyperdrive. The jump drive needs full speed, no ships on the "
-                  "radar and no planet or sun close by. Hardcore: " + k("E") + " is the E.C.M., "
+                  "radar and no planet or sun close by. Hardcore: " + k("R") + " is the E.C.M., "
                   + k("T") + " / " + k("U") + " arm / disarm a missile.", note),
+        Paragraph("<b>MULTIPLAYER</b>: the E.C.M. is by hand, " + k("R") + " (missiles lock by "
+                  "themselves; Hardcore's other rules don't apply).", note),
     ]
     right = [
         section("MENUS, DOCKED, TITLE", table([

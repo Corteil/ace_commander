@@ -2038,3 +2038,12 @@ what is now `ace.py` (renamed in build 50).
    INFO. Every badge and computer needs build 175 to play together. Also: B opens NETWORK INFO
    from the lobby (B or F closes it); HERE: is LOBBY:; the badge-link desktop icon uses both
    links. Tested on the PC and over UDP on this Pi; not yet on badges.
+   **Build 176** (2026-11-28, Brian: "check how hardcore flags effect the multi players, had to
+   plug in a keebd to target the badges missles and on cardputer speed up is disabled, maybe r
+   should be the ecm button", "i want manual ecm in multiplayer games, auto makes the missiles
+   pointless"): a multiplayer flight was a practice one, so practice's HARDCORE gave it armed
+   missiles (T on a keyboard) and manual docking. Now multiplayer is on standard rules
+   (`_start_flight(duel=True)`) except the ECM, which duel.py keeps by hand. Hardcore's (and
+   multiplayer's) manual ECM key is R, no longer E: E is speed up in every mode, which the
+   CardputerZero needs (its + is awkward). R added to the keys the badge and the Pi pass on.
+   Key guides changed to match.

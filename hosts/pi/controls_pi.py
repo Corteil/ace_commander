@@ -25,7 +25,7 @@ class Key:
 # the lettered buttons' system directions, as the 2026 front board sends them
 _DIRECTION = {"A": "up", "B": "right", "C": "confirm", "D": "down", "E": "left", "F": "cancel"}
 # keys the game reads by their own name ("k_W"), and the number keys' extra names
-_NAMED = ("W", "S", "A", "D", "E", "Q", "F", "M", "P", "N", "T", "U", "V", "C", "SPACE", "BACKSPACE",
+_NAMED = ("W", "S", "A", "D", "E", "Q", "R", "F", "M", "P", "N", "T", "U", "V", "C", "SPACE", "BACKSPACE",
           "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "H", "J", "SHIFT", "CTRL", "ESCAPE")
 # off the flight Enter and Esc are the badge's C and F too (Brian, build 102)
 _AS_BADGE = {"ENTER": ("C", "confirm"), "ESCAPE": ("F", "cancel")}
