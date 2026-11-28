@@ -97,14 +97,57 @@ def local_ip():
         s.close()
 
 
+_WIFI = [None, -100.0]       # the last answer and when (wifi_name asks at most every WIFI_EVERY s)
+WIFI_EVERY = 10.0
+
+
 def wifi_name():
-    """The Wi-Fi network this computer is on, or None (Linux: iwgetid)."""
+    """The Wi-Fi network this computer is on, or None: Linux iwgetid, Windows netsh
+    (Brian: on Windows the WI-FI line was empty), macOS networksetup. Kept WIFI_EVERY
+    seconds: NETWORK INFO asks every second, and netsh is slow to start."""
+    import time
+    now = time.time()
+    if now - _WIFI[1] < WIFI_EVERY:
+        return _WIFI[0]
+    _WIFI[0], _WIFI[1] = _ask_wifi(), now
+    return _WIFI[0]
+
+
+def _ask_wifi():
     import subprocess
+    import sys
     try:
+        if sys.platform.startswith("win"):
+            r = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True,
+                               text=True, timeout=2, creationflags=0x08000000)  # no console window
+            return parse_netsh(r.stdout)
+        if sys.platform == "darwin":
+            r = subprocess.run(["networksetup", "-getairportnetwork", "en0"],
+                               capture_output=True, text=True, timeout=2)
+            out = r.stdout.strip()
+            return out.split(": ", 1)[1].strip() or None if ": " in out else None
         r = subprocess.run(["iwgetid", "-r"], capture_output=True, text=True, timeout=1)
         return r.stdout.strip() or None
     except Exception:
         return None
+
+
+def parse_netsh(text):
+    """The SSID from `netsh wlan show interfaces` (its "SSID : name" line, not "BSSID"),
+    or None when disconnected."""
+    connected = None
+    ssid = None
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        key, val = line.split(":", 1)
+        key = key.strip().lower()
+        val = val.strip()
+        if key == "state":
+            connected = val.lower() == "connected"
+        elif key == "ssid" and ssid is None:
+            ssid = val or None
+    return ssid if connected is not False else None
 
 
 def hexid(b):
