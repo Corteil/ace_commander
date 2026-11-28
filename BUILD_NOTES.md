@@ -2057,3 +2057,6 @@ what is now `ace.py` (renamed in build 50).
    A player id in every packet (the envelope) and UPDATE REQUIRED for another version: every
    player needs 0.8.0. NETWORK INFO (B in the lobby), RETURN TO LOBBY in the pause menu,
    multiplayer on standard rules with the ECM by hand, R the ECM key (E speed up everywhere).
+   **Release 0.8.1** (2026-11-28, Brian: "windows pc - wifi status not seen"): NETWORK INFO's
+   WI-FI line on Windows (netsh) and macOS (networksetup), asked every 10 s. No game change:
+   0.8.0 and 0.8.1 play together (the envelope's version is the same).
