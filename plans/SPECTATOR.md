@@ -76,7 +76,21 @@ Keys (keyboard or pad):
   - otherwise OVERALL. It never stays on one player more than ~10 s.
 - **F:** leave.
 
-## How it is built (Pi host only; the badges can't draw five views)
+## Pi and PC only: nothing added to the badges
+
+Brian, 2026-11-28: "Don't want to increase the badges payload, pi and pc only build". The
+badge app's files (the repo's top level) don't change. Everything is in `hosts/pi/`. That
+folder is left out of the badge's tarball (`.gitattributes`) and goes in the Pi zip, so it
+reaches the Pi, Windows, macOS and the CardputerZero.
+
+- **`hosts/pi/spectate.py`: `Spectator(duel.Duel)`, a subclass.** It inherits the packet
+  reading, the pirates (`_hear_npcs`, `_show_npcs`), the rings, convoy and station
+  (`_place_marks`, `_place_convoy`) and the scores. It overrides the parts that send or
+  fly: no POSE, KILLED, HIT, CLAIM or MISSILE, and no ship of its own.
+- **The cost:** it leans on `Duel`'s internals. `tests/test_spectate.py` breaks when a
+  change to `duel.py` would break the spectator.
+
+## How it is built (the badges can't draw five views)
 
 - **`spectate.py`:** a Duel-like listener (it reuses `duel.py`'s packet reading). It has
   no ship and no slot. It keeps every player's last pose, the NPCs, the STATE and a kill
@@ -104,23 +118,31 @@ Keys (keyboard or pad):
    keys. Tests: `tests/test_spectate.py` plays a recorded four-player game from
    `test_multiplayer.py`'s pretend radio into the spectator. It checks the roster, the poses,
    the scores and the kill feed, and that it never sends.
-2. **Seen by the players, and the full HUD.**
-   - SPECTATOR HELLO: a new packet kind, once a second. The lobby says "WATCHED: 1", and
-     the host can say NO SPECTATORS.
+2. **Seen by the players, and the full HUD (computers only).** Badges would need new code
+   to send STATUS, so they don't: only computer players (the Pi host) send it, and badges'
+   cockpit panes keep the packet-only HUD.
+   - SPECTATOR HELLO: the "WATCHED: 1" lobby line would need badge code, so only computer
+     lobbies show it.
    - STATUS: each player, 2 a second: energy, the fore and aft shields, missiles left,
      the target (a few bytes). The cockpit panes then show the real gauges.
    - Players on 0.8 ignore unknown kinds (`duel.py` drops them), so they still play. They
      just don't send STATUS. The version byte is unchanged.
-3. **The server hosts (a dedicated host).** The server runs the game's shared side: the
-   pirates, the convoy, the station, STATE, START. It takes no slot of its own, so all four
-   slots are players.
-   - This answers the open worry in `MULTIPLAYER.md`: the host badge's frame time with 8
+3. **The server hosts (a dedicated host), with no change to the badges.** The server is
+   the host in slot 0 and runs the game's shared side: the pirates, the convoy, the
+   station, STATE, START. It never sends a POSE.
+   - Badges then show no ship for it. `_show_player` draws only on a pose, and says LINK
+     LOST only once one has come.
+   - It isn't dropped, because any packet from it (HELLO, STATE, NPCS) keeps it current.
+   - The catch: it takes one of the four slots, so three players. In team modes it counts
+     on a side, so the server puts its slot on the side the players' numbers need. It
+     shows as a 0-kill line on the scoreboards, under its name SERVER.
+   - Check on badges: a host with no pose through a whole match in every mode (LIVES,
+     team sizes, the end screen).
+   - This helps with the open worry in `MULTIPLAYER.md`: the host badge's frame time with 8
      pirates, the convoy and three players, and its radio load (NPCS + STATE on top of its
      poses).
-   - It needs the host to be other than slot 0's player. HELLO says "HOST: SERVER", START
-     gives the slots from 0, and STATE / NPCS come from the server's id.
-   - That is a protocol change. The envelope goes to version 0xA2, everyone needs the new
-     release, and UPDATE REQUIRED says so.
+   - A true fourth player slot would mean a protocol change, the envelope's version 0xA2,
+     and new badge code. That's left out by Brian's rule.
 4. **Extras (later):**
    - **RECORD:** every packet to a file, with the time.
    - **REPLAY:** the spectator plays a file back, so a match can be watched again. It's
@@ -129,8 +151,7 @@ Keys (keyboard or pad):
 
 ## Open questions for Brian
 
-- Should phase 1 be the server's first step? Phase 3 is the one that helps the badges,
-  but it changes the protocol.
+- Is three players with a hosting server acceptable (phase 3), given no badge changes?
 - Can the spectator be a player too: play on the Pi and have the other panes on a second
   screen? This plan keeps the spectator shipless; a player with extra panes is possible
   later.
