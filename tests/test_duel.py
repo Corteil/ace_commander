@@ -403,6 +403,19 @@ v = a.game.speed
 for _ in range(5):
     bs.tick(a, held=["KEY_E"])
 check("multiplayer: E speeds up", a.game.speed > v, "%.1f -> %.1f" % (v, a.game.speed))
+# the pause menu has RETURN TO LOBBY in a multiplayer game (Brian, build 177)
+items = a._fitems_top()
+check("pause menu: RETURN TO LOBBY, before QUIT TO TITLE",
+      "RETURN TO LOBBY" in items and items.index("RETURN TO LOBBY") < items.index("QUIT TO TITLE"), str(items))
+a.paused = True
+a._fpick("RETURN TO LOBBY")
+bs.tick(a)
+check("RETURN TO LOBBY: in the lobby, not flying, not paused",
+      a.mode == "duel" and not a.dueling and not a.paused and a.duel.role == duel.LOBBY)
+for _ in range(5):
+    od.flight_step(og, DT)
+check("... and the other player is told we left", od.ended is not None, str(od.ended))
+check("... no RETURN TO LOBBY outside a multiplayer game", "RETURN TO LOBBY" not in a._fitems_top())
 a._to_title()
 bs.tick(a)
 check("app: to the title ends the duel", not a.dueling and not a.game.quiet and a.game.anchor is None)

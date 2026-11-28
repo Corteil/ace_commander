@@ -2047,3 +2047,7 @@ what is now `ace.py` (renamed in build 50).
    multiplayer's) manual ECM key is R, no longer E: E is speed up in every mode, which the
    CardputerZero needs (its + is awkward). R added to the keys the badge and the Pi pass on.
    Key guides changed to match.
+   **Build 177** (2026-11-28, Brian: "add a 'return to lobby' option in the pause menu in multi
+   player"): RETURN TO LOBBY in the pause menu during a multiplayer game (before QUIT TO TITLE):
+   leaves the game (END to the others, who see HOST LEFT / LEFT) and goes to the MULTIPLAYER
+   lobby instead of the title screen.

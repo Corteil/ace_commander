@@ -3368,6 +3368,15 @@ class AceCommander(PLATFORM.App):
             self.game.start_jump()
             self.game.say("GALACTIC HYPERSPACE", 1.5)
             self._resume()
+        elif item == "RETURN TO LOBBY":     # leave the game (END to the others), stay in MULTIPLAYER
+            self.duel.stop(self.game)
+            self.duel.leave()
+            self.dueling = False
+            self.paused = False
+            self.fsub = None
+            self.d_sel = 0
+            self.d_info = False
+            self.mode = "duel"
         elif item == "QUIT TO TITLE":
             self._to_title()
         elif item == "DEBUG":
@@ -3652,6 +3661,8 @@ class AceCommander(PLATFORM.App):
                 items.append("GALACTIC JUMP")
             items.append("STATUS")
         items.append("SETTINGS")
+        if self.dueling:            # (Brian, build 177) out of the game, to the lobby
+            items.append("RETURN TO LOBBY")
         items.append("QUIT TO TITLE")
         if DEBUG_MENU:
             items.append("DEBUG")
