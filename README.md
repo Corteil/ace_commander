@@ -50,7 +50,14 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   anyone who hasn't picked, or whose team is full, joins the one with more room) or RANDOM
   (the teams are drawn when the host starts). The hosting page scrolls when it has more
   lines than fit. Lasers, missiles and ramming do damage; the E.C.M. fires only by hand (**B**,
-  instead of the energy bomb). The modes:
+  instead of the energy bomb; **R** on a keyboard). Multiplayer always flies standard rules
+  apart from that: practice's HARDCORE doesn't apply, so missiles lock by themselves.
+  **B** in the lobby (or its NETWORK INFO line) shows how this badge is talking to the others:
+  the link, its Wi-Fi channel, network and IP, its id and who is heard. ESP-NOW only reaches
+  radios on the same channel: a badge on a Wi-Fi network is on that network's channel, one off
+  it on channel 1, and NETWORK INFO's C leaves the network. Every player needs the same
+  version: one on another shows as **UPDATE REQUIRED** in the lobby. In a game, the pause
+  menu's **RETURN TO LOBBY** leaves it for the lobby. The modes:
   - **DUEL**: two players, 8000 apart and facing. Destroyed: C starts the next round, both
     back at their ends with full shields, missiles and E.C.M.; the score is kept.
   - **FREE FOR ALL**: everyone against everyone; 10 kills wins.
@@ -263,7 +270,11 @@ report other names), `--pad standard` none. `tools/make_pad_guide.py` draws both
 (`PAD_GUIDE.pdf` in the Pi zip).
 Saves go in `~/.local/share/ace_commander/`.
 With `--duel`, MULTIPLAYER is on the title screen: windows on one Pi, or computers on one
-network, play over UDP (a Pi can't yet play a badge).
+network, play over UDP. With `--bridge` a Pi plays badges, through a 2024 badge plugged in by
+USB running [ESP-NOW Link](https://github.com/Corteil/espnow_link) (start the app on it; the Pi
+finds it). With both, `--bridge --duel`, badges and computers are in one game: this Pi passes
+packets between the radio and the network (only one Pi in a game should do this). The
+CardputerZero takes the same options.
 Work in progress: see `hosts/pi/PLAN.md`.
 
 ## For developers
