@@ -75,10 +75,11 @@ Keys (keyboard or pad):
   - otherwise OVERALL. It never stays on one player more than ~10 s.
 - **F:** leave.
 
-## Pi and PC only: nothing added to the badges
+## Pi and PC only (except phase 2's small change)
 
-Brian, 2026-11-28: "Don't want to increase the badges payload, pi and pc only build". The
-badge app's files (the repo's top level) don't change. Everything is in `hosts/pi/`. That
+Brian, 2026-11-28: "Don't want to increase the badges payload, pi and pc only build". For
+watching (phase 1) the badge app's files (the repo's top level) don't change; phase 2's
+server host needs a small change to `duel.py`, agreed to keep four players. Everything is in `hosts/pi/`. That
 folder is left out of the badge's tarball (`.gitattributes`) and goes in the Pi zip, so it
 reaches the Pi, Windows, macOS and the CardputerZero.
 
@@ -115,22 +116,33 @@ reaches the Pi, Windows, macOS and the CardputerZero.
    keys. Tests: `tests/test_spectate.py` plays a recorded four-player game from
    `test_multiplayer.py`'s pretend radio into the spectator. It checks the roster, the poses,
    the scores and the kill feed, and that it never sends.
-2. **The server hosts (a dedicated host), with no change to the badges.** The server is
-   the host in slot 0 and runs the game's shared side: the pirates, the convoy, the
-   station, STATE, START. It never sends a POSE.
-   - Badges then show no ship for it. `_show_player` draws only on a pose, and says LINK
-     LOST only once one has come.
-   - It isn't dropped, because any packet from it (HELLO, STATE, NPCS) keeps it current.
-   - The catch: it takes one of the four slots, so three players. In team modes it counts
-     on a side, so the server puts its slot on the side the players' numbers need. It
-     shows as a 0-kill line on the scoreboards, under its name SERVER.
-   - Check on badges: a host with no pose through a whole match in every mode (LIVES,
-     team sizes, the end screen).
-   - This helps with the open worry in `MULTIPLAYER.md`: the host badge's frame time with 8
-     pirates, the convoy and three players, and its radio load (NPCS + STATE on top of its
-     poses).
-   - A true fourth player slot would mean a protocol change, the envelope's version 0xA2,
-     and new badge code. That's left out by Brian's rule.
+2. **The server hosts, with four players (a small badge change; Brian: "ok, with a
+   change to the badges code, to keep 4 players").** The server runs the game's shared
+   side: the pirates, the convoy, the station, STATE, START. It takes no slot and has no
+   ship, so slots 0-3 are all players.
+   - **Today the host is slot 0's player.** `duel.py` asks "am I slot 0?" for the host's
+     work (13 places), and "is it from slot 0?" for whose STATE and NPCS to believe.
+     HELLO and START have room for the host plus 3 guests (`FMT`'s `18s`).
+   - **The badge change:**
+     - A new role in HELLO, **SERVER**: a host with no ship.
+     - The guests field grows to 4 ids (`24s`), so a server's game lists four players;
+       START gives them slots 0-3.
+     - "From the host" becomes "from the host's id" (`host_p`) in place of "from slot 0".
+       "Am I hosting?" is a flag in place of "am I slot 0?". A badge never hosts as a
+       server, so its own host code is unchanged.
+     - The lobby shows a server's game as "SERVER: <name>"; joining it is the same.
+   - **The size:** a few hundred bytes in `duel.py` (conditions changed rather than new
+     features); measure the .mpy before and after. The server's own code (the host with
+     no ship) is in `hosts/pi/`, not on the badges.
+   - **The version:** HELLO and START change shape, so the envelope goes to 0xA2. Every
+     player needs the new release; UPDATE REQUIRED shows anyone on 0.8.
+   - **A badge or computer can still host as now** (slot 0, with a ship), so a game
+     without a server is unchanged.
+   - **Why bother:** it answers the open worry in `MULTIPLAYER.md`, the host badge's frame
+     time with 8 pirates, the convoy and three other players, and its radio load (NPCS +
+     STATE on top of its poses). With a server, every badge only flies.
+   - **Tests:** `test_multiplayer.py` again with a server host and four players in every
+     mode; then on the badges (with Brian's OK): a whole match in each mode.
 3. **Extras (later):**
    - **RECORD:** every packet to a file, with the time.
    - **REPLAY:** the spectator plays a file back, so a match can be watched again. It's
@@ -139,5 +151,4 @@ reaches the Pi, Windows, macOS and the CardputerZero.
 
 ## Open questions for Brian
 
-- Is three players with a hosting server acceptable (phase 2), given no badge changes?
 - Should the director stay automatic, or be keys only?
