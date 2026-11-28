@@ -79,6 +79,15 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   "player", the host's pirates on the others' screens "npc", the convoy "convoy" (host) and
   rings and the station "mark" (`game.NET_KINDS`). `convoy_ship.py` (committed, original) is
   the convoy's BULK FREIGHTER, made by `tools/make_convoy_ship.py`.
+  **Builds 173-177 (2026-11-28):** every packet on every link is in an envelope (version 0xA1,
+  the sender's 6-byte player id, the packet: `hosts/pi/envelope.py`, inline in `net_espnow.py`);
+  another version is skipped and flagged UPDATE REQUIRED. The Pi plays badges with `--bridge`
+  through a 2024 badge running ESP-NOW Link (its own repo, `~/Code/espnow_link`,
+  Corteil/espnow_link; `hosts/pi/net_bridge.py`, hex lines on USB), and `--bridge --duel`
+  relays badges and computers into one game (`hosts/pi/net_relay.py`, one relay a game).
+  `tools/bridge/` is the same link for an ESP32 on stock MicroPython (the 2022 badge, since
+  restored to its own firmware). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
+  on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.
