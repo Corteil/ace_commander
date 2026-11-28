@@ -124,4 +124,16 @@ check("NETWORK INFO: relay, channel, Wi-Fi, IP, counts, id",
       lines[0].startswith("LINK: BADGES + NETWORK") and "CHANNEL: 1 (BADGES FOUND)" in lines
       and "WI-FI: Skynet3" in lines and any(t.startswith("RELAYING: 1 BADGES, 1 PCS") for t in lines)
       and lines[-1] == "YOU: 72:11:38", lines)
+# NETWORK INFO's WI-FI line on Windows: netsh's output (Brian: empty on Windows)
+import net_udp      # noqa: E402
+NETSH = """
+    Name                   : Wi-Fi
+    State                  : connected
+    SSID                   : Skynet3
+    AP BSSID               : 11:22:33:44:55:66
+    Channel                : 6
+"""
+check("Windows: the SSID from netsh, not the BSSID", net_udp.parse_netsh(NETSH) == "Skynet3")
+check("Windows: none when disconnected", net_udp.parse_netsh(NETSH.replace(": connected", ": disconnected")) is None)
+check("Windows: none from no output", net_udp.parse_netsh("") is None)
 print("ALL PI RELAY TESTS PASSED")
