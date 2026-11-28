@@ -110,12 +110,14 @@ server host needs a small change to `duel.py`, agreed to keep four players. Ever
 folder is left out of the badge's tarball (`.gitattributes`) and goes in the Pi zip, so it
 reaches the Pi, Windows, macOS and the CardputerZero.
 
-- **`hosts/pi/spectate.py`: `Spectator(duel.Duel)`, a subclass.** It inherits the packet
-  reading, the pirates (`_hear_npcs`, `_show_npcs`), the rings, convoy and station
-  (`_place_marks`, `_place_convoy`) and the scores. It overrides the parts that send or
-  fly: no POSE, KILLED, HIT, CLAIM or MISSILE, and no ship of its own.
-- **The cost:** it leans on `Duel`'s internals. `tests/test_spectate.py` breaks when a
-  change to `duel.py` would break the spectator.
+- **`hosts/pi/spectate.py`: `Spectator`, its own reader (build 178).** It uses
+  `duel.py`'s packet formats and constants, but not its methods: `Duel` assumes it has a
+  slot, a ship and a `Game`. It keeps what is going on in world coordinates, with no
+  drawing.
+- **It never sends anything**, so the players' games can't change.
+- **The cost:** a change to a packet in `duel.py` must be followed here.
+  `hosts/pi/tests/test_pi_spectate.py` runs real `Duel`s on a pretend radio, so it breaks
+  when they part.
 
 ## How it is built (the badges can't draw five views)
 
@@ -178,4 +180,4 @@ reaches the Pi, Windows, macOS and the CardputerZero.
 
 ## Open questions for Brian
 
-- Should the director stay automatic, or be keys only?
+- Director: automatic, with a key to turn it off (Brian, 2026-11-28).

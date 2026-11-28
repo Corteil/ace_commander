@@ -2060,3 +2060,15 @@ what is now `ace.py` (renamed in build 50).
    **Release 0.8.1** (2026-11-28, Brian: "windows pc - wifi status not seen"): NETWORK INFO's
    WI-FI line on Windows (netsh) and macOS (networksetup), asked every 10 s. No game change:
    0.8.0 and 0.8.1 play together (the envelope's version is the same).
+   **Build 178** (2026-11-28, Brian: "plan for a server ... follow mode, plus over all
+   window", "pi and pc only build", "also need to track misules"; plans/SPECTATOR.md):
+   `hosts/pi/spectate.py`, the spectator's listener. Pi and PC only; nothing changes on the
+   badges. It watches a game with no ship and never sends.
+   - From HELLO, START, POSE, STATE, NPCS, KILLED, MISSILE and GONE it has: the games,
+     the roster, every player (carried on between poses), the pirates, the scores (counted
+     from the poses in a duel), the convoy, the station and the rings.
+   - It also has a kill feed and the explosions, and handles players leaving and the host
+     ending the game. A late arrival has the roster within a second.
+   - Missiles: it flies its own copy of each with the game's homing. On the pretend radio
+     the copy stays within ~50 units of the real one, at a still target and a turning one.
+   - No views yet: hosts/pi/tests/test_pi_spectate.py.
