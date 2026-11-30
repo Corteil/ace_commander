@@ -271,7 +271,7 @@ report other names), `--pad standard` none. `tools/make_pad_guide.py` draws both
 Saves go in `~/.local/share/ace_commander/`.
 With `--duel`, MULTIPLAYER is on the title screen: windows on one Pi, or computers on one
 network, play over UDP. With `--bridge` a Pi plays badges, through a 2024 badge plugged in by
-USB running [ESP-NOW Link](https://github.com/Corteil/espnow_link) (start the app on it; the Pi
+USB running [ESP-NOW Link](https://github.com/Corteil/tildagon-espnow-link) (start the app on it; the Pi
 finds it). With both, `--bridge --duel`, badges and computers are in one game: this Pi passes
 packets between the radio and the network (only one Pi in a game should do this). The
 CardputerZero takes the same options.

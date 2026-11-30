@@ -5,7 +5,7 @@ with the ESP32_GENERIC_S3 build. Copied on as main.py (with tidal_screen.py for 
 Pi sends is broadcast over ESP-NOW, and everything heard goes to the Pi with the
 sender's address. On USB each packet is a line: ">" (from the Pi) or "<" (to it), the
 6-byte address and the packet in hex (build 174; the address going out is ignored:
-everything is broadcast). The 2024 badge's ESP-NOW Link app (Corteil/espnow_link) speaks the same.
+everything is broadcast). The 2024 badge's ESP-NOW Link app (Corteil/tildagon-espnow-link) speaks the same.
 
 On the 2022 badge its screen shows the channel, its own address, packets each way,
 whether the Pi is talking, and the badges heard (Brian: "the 22 badge's screen should

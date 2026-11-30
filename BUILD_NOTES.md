@@ -2052,7 +2052,7 @@ what is now `ace.py` (renamed in build 50).
    leaves the game (END to the others, who see HOST LEFT / LEFT) and goes to the MULTIPLAYER
    lobby instead of the title screen.
    **Release 0.8.0** (2026-11-28): builds 173-177. The badge link: the Pi and CardputerZero
-   play badges through a 2024 badge running ESP-NOW Link (its own app, Corteil/espnow_link)
+   play badges through a 2024 badge running ESP-NOW Link (its own app, Corteil/tildagon-espnow-link)
    with --bridge, and --bridge --duel puts badges and computers in one game (this Pi relaying).
    A player id in every packet (the envelope) and UPDATE REQUIRED for another version: every
    player needs 0.8.0. NETWORK INFO (B in the lobby), RETURN TO LOBBY in the pause menu,

@@ -83,7 +83,7 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   the sender's 6-byte player id, the packet: `hosts/pi/envelope.py`, inline in `net_espnow.py`);
   another version is skipped and flagged UPDATE REQUIRED. The Pi plays badges with `--bridge`
   through a 2024 badge running ESP-NOW Link (its own repo, `~/Code/espnow_link`,
-  Corteil/espnow_link; `hosts/pi/net_bridge.py`, hex lines on USB), and `--bridge --duel`
+  Corteil/tildagon-espnow-link; `hosts/pi/net_bridge.py`, hex lines on USB), and `--bridge --duel`
   relays badges and computers into one game (`hosts/pi/net_relay.py`, one relay a game).
   `tools/bridge/` is the same link for an ESP32 on stock MicroPython (the 2022 badge, since
   restored to its own firmware). Lobby: B or its last line opens NETWORK INFO. Multiplayer is

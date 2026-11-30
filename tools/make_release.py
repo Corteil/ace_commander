@@ -55,7 +55,7 @@ Options: --layout elite (a 3D view over a dashboard; F10 switches), --full (full
 --sound (the game's sounds; Options > SOUND turns them off), --debug (the DEBUG menu),
 --duel (MULTIPLAYER on the title screen: up to four players on computers on one network, over UDP),
 --bridge (MULTIPLAYER with badges, through a 2024 badge on USB running the ESP-NOW Link app:
-github.com/Corteil/espnow_link), --bridge --duel (badges and computers in one game, this Pi
+github.com/Corteil/tildagon-espnow-link), --bridge --duel (badges and computers in one game, this Pi
 relaying; one relay a game). Every player needs the same version (else UPDATE REQUIRED). Keys: arrows steer, F1-F6 are the badge's buttons A-F, and the
 rest are Elite's keys; a game pad works too (PAD_GUIDE.pdf draws its buttons and what they do;
 --pad micro gives any pad the 8BitDo Micro's layout, --pad standard none). Every key: KEY_GUIDE.pdf. Saves go in ~/.local/share/ace_commander/.
