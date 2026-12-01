@@ -669,13 +669,22 @@ class View:
 
 def run(link, ace, full=False, frames=None, size=(960, 540)):
     """The spectator's window until Esc (or frames frames, for tests)."""
+    window = open_window(full, size)
+    view = View(spectate.Spectator(link), ace.SHIPS, window)
+    view.full = full
+    loop(view, link, full, frames, size)
+
+
+def open_window(full, size):
     pygame.init()
     pygame.display.set_caption("Ace Commander: spectator")
     flags = pygame.FULLSCREEN if full else pygame.RESIZABLE
-    window = pygame.display.set_mode((0, 0) if full else size, flags)
-    spec = spectate.Spectator(link)
-    view = View(spec, ace.SHIPS, window)
-    view.full = full
+    return pygame.display.set_mode((0, 0) if full else size, flags)
+
+
+def loop(view, link, full=False, frames=None, size=(960, 540)):
+    """The window's loop for view (anything with key(k), step(dt), draw(), .full and
+    .window): keys and pads in, step, draw, until it leaves (or frames frames)."""
     clock = pygame.time.Clock()
     pads = {}
     if sdl_controller is not None:

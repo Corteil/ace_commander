@@ -2156,3 +2156,32 @@ what is now `ace.py` (renamed in build 50).
      players, START full screen, BACK / guide Esc.
    - Tests: test_pi_spectate_view (orbit keeps all four in frame, map arrows, scoreboard,
      layouts' panes drawn, director kill / fight / DIR_MAX, keys, pad map).
+   **Build 184** (2026-12-01, Brian: "start phase 2 build in badge support"; "The spectator
+   should host the game, server setup on first screen, on one, lobby on the other. When game
+   started switches to spectator mode. Server has option to end match and return to lobby.
+   Players have a count down for the start of the game across their screens").
+   **New message version (envelope 0xA3): every badge needs this build.**
+   - Badges (duel.py): a host with no ship. HELLO role SERVER (4) in the lobby; the team
+     set-up byte's SERVED (64) in every HELLO and START; guests field 4 ids (24 bytes). In a
+     server's game the guests are slots 0-3 and the server is SERVER_SLOT (4), heard but
+     with no ship (in by_id, not the roster). "Slot 0 is the host" became `hslot` /
+     `hosting()`; `seat()` (1, or 0 for a server) in the lobby's places, teams and party.
+     The server ending the game: "SERVER ENDED THE GAME" (or SERVER LOST after 10 s quiet).
+   - COUNTDOWN 3 s before every match (new game and each new match), every mode, host or
+     server: ships held at their starts (ace gives no controls, `Duel.frozen()`), "3", "2",
+     "1" then "GO!" on screen; the match clock and the host's pirates wait.
+   - Pi (`hosts/pi/server.py`): `Server` hosts with `duel.Duel(is_server=True)` and a Game
+     of its own (its ship parked at SERVER_PARK, invulnerable, no POSE sent; pirates go for
+     the players or the convoy). `Tee`: one link, two readers (server, spectator); the
+     server's own packets go to the spectator too.
+   - `hosts/pi/server_view.py` (run.py --spectate): SERVER SETUP (HOSTING, MODE and the
+     badges' host settings but their own team) | LOBBY (joined with teams, who is about,
+     other games, W watches one); Enter starts; then spectate_view.View with the countdown
+     over it; E twice ends the game. `--spectate --bridge` without a link badge falls back
+     to the network. Shortcut renamed "AC: Server / Watch" (now --bridge --duel).
+   - The spectator reads server games (slots 0-3, STATE / NPCS from the server's slot) and
+     no longer takes a JOIN sent before START as leaving.
+   - Tests: hosts/pi/tests/test_pi_server.py (four badges join, slots, no server pose,
+     scoring, pirates, GAME OVER, end game, countdown, the window); the other multiplayer
+     tests run with COUNTDOWN 0. **PC only: not yet on a badge.**
+   - Size on the badge: duel.mpy 34,614 -> 35,677 bytes, ace.mpy 55,702 -> 55,716 (~1 KB).

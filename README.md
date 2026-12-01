@@ -274,8 +274,12 @@ network, play over UDP. With `--bridge` a Pi plays badges, through a 2024 badge 
 USB running [ESP-NOW Link](https://github.com/Corteil/espnow_link) (start the app on it; the Pi
 finds it). With both, `--bridge --duel`, badges and computers are in one game: this Pi passes
 packets between the radio and the network (only one Pi in a game should do this). The
-CardputerZero takes the same options. `--spectate` (with `--duel` and/or `--bridge`) watches a
-game with no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
+CardputerZero takes the same options. `--spectate` (with `--duel` and/or `--bridge`) is the
+server and spectator: it hosts a game with no ship of its own (setup on the left, the lobby on
+the right; Enter starts once players have joined; badges and computers see SERVER in their
+lobby and four can play), then shows the game; E twice ends it and takes everyone back to the
+lobby. W watches someone else's game instead. Every match starts with a 3, 2, 1 countdown.
+Watching a game it has no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
 a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
 player down the side; four player views with the map and scores). F11 full screen; Esc leaves
 full screen, and in a window Esc twice within 2 s leaves. A game pad works too (A director,

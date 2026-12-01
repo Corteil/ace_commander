@@ -111,6 +111,7 @@ class Seen:
         self.name = "?"
         self.colour = 0
         self.laser = duel.LASER_STANDARD
+        self.teamopt = 0
         self.rounds = duel.ROUNDS
         self.role = duel.LOBBY
         self.mode = duel.DUEL
@@ -200,6 +201,7 @@ class Spectator:
         self.lives = 0
         self.defend_colour = duel.DEFEND_COLOUR
         self.station_i = 0
+        self.host_slot = 0          # the host's slot: 0, or duel.SERVER_SLOT (a server's game)
         self.time_limit = 0.0
         self.rounds = duel.ROUNDS
         self.wins = [0, 0, 0, 0]
@@ -224,8 +226,9 @@ class Spectator:
         for p in self.players.values():
             if p.t >= duel.GONE:
                 continue
-            if p.role == duel.HOST or (p.role == duel.FLYING and p.target == p.id):
-                out.append((p.id, p.name, p.mode, 1 + len(p.guests), p.role == duel.FLYING))
+            if p.role in (duel.HOST, duel.SERVER) or (p.role == duel.FLYING and p.target == p.id):
+                k = 0 if p.teamopt & duel.SERVED else 1
+                out.append((p.id, p.name, p.mode, k + len(p.guests), p.role == duel.FLYING))
         out.sort(key=lambda e: (e[1], e[0]))
         return out
 
@@ -247,8 +250,9 @@ class Spectator:
             p.slot = None
         self._game_reset()
 
-    def _begin(self, host, guests, mode, teams, lives):
-        """The watched game is flying: slot 0 the host, then the guests in order."""
+    def _begin(self, host, guests, mode, teams, lives, served=False):
+        """The watched game is flying: slot 0 the host, then the guests in order; a server's
+        game (build 184): the guests are slots 0-3 and the server, heard, has no ship."""
         self.flying = True
         self.host_id = host.id
         self.mode = mode
@@ -259,14 +263,16 @@ class Spectator:
         self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
         self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
-        self.roster = {0: host}
-        host.slot = 0
+        k = 0 if served else 1
+        self.host_slot = duel.SERVER_SLOT if served else 0
+        self.roster = {0: host} if k else {}
+        host.slot = self.host_slot
         for i, gid in enumerate(guests):
             p = self.players.get(gid)
             if p is None:
                 p = self.players[gid] = Seen(gid)
-            p.slot = i + 1
-            self.roster[i + 1] = p
+            p.slot = i + k
+            self.roster[i + k] = p
         for p in self.roster.values():
             p.kills = p.deaths = 0
             p.last_seq = None
@@ -376,8 +382,10 @@ class Spectator:
         p.name = bytes(name).decode("ascii", "replace").strip() or "?"
         p.colour = colour
         p.laser = laser                 # their laser colour (build 182)
-        guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 18, 6)
+        guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 24, 6)
                        if bytes(ids[i:i + 6]) != duel.NO_ID)
+        p.teamopt = topt
+        served = bool(topt & duel.SERVED)   # a server's game: the guests are slots 0-3
         if kind == duel.END_PKT:
             if self.flying and p.slot is not None:
                 self._drop(p, "LEFT")
@@ -387,11 +395,11 @@ class Spectator:
             p.teams, p.lives, p.opts, p.defend_colour = tuple(bytes(teams)), opts2, opts, dcol & 1
             p.rounds = rounds
             if not self.flying and self.want in (None, hid):
-                self._begin(p, guests, mode, bytes(teams), opts2)
+                self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
-        p.guests = guests if role in (duel.HOST, duel.FLYING) else ()
-        if role in (duel.HOST, duel.FLYING):
+        p.guests = guests if role in (duel.HOST, duel.FLYING, duel.SERVER) else ()
+        if role in (duel.HOST, duel.FLYING, duel.SERVER):
             p.teams, p.opts, p.lives = tuple(bytes(teams)), opts, opts2
             p.defend_colour = dcol & 1
             p.rounds = rounds
@@ -399,13 +407,14 @@ class Spectator:
         if self.flying:
             if hid == self.host_id and not hosting_flight:
                 self._end("GAME OVER: " + p.name + " LEFT")     # the host is back in the lobby
-            elif p.slot and role != duel.FLYING:
-                self._drop(p, "LEFT")
+            elif (p.slot is not None and p.slot != self.host_slot and role != duel.FLYING
+                  and not (role == duel.JOIN and p.target == self.host_id)):
+                self._drop(p, "LEFT")   # (a JOIN from before START isn't leaving)
         elif hosting_flight and self.want in (None, hid):
-            self._begin(p, guests, mode, bytes(teams), opts2)  # arrived mid-game: its roster
+            self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _drop(self, p, word):
-        if p.slot == 0:
+        if p.slot == self.host_slot:
             self._end("GAME OVER: HOST " + word)
             return
         if self.roster.get(p.slot) is p:
@@ -487,7 +496,7 @@ class Spectator:
                 self.say("PIRATES > " + p.name)
             else:
                 self.say(p.name + " DESTROYED")
-        elif kind == duel.STATE_PKT and p.slot == 0 and len(msg) >= struct.calcsize(duel.STATE_FMT):
+        elif kind == duel.STATE_PKT and p.slot == self.host_slot and len(msg) >= struct.calcsize(duel.STATE_FMT):
             v = struct.unpack_from(duel.STATE_FMT, msg, 0)
             match = v[2]
             if self.state_seen and match < self.match and self.match - match < 128:
@@ -504,7 +513,7 @@ class Spectator:
             self.carrier = list(v[11:13])
             self.hp, self.docked, self.shield = v[13], v[14], v[15]
             self.wins, self.final = list(v[16:20]), bool(v[20])    # build 182
-        elif kind == duel.NPCS_PKT and p.slot == 0:
+        elif kind == duel.NPCS_PKT and p.slot == self.host_slot:
             self._hear_npcs(msg)
 
     def _hear_npcs(self, msg):

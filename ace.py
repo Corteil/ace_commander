@@ -2374,6 +2374,9 @@ class AceCommander(PLATFORM.App):
         if g.autodock and not busy and self._took_controls():
             g.stop_autodock()       # taking the controls switches the docking computer off
         pitch = jy if INVERT_PITCH else -jy
+        if self.dueling and self.duel.frozen():     # the countdown before a match (build 184)
+            pitch = roll = throttle = yaw = 0.0
+            fire = missile = False
         t0 = _us()
         g.step(dt, pitch, roll, max(-1.0, min(1.0, throttle)), fire, missile, yaw)
         rules = _diff(_us(), t0) / 1000.0

@@ -13,6 +13,8 @@ import badge_stubs as bs
 bs.install()
 import ace_commander
 from ace_commander import duel, game, netplay, rules
+COUNTDOWN = duel.COUNTDOWN
+duel.COUNTDOWN = 0.0             # (no 3, 2, 1 here: build 184; tested on its own)
 SHIPS = ace_commander.ace.SHIPS
 DT = 0.04
 fails = []

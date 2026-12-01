@@ -148,7 +148,10 @@ reaches the Pi, Windows, macOS and the CardputerZero.
    `test_multiplayer.py`'s pretend radio into the spectator. It checks the roster, the poses,
    the scores and the kill feed, and that it never sends.
 2. **The server hosts, with four players (a small badge change; Brian: "ok, with a
-   change to the badges code, to keep 4 players").** The server runs the game's shared
+   change to the badges code, to keep 4 players"). BUILT (build 184, 2026-12-01): the
+   spectator is the server (Brian: "server setup on first screen ... lobby on the other ...
+   switches to spectator mode ... option to end match ... count down"): hosts/pi/server.py,
+   server_view.py; envelope 0xA3; SERVED bit 64 in the team set-up byte.** The server runs the game's shared
    side: the pirates, the convoy, the station, STATE, START. It takes no slot and has no
    ship, so slots 0-3 are all players.
    - **Today the host is slot 0's player.** `duel.py` asks "am I slot 0?" for the host's

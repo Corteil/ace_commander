@@ -499,8 +499,8 @@ def main(argv=None):
                     help="MULTIPLAYER on the title screen: up to four players over UDP broadcast (two windows "
                          "on one Pi, or two computers on one network); PORT default 47001")
     ap.add_argument("--spectate", action="store_true",
-                    help="watch a multiplayer game (no ship, sends nothing): follow each player; "
-                         "with --duel and/or --bridge")
+                    help="the server and spectator: host a game with no ship (setup and lobby, then "
+                         "the views), or watch others' games; with --duel and/or --bridge")
     args = ap.parse_args(argv)
     if args.spectate:
         radio = radio_maker(args.bridge, args.duel)
@@ -509,8 +509,16 @@ def main(argv=None):
         import faulthandler
         faulthandler.enable()       # a hard crash (in SDL, say) still prints where it was
         ace = load_game(data_dir(), args.debug)
-        import spectate_view
-        spectate_view.run(radio(), ace, full=bool(args.full), frames=args.frames)
+        import server_view          # build 184: the spectator hosts (setup + lobby first)
+        try:
+            link = radio()
+        except Exception as e:      # no link badge plugged in: the network only, if it was on
+            if not (radio.on[0] and radio.on[1]):
+                raise
+            print("spectator: no badge link (%s): network only" % e, flush=True)
+            radio.toggle(0)
+            link = radio()
+        server_view.run(link, ace, full=bool(args.full), frames=args.frames)
         return
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,

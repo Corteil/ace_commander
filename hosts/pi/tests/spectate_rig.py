@@ -18,6 +18,7 @@ import importlib            # noqa: E402
 PKG = os.path.basename(REPO)
 pkg = importlib.import_module(PKG)
 duel = importlib.import_module(PKG + ".duel")
+duel.COUNTDOWN = 0.0                # (no 3, 2, 1 for the spectator tests: build 184)
 game = importlib.import_module(PKG + ".game")
 rules = importlib.import_module(PKG + ".rules")
 import spectate             # noqa: E402
