@@ -99,7 +99,7 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   game ends after ROUNDS matches and everyone goes back to the lobby; laser colours and the
   PLAYER page; PARTY on the HOSTING page (build 183), defenders blue by default.
   **Build 184:** a SERVER host with no ship (the Pi's spectator, `hosts/pi/server.py` and
-  `server_view.py`, run.py --spectate): its guests are slots 0-3, it is `duel.SERVER_SLOT`;
+  `server_view.py`, run.py --spectate): slot 0 with no ship (`Duel.served`), its players 1-4; per-slot fields are `MAX_SLOTS` long;
   duel.py asks `hosting()` / `hslot` / `seat()`, never "slot 0". A 3 s countdown before every
   match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3.
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;

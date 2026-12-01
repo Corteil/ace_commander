@@ -234,7 +234,7 @@ class Map:
 
 def lives_left(spec, p):
     """How many more times p may be destroyed this match; None if unlimited."""
-    if not spec.lives or p.slot is None or p.slot >= duel.MAX_PLAYERS:
+    if not spec.lives or p.slot is None or p.slot >= duel.MAX_SLOTS:
         return None
     return max(0, spec.lives - spec.lives_lost[p.slot])
 
@@ -268,7 +268,7 @@ def score_lines(spec):
         left = lives_left(spec, p)
         if left is not None:
             line += "  " + ("OUT" if left == 0 else "LIVES %d" % left)
-        if by_slot and p.slot is not None and p.slot < 4 and spec.wins[p.slot]:
+        if by_slot and p.slot is not None and p.slot < duel.MAX_SLOTS and spec.wins[p.slot]:
             line += "  WON %d" % spec.wins[p.slot]
         if m == duel.CTF and p.slot in spec.carrier:
             line += "  *FLAG*"

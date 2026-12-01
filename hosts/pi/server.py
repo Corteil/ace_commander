@@ -5,7 +5,7 @@ switches to spectator mode. Server has option to end match and return to lobby")
 The Pi hosts a multiplayer game with no ship of its own, so four badges (or computers) can
 play and none of them does the host's work: the pirates, the convoy, the station, the
 scores (STATE), START. It is `duel.Duel` with `is_server` set: its HELLO says SERVER, its
-guests are slots 0-3 and it is `duel.SERVER_SLOT`. It flies a Game of its own for the
+guests are players 1-4 and it is slot 0 (as any host) with no ship. It flies a Game of its own for the
 host's side (the pirates are ordinary ships in it), with its own ship parked out of the way,
 invulnerable, never sent.
 
@@ -94,7 +94,7 @@ class Server:
         self.ships = ships
         d = self.duel = duel.Duel(self.tee.server, name, 1)
         d.is_server = True
-        d.hslot = d.slot = duel.SERVER_SLOT
+        d.served = True
         self.spec = spectate.Spectator(self.tee.spectator)
         self.g = None
         self.notice = None          # why the last game ended (the setup screen shows it)

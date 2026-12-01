@@ -2185,3 +2185,17 @@ what is now `ace.py` (renamed in build 50).
      scoring, pirates, GAME OVER, end game, countdown, the window); the other multiplayer
      tests run with COUNTDOWN 0. **PC only: not yet on a badge.**
    - Size on the badge: duel.mpy 34,614 -> 35,677 bytes, ace.mpy 55,702 -> 55,716 (~1 KB).
+   **Build 185** (2026-12-01, Brian: "Should [show] sides in the server lobby"; "Players should
+   start at 1, server at zero, so number of players could be increased"):
+   - The server is slot 0, as any host, with no ship (`Duel.served`); its players are 1-4
+     (`hslot` is always 0 again; SERVER_SLOT = 0). A server's game's players start where a
+     host's 0-3 would.
+   - Every per-slot table and packet field is `MAX_SLOTS` (= MAX_PLAYERS + 1) long: HELLO's
+     teams and guests (6 x MAX_PLAYERS bytes), STATE's scores and matches won (formats built
+     from the constants), scores, wins, lives. Raising MAX_PLAYERS raises them all.
+   - Shown numbers: a server's players 1-4 (`Spectator.number`); spectator keys 1-9 follow.
+   - The server lobby lists the joined players by side (RED / BLUE, or a raid's colour and
+     DEFEND / RAID) with how many each side has; drawn sides wait for the start.
+   - Fixes: the spectator found a server's game's host in roster[0] (now by id), and a
+     server's team game couldn't start (its teams were read from slot 0).
+   - Same envelope (0xA3: build 184 never went on a badge). duel.mpy 35844 bytes.

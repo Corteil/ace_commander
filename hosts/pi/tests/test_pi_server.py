@@ -90,20 +90,20 @@ check("lobby: a server has four places (it takes none)", hs and hs[0].open_slots
       hs and hs[0].open_slots())
 T.join_all()
 check("lobby: all four joined", len(T.srv.duel.guests) == 4 and all(d_.accepted() for d_ in T.d))
-check("lobby: the badges' party lists four players, no server",
-      [s for _, _, s, _ in T.d[2].party()] == [0, 1, 2, 3], T.d[2].party())
+check("lobby: the badges' party lists four players 1-4, no server",
+      [s for _, _, s, _ in T.d[2].party()] == [1, 2, 3, 4], T.d[2].party())
 check("lobby: the server can start", T.srv.can_start()[0], T.srv.can_start())
 
 # ---- START: slots 0-3, the server SERVER_SLOT with no ship --------------------------------
 check("start", T.srv.start())
 T.lobby(3)
-check("start: every badge flying, slots 0-3 in join order",
-      all(d_.flying for d_ in T.d) and [d_.slot for d_ in T.d] == [0, 1, 2, 3], [d_.slot for d_ in T.d])
-check("start: the badges know it's a server's game", all(d_.hslot == duel.SERVER_SLOT for d_ in T.d))
+check("start: every badge flying, players 1-4 in join order (the server 0)",
+      all(d_.flying for d_ in T.d) and [d_.slot for d_ in T.d] == [1, 2, 3, 4], [d_.slot for d_ in T.d])
+check("start: the badges know it's a server's game", all(d_.served for d_ in T.d))
 check("start: each badge's roster: the other three players, not the server",
-      all(sorted(d_.roster) == sorted(set(range(4)) - {d_.slot}) for d_ in T.d))
+      all(sorted(d_.roster) == sorted({1, 2, 3, 4} - {d_.slot}) for d_ in T.d))
 check("start: nobody hosts on a badge", not any(d_.hosting() for d_ in T.d))
-check("start: the server does", T.srv.duel.hosting() and T.srv.duel.slot == duel.SERVER_SLOT)
+check("start: the server does, as slot 0", T.srv.duel.hosting() and T.srv.duel.slot == 0)
 sent0 = T.slink.sent
 T.fly(10)
 poses = sum(1 for l in T.air.links if l is not T.slink
@@ -113,17 +113,21 @@ check("flying: the server's ship parked far above", T.srv.g.world_pose()[1] > 50
 check("flying: the badges see each other (three ships each)",
       all(len([o for o in g.objs if o.kind == "player"]) == 3 for g in T.g))
 S = T.srv.spec
-check("spectator: four players in its roster, slots 0-3", sorted(S.roster) == [0, 1, 2, 3]
-      and S.host_slot == duel.SERVER_SLOT, sorted(S.roster))
+check("spectator: four players in its roster, 1-4, shown as 1-4", sorted(S.roster) == [1, 2, 3, 4]
+      and S.served and [S.number(p) for p in S.players_in()] == [1, 2, 3, 4], sorted(S.roster))
+import math as _m           # noqa: E402
+starts = [T.g[i].world_pose()[:3] for i in range(4)]
+check("start: four different starting places", min(_m.dist(a, b) for i, a in enumerate(starts)
+                                                     for b in starts[i + 1:]) > 1000, starts)
 
 # ---- scoring: the server scores a kill; everyone and the spectator hear it -----------------
-T.d[1].last_by, T.d[1].last_by_t = 0, 0.0
+T.d[1].last_by, T.d[1].last_by_t = 1, 0.0  # BEN (player 2) destroyed by ANN (player 1)
 T.g[1]._hurt(1000.0)
 T.fly(6)
-check("score: the server counts ANN's kill", T.srv.duel.scores[0] == 1, T.srv.duel.scores)
-check("score: every badge has it (the server's STATE)", all(d_.scores[0] == 1 for d_ in T.d),
+check("score: the server counts ANN's kill", T.srv.duel.scores[1] == 1, T.srv.duel.scores)
+check("score: every badge has it (the server's STATE)", all(d_.scores[1] == 1 for d_ in T.d),
       [d_.scores for d_ in T.d])
-check("score: the spectator too", S.scores[0] == 1, S.scores)
+check("score: the spectator too", S.scores[1] == 1, S.scores)
 
 # ---- end game: the server ends it; everyone back in the lobby, told why ---------------------
 T.srv.end_game()
@@ -147,8 +151,8 @@ T.lobby(3)
 T.fly(int((duel.WAVE_FIRST + 2) / DT))
 pir = [o for o in T.srv.g.objs if o.kind == "ship"]
 check("pirates: the server's wave", len(pir) >= 2, len(pir))
-check("pirates: each after the convoy or a player (never the server)",
-      pir and all(o.net_prey in ("c", 0, 1) for o in pir), [o.net_prey for o in pir])
+check("pirates: each after the convoy or a player (never the server, slot 0)",
+      pir and all(o.net_prey in ("c", 1, 2) for o in pir), [o.net_prey for o in pir])
 check("pirates: the badges see them", all(len([o for o in g.objs if o.kind == "npc"]) >= 2 for g in T.g))
 
 # ---- GAME OVER: ROUNDS 1, LIVES 1: the last one left wins, everyone back to the lobby -------
@@ -162,10 +166,11 @@ T.join_all()
 T.srv.start()
 T.lobby(3)
 T.fly(3)
-T.d[1].last_by, T.d[1].last_by_t = 0, 0.0
+T.d[1].last_by, T.d[1].last_by_t = 1, 0.0
 T.g[1]._hurt(1000.0)
 T.fly(6)
-check("game over: ANN wins it", T.srv.duel.result == 10 and all(d_.final for d_ in T.d))
+check("game over: ANN (player 1) wins it", T.srv.duel.result == 11 and all(d_.final for d_ in T.d),
+      T.srv.duel.result)
 T.fly(int(duel.FINAL_FOR / DT) + 10)
 check("game over: the server back in its lobby with the result", not T.srv.flying
       and T.srv.notice == "ANN WON 1-0", T.srv.notice)
@@ -255,6 +260,14 @@ for d_ in badges:
     d_.join(d_.hosts()[0])
     tick(8)
 check("lobby: two badges joined", len(app.srv.duel.guests) == 2)
+app.srv.duel.set_mode(duel.TEAMS)
+tick(4)
+shot("server_sides")
+check("teams: a server's red and blue player can start (slot 0 isn't a player)",
+      app.srv.can_start()[0] and [t for _, _, _, t in app.srv.duel.party()] == [0, 1],
+      (app.srv.can_start(), app.srv.duel.party()))
+app.srv.duel.set_mode(duel.FFA)
+tick(4)
 shot("server_setup")
 app.key(pygame.K_RETURN)
 tick(3)

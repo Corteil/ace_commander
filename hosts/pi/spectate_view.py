@@ -425,9 +425,9 @@ class View:
             self.esc_at = now
             return True
         self.esc_at = None          # any other key: start again
-        if pygame.K_1 <= k <= pygame.K_4:
+        if pygame.K_1 <= k <= pygame.K_9:   # a player's number (spectate.number)
             self.director.on = False
-            self.pick(k - pygame.K_1)
+            self.pick(k - pygame.K_1 + (1 if self.spec.served else 0))
         elif k in (pygame.K_LEFT, pygame.K_RIGHT):
             self.director.on = False
             slots = sorted(self.spec.roster)
@@ -632,7 +632,7 @@ class View:
         """A small pane's caption: key, name, score, lives; DESTROYED or OUT."""
         s = self.spec
         rgb = s.rgb_of(p)
-        line = "%d %s %d" % (p.slot + 1, p.name, s.kills_of(p))
+        line = "%d %s %d" % (s.number(p), p.name, s.kills_of(p))
         left = spectate_panes.lives_left(s, p)
         if left is not None:
             line += "  LIVES %d" % left
@@ -654,7 +654,7 @@ class View:
         x = -hw + cell / 2
         for p in ps:
             on = self.main == "follow" and p.slot == self.slot
-            label = "%d %s %d" % (p.slot + 1, p.name, s.kills_of(p))
+            label = "%d %s %d" % (s.number(p), p.name, s.kills_of(p))
             cockpit.text(ctx, label, x, hh - 12, 11 if on else 10,
                          s.rgb_of(p) if on or p.live() else cockpit.GREY)
             x += cell

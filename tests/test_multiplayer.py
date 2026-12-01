@@ -546,7 +546,7 @@ check("raid 1 v 1: the convoy's energy as usual", kind(M.g[0], "convoy")[0].max_
 check("raid 1 v 1: defender back in 3 s, raider in 5", M.d[0].respawn_time() == duel.DEFEND_RESPAWN
       and M.d[1].respawn_time() == duel.RESPAWN)
 M = Match(duel.RAID, 4, seed=12, teams=(0, 1, 1, 1))
-check("raid 1 v 3: everyone has the teams", all(d_.teams == [0, 1, 1, 1] for d_ in M.d))
+check("raid 1 v 3: everyone has the teams", all(d_.teams[:4] == [0, 1, 1, 1] for d_ in M.d))
 check("raid 1 v 3: the convoy three times as tough", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGY * 3)
 check("raid 1 v 3: raiders wait 5 + 2 x 2 s", M.d[2].respawn_time() == duel.RESPAWN + 2 * duel.RAID_EXTRA_RESPAWN)
 check("raid 1 v 3: the three raiders start apart, ahead", all(wpos(g_)[2] > duel.convoy_z(0) + 5000 for g_ in M.g[1:])

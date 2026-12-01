@@ -201,22 +201,23 @@ class Spectator:
         self.lives = 0
         self.defend_colour = duel.DEFEND_COLOUR
         self.station_i = 0
-        self.host_slot = 0          # the host's slot: 0, or duel.SERVER_SLOT (a server's game)
+        self.host_slot = 0          # the host's slot: always 0
+        self.served = False         # a server's game: slot 0 (the server) has no ship, players 1 on
         self.time_limit = 0.0
         self.rounds = duel.ROUNDS
-        self.wins = [0, 0, 0, 0]
+        self.wins = [0] * duel.MAX_SLOTS
         self.final = False
         self.match = 0
         self.result = 0
         self.mtime = 0.0
-        self.scores = [0, 0, 0, 0]
+        self.scores = [0] * duel.MAX_SLOTS
         self.team = [0, 0]
         self.carrier = [duel.NOBODY, duel.NOBODY]
         self.hp = 255
         self.docked = 0
         self.shield = 255
         self.state_seen = False
-        self.lives_lost = [0, 0, 0, 0]
+        self.lives_lost = [0] * duel.MAX_SLOTS
 
     # ---- choosing a game ------------------------------------------------------------
 
@@ -251,8 +252,8 @@ class Spectator:
         self._game_reset()
 
     def _begin(self, host, guests, mode, teams, lives, served=False):
-        """The watched game is flying: slot 0 the host, then the guests in order; a server's
-        game (build 184): the guests are slots 0-3 and the server, heard, has no ship."""
+        """The watched game is flying: slot 0 the host, then the guests in order (1 on); a
+        server's game (build 184): the server, heard, has no ship."""
         self.flying = True
         self.host_id = host.id
         self.mode = mode
@@ -263,16 +264,15 @@ class Spectator:
         self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
         self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
-        k = 0 if served else 1
-        self.host_slot = duel.SERVER_SLOT if served else 0
-        self.roster = {0: host} if k else {}
-        host.slot = self.host_slot
+        self.served = served
+        self.roster = {} if served else {0: host}
+        host.slot = 0               # (a server: heard, no ship, so not in the roster)
         for i, gid in enumerate(guests):
             p = self.players.get(gid)
             if p is None:
                 p = self.players[gid] = Seen(gid)
-            p.slot = i + k
-            self.roster[i + k] = p
+            p.slot = i + 1
+            self.roster[i + 1] = p
         for p in self.roster.values():
             p.kills = p.deaths = 0
             p.last_seq = None
@@ -308,7 +308,7 @@ class Spectator:
             p.pose_t += dt
         self._hear()
         if self.flying:
-            host = self.roster.get(0)
+            host = self.players.get(self.host_id)  # (a server isn't in the roster)
             if host is None or host.t >= duel.GONE_END:
                 self._end("HOST LOST")
                 return
@@ -382,7 +382,7 @@ class Spectator:
         p.name = bytes(name).decode("ascii", "replace").strip() or "?"
         p.colour = colour
         p.laser = laser                 # their laser colour (build 182)
-        guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 24, 6)
+        guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 6 * duel.MAX_PLAYERS, 6)
                        if bytes(ids[i:i + 6]) != duel.NO_ID)
         p.teamopt = topt
         served = bool(topt & duel.SERVED)   # a server's game: the guests are slots 0-3
@@ -486,7 +486,7 @@ class Spectator:
                 return
             self.seen_kills = (self.seen_kills + [key])[-32:]
             p.deaths += 1
-            if self.lives and p.slot < duel.MAX_PLAYERS:     # every mode (build 182)
+            if self.lives and p.slot < duel.MAX_SLOTS:     # every mode (build 182)
                 self.lives_lost[p.slot] += 1
             killer = self.roster.get(by)
             if killer is not None and killer is not p:
@@ -504,15 +504,16 @@ class Spectator:
             if self.state_seen and match != self.match:
                 self.say("MATCH %d" % (match + 1))
                 self.shots = {}
-                self.lives_lost = [0, 0, 0, 0]
+                self.lives_lost = [0] * duel.MAX_SLOTS
             self.state_seen = True
             self.match, self.result = match, v[3]
             self.mtime = v[4] / 10.0
-            self.scores = list(v[5:9])
-            self.team = list(v[9:11])
-            self.carrier = list(v[11:13])
-            self.hp, self.docked, self.shield = v[13], v[14], v[15]
-            self.wins, self.final = list(v[16:20]), bool(v[20])    # build 182
+            n = duel.MAX_SLOTS
+            self.scores = list(v[5:5 + n])
+            self.team = list(v[5 + n:7 + n])
+            self.carrier = list(v[7 + n:9 + n])
+            self.hp, self.docked, self.shield = v[9 + n], v[10 + n], v[11 + n]
+            self.wins, self.final = list(v[12 + n:12 + 2 * n]), bool(v[12 + 2 * n])
         elif kind == duel.NPCS_PKT and p.slot == self.host_slot:
             self._hear_npcs(msg)
 
@@ -609,12 +610,17 @@ class Spectator:
                             (1, 1, 1)))
         return out
 
+    def number(self, p):
+        """A player's number as shown: in a server's game the slot (players 1 on, the server
+        0); otherwise the slot + 1."""
+        return p.slot if self.served else p.slot + 1
+
     def players_in(self):
         """The watched game's players, by slot."""
         return [self.roster[s] for s in sorted(self.roster)]
 
     def kills_of(self, p):
         """A player's score: the host's STATE when it has sent one, else counted."""
-        if self.state_seen and p.slot is not None and p.slot < 4:
+        if self.state_seen and p.slot is not None and p.slot < duel.MAX_SLOTS:
             return self.scores[p.slot]
         return p.kills

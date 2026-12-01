@@ -238,16 +238,33 @@ class ServerApp:
                  cockpit.WHITE, -1)
             y += 16
             mode = d.mode
-            for name, colour, slot, t in d.party():
-                if duel.TEAMED[mode] and t != duel.UNKNOWN:
+            party = d.party()               # players 1 on (the server is 0)
+            if duel.TEAMED[mode]:           # by side (Brian: "sides in the server lobby")
+                sz = d.sides()
+                for t in (0, 1):
+                    side = [e for e in party if e[3] == t]
                     rgb = d.team_rgb(t)
-                    label = "%d %s  %s" % (slot + 1, name, duel.team_label(mode, t))
-                elif duel.TEAMED[mode]:
-                    rgb, label = cockpit.GREY, "%d %s  ?" % (slot + 1, name)
-                else:
-                    rgb, label = cockpit.ship_rgb(colour), "%d %s" % (slot + 1, name)
-                text(ctx, label, -hw + 18, y, 11, rgb, -1)
-                y += 15
+                    name = duel.team_label(mode, t)
+                    if duel.RAIDED[mode]:
+                        name = "%s: %s" % (duel.TEAM_NAMES[(t ^ d.defend_colour) & 1], name)
+                    room = ("%d / %d" % (len(side), sz[t])) if sz else str(len(side))
+                    text(ctx, "%s  %s" % (name, room), -hw + 14, y, 11, rgb, -1)
+                    y += 15
+                    for pname, colour, slot, _ in side:
+                        text(ctx, "%d %s" % (slot, pname), -hw + 26, y, 10, rgb, -1)
+                        y += 13
+                    y += 4
+                drawn = [e for e in party if e[3] == duel.UNKNOWN]
+                if drawn:
+                    text(ctx, "SIDES DRAWN AT THE START", -hw + 14, y, 10, cockpit.YELLOW, -1)
+                    y += 14
+                    for pname, colour, slot, _ in drawn:
+                        text(ctx, "%d %s" % (slot, pname), -hw + 26, y, 10, cockpit.GREY, -1)
+                        y += 13
+            else:
+                for pname, colour, slot, _ in party:
+                    text(ctx, "%d %s" % (slot, pname), -hw + 18, y, 11, cockpit.ship_rgb(colour), -1)
+                    y += 15
             if not d.guests:
                 text(ctx, "nobody yet: JOIN SERVER on a badge", -hw + 18, y, 10, cockpit.GREY, -1)
                 y += 15
