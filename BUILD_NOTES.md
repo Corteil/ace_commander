@@ -2199,3 +2199,26 @@ what is now `ace.py` (renamed in build 50).
    - Fixes: the spectator found a server's game's host in roster[0] (now by id), and a
      server's team game couldn't start (its teams were read from slot 0).
    - Same envelope (0xA3: build 184 never went on a badge). duel.mpy 35844 bytes.
+   **Build 186** (2026-12-01, Brian asked how many players the Pi version could handle, then
+   "Yes" to a fake-player tool; no badge plugged in, so measured between programs on this Pi):
+   - `hosts/pi/fakes.py`: N fake players, each duel.Duel + a Game (the badges' own code)
+     flown by a pilot (the nearest enemy rolled to the top, nose pulled up, fire in a 0.06 rad
+     cone within 3000; each pilot its own touch 0.7-1.3 and slowing in hard turns, or two
+     fakes loop round each other for ever). UDP: a socket each; `--bridge`: one link badge
+     shared (Mux, an envelope id each). `--join NAME`, `--host MODE` (the first fake hosts and
+     starts at `--start-at`), `--seconds`, a report every 5 s (packets out / in, loop time,
+     states, the host's scores).
+   - The player count is a host setting: `config.max_players` (4; the badges keep it), read
+     by duel.py as MAX_PLAYERS; MODE_MAX follows it. run.py and fakes.py `--players N`:
+     every computer in one game must use the same N (the packets' sizes follow it).
+   - Start places for more players: free for all round the circle in max(4, N) places; a
+     team's side by side -500, 500, -1500, 1500, -2500...; co-op likewise. 4 players start
+     exactly where they did.
+   - Measured on this Pi 5 (UDP on the loopback/broadcast, one process): 8 players fly and
+     score (2 ms a frame for all eight fakes, each hears ~117 packets a second); 16 players
+     fly (~7 ms for all sixteen, ~243 packets a second each). HELLO with the envelope is 99
+     bytes at 8 players, 155 at 16; ESP-NOW's 250 is reached at 30. **The badges' own
+     limit is not measured** (frame time and radio loss at 8 or more need a badge).
+   - Tests: hosts/pi/tests/test_pi_fakes.py (the pilot aims and fires; four fakes join a
+     server, fight, GAME OVER, rejoin; a fake host starts its game).
+   - duel.mpy 35,894 bytes.

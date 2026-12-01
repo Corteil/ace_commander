@@ -56,9 +56,10 @@ import math
 import random
 import struct
 
-from . import game, netplay
+from . import config, game, netplay
 
-MAX_PLAYERS = 4             # players in a game (a server's game: all of them guests)
+MAX_PLAYERS = getattr(config, "max_players", 4) or 4  # players in a game (config.max_players:
+                            # 4 on the badges; a test host may set more, build 186)
 MAX_SLOTS = MAX_PLAYERS + 1     # slots: 0 the host (a server, with no ship: build 184's second
                                 # pass, Brian: "Players should start at 1, server at zero, so
                                 # number of players could be increased"), then the players.
@@ -149,7 +150,7 @@ MODE_NOTES = ("two players", "most kills wins", "red against blue",
               "take their flag home", "defend it from pirates", "red defends, blue raids",
               "hold it: don't let them dock", "red defends, blue raids")
 MODE_MIN = (2, 2, 2, 2, 1, 2, 1, 2)     # players, the host included
-MODE_MAX = (2, 4, 4, 4, 4, 4, 4, 4)
+MODE_MAX = (2,) + (MAX_PLAYERS,) * 7
 TEAMED = (False, False, True, True, False, True, False, True)
 GUARDED = (False, False, False, False, True, True, True, True)  # something to defend
 RAIDED = (False, False, False, False, False, True, False, True)    # red defends, blue raids
@@ -204,7 +205,6 @@ START_Z = 4000.0
 START = ((0.0, 0.0, -START_Z, 0.0, 0.0, 1.0), (0.0, 0.0, START_Z, 0.0, 0.0, -1.0))
 START_SPEED = 14.0          # as a new flight (Game.reset)
 FFA_R = 4000.0              # free for all: round a circle this big, facing the middle
-MATE_X = (-500.0, 500.0, -1500.0, 1500.0)  # a team's players start side by side
 RING_Z = 5000.0             # Capture Flag: each team's ring this far from the middle
 RING_R = 480                # its size (a Cobra Mk III is ~240 across)
 RING_PASS = 460.0           # through it: within this of its middle
@@ -328,9 +328,9 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
         team = slot & 1
     if mate is None:
         mate = slot >> 1
-    mx = MATE_X[mate & 3]
-    if mode == FFA:
-        a = slot * math.pi / 2
+    mx = _mate_x(mate)
+    if mode == FFA:                     # round a circle (four places; more if more play)
+        a = slot * 2 * math.pi / max(4, MAX_PLAYERS)
         x, z = FFA_R * math.sin(a), -FFA_R * math.cos(a)
         return _pose(x, 0.0, z, -x, 0.0, -z)
     s = -1.0 if team == 0 else 1.0
@@ -344,8 +344,13 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
         return _pose(x, 0.0, cz + 7000.0, -x, 0.0, -7000.0)
     if COOPED[mode]:
         mate = slot
-    side = (-700.0, 700.0, -1100.0, 1100.0)[mate & 3]
+    side = (-1.0 if mate % 2 == 0 else 1.0) * (700.0 + 400.0 * (mate // 2))
     return _pose(side, 250.0, cz - 1800.0, 0.0, 0.0, 1.0)
+
+
+def _mate_x(mate):
+    """A team's players side by side: -500, 500, -1500, 1500, -2500..."""
+    return (-1.0 if mate % 2 == 0 else 1.0) * (500.0 + 1000.0 * (mate // 2))
 
 
 _RING_BP = None
