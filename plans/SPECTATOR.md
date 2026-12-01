@@ -163,7 +163,7 @@ reaches the Pi, Windows, macOS and the CardputerZero.
    - **The size:** a few hundred bytes in `duel.py` (conditions changed rather than new
      features); measure the .mpy before and after. The server's own code (the host with
      no ship) is in `hosts/pi/`, not on the badges.
-   - **The version:** HELLO and START change shape, so the envelope goes to 0xA2. Every
+   - **The version:** HELLO and START change shape, so the envelope goes up one version (0xA3: 0xA2 was taken by build 182). Every
      player needs the new release; UPDATE REQUIRED shows anyone on 0.8.
    - **A badge or computer can still host as now** (slot 0, with a ship), so a game
      without a server is unchanged.

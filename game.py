@@ -588,6 +588,7 @@ class Obj:
         self.good = None    # a splinter: the good it holds (a canister: None, any of several)
         self.upgrade = False    # a practice upgrade canister (Game.practice_upgrades)
         self.rgb = None         # another player's ship: its paint (duel.py), else None
+        self.beam_rgb = None    # and its laser's colour (duel.py: chosen), else enemy orange
         self.label = None       # and their name, drawn under it
         self.ram_t = 0.0        # another player's ship: no ramming damage again until 0
         self.ghost = False      # a missile at another player: shown only, their game decides
@@ -708,6 +709,7 @@ class Game:
                                     # status, market or chart screen: lasers fire but can't hit
         self.lasers = [None, None, None, None]  # the laser on each view (a key of LASERS), or None
         self.laser = None           # the laser on the current view
+        self.laser_rgb = None       # multiplayer: your chosen laser colour (duel.py), else by type
         self.set_laser("pulse")
         self.energy_unit = False    # recharge ENERGY_UNIT times faster
         self.navy = False           # the naval energy unit: NAVY_UNIT times instead

@@ -184,10 +184,11 @@ check("coop: the convoy and the station in marks()",
       [k for k, _, _ in S.marks()] == ["convoy", "station"])
 check("coop: never sends", M.slink.sent == 0)
 
-# ---- a duel: no STATE, the kills counted from the poses ----------------------------------
+# ---- a duel: KILLED and the host's STATE, as every mode (build 182) -------------------------
 M = Match(duel.DUEL, 2, seed=7)
 M.fly(5)
 S = M.s
+M.d[1].last_by, M.d[1].last_by_t = 0, 0.0     # (as ANN's laser hit would)
 M.g[1]._hurt(1000.0)
 M.fly(5)
 check("duel: BEN's death counted for ANN", S.kills_of(S.roster[0]) == 1

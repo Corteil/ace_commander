@@ -269,7 +269,7 @@ class Scene:
                 d = math.dist(end, pos)
                 meet = tuple(pos[i] + m[6 + i] * min(BEAM_MEET, d) for i in range(3))
                 ctx.line_width = 1.5
-                ctx.rgb(*cockpit.LASER_COLOURS.get(self.g.laser, cockpit.RED))
+                ctx.rgb(*(cockpit.laser_rgb(p.laser) or cockpit.LASER_COLOURS.get(self.g.laser, cockpit.RED)))
                 ctx.begin_path()
                 for side in (-wing, wing):
                     self._line(ctx, tuple(pos[i] + m[i] * side for i in range(3)), meet)
@@ -287,7 +287,7 @@ class Scene:
             v = bp.verts[bp.gun] if bp is not None and bp.gun < len(bp.verts) else (0, 0, 0)
             gun = tuple(pos[i] + v[0] * m[i] + v[1] * m[3 + i] + v[2] * m[6 + i] for i in range(3))
             ctx.line_width = 2.5
-            ctx.rgb(*cockpit.ORANGE)
+            ctx.rgb(*(cockpit.laser_rgb(p.laser) or cockpit.ORANGE))   # their chosen colour
             ctx.begin_path()
             self._line(ctx, gun, self._beam_end(p, pos, m))
             ctx.stroke()

@@ -88,12 +88,12 @@ class ESPNow:
         return p
 
 
-def env(mac, msg, ident=None, version=0xA1):
+def env(mac, msg, ident=None, version=0xA2):
     """A game packet in the envelope (build 175): version, the sender's id ("AM" + msg)."""
     return (mac, bytes((version,)) + (ident or mac) + b"AM" + msg)
 
 
-def arrive(mac, msg, ident=None, version=0xA1):
+def arrive(mac, msg, ident=None, version=0xA2):
     RADIO.buf.append(env(mac, msg, ident, version))
     RADIO.rx += 1
 
@@ -215,9 +215,9 @@ async def main():
     check("and packets come again", rcv(link) == (b"E" * 6, b"after") and link.recv() == (None, None))
     link.send(b"hi")
     check("send broadcasts, in the envelope: version, our id, the packet",
-          RADIO.sent[-1] == bytes((0xA1,)) + link.id + b"hi", str(RADIO.sent[-1]))
+          RADIO.sent[-1] == bytes((0xA2,)) + link.id + b"hi", str(RADIO.sent[-1]))
     link.send(b"x")
-    check("a shorter one after: only its own bytes", RADIO.sent[-1] == bytes((0xA1,)) + link.id + b"x")
+    check("a shorter one after: only its own bytes", RADIO.sent[-1] == bytes((0xA2,)) + link.id + b"x")
     # the sender is the id in the envelope, not the radio address (a relaying Pi's link
     # badge sends many players' packets from one address)
     arrive(b"L" * 6, b"pc one", ident=b"1" * 6)
@@ -230,7 +230,7 @@ async def main():
     check("ids are bytes", got and isinstance(link.ids[b"L" * 6], bytes))
     # another version: skipped, and noted for UPDATE REQUIRED
     arrive_raw(b"O" * 6, b"AM\x02old badge")           # from before the envelope
-    arrive(b"N" * 6, b"newer", version=0xA2)
+    arrive(b"N" * 6, b"newer", version=0xA3)
     arrive(b"G" * 6, b"good")
     check("older and newer skipped, the current one read", rcv(link) == (b"G" * 6, b"good"))
     check("version_issues: one older, one newer", link.version_issues() == (1, 1), str(link.version_issues()))

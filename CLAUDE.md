@@ -93,6 +93,11 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   there must follow here) and flies its own copy of each missile. `hosts/pi/spectate_view.py`
   (`run.py --spectate`) draws FOLLOW with `cockpit._draw_world` on a Game of its own (the
   camera is its anchor). Nothing of it goes on the badges (Brian: no badge payload).
+  **Builds 181-182 (2026-12-01):** the lobby's link lines (the Pi: BADGES / NETWORK,
+  `hosts/pi/links_pi.py`, found by ace through `platform.radio.rows()` / `toggle(i)`); TIME,
+  LIVES and ROUNDS for every mode (kept per `duel.mode_kind`), the host scores a duel too, a
+  game ends after ROUNDS matches and everyone goes back to the lobby; laser colours and the
+  PLAYER page with Options > PARTY MODE (envelope 0xA2).
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.

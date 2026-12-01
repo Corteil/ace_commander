@@ -16,7 +16,7 @@ netplay.MAGIC ("AM"), which is how the rest is told apart:
 """
 import time
 
-VERSION = 0xA1
+VERSION = 0xA2
 ID_LEN = 6
 HEAD = 1 + ID_LEN
 MAGIC = b"AM"               # netplay.MAGIC

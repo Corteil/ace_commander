@@ -459,6 +459,14 @@ class AceCommander(PLATFORM.App):
         self.use_leds = USE_LEDS         # the Options page's LEDS: ON / OFF
         self.use_sound = True            # SOUND: ON / MUTED (builds 140, 145), where there is sound
         self.use_names = True            # NAMES: SHOWN / HIDDEN, multiplayer's name labels (build 164)
+        # multiplayer's player (Brian, build 182): PARTY MODE asks each new player for a name,
+        # ship colour and laser colour when MULTIPLAYER opens; the lobby's PLAYER line changes
+        # them any time. mp_name None: the commander's name and paint
+        self.party = False
+        self.mp_name = None
+        self.mp_colour = 0
+        self.mp_laser = 255              # duel.LASER_STANDARD
+        self.pl_sel = 0                  # the PLAYER page's line
         self.volume = VOLUME_DEFAULT     # VOLUME: 1-11 (build 145), where the device has it
         self.use_picker = False          # TEXT ENTRY: the letter picker (picker.py) rather than
                                          # the badge's own dialog (build 124, an option)
@@ -592,7 +600,7 @@ class AceCommander(PLATFORM.App):
         elif g.flash > 0:
             self._leds(80)
         elif g.beam > 0 and LASER_LEDS:     # your laser firing: its own colour (config.laser_leds)
-            r, gr, b = cockpit.LASER_COLOURS.get(g.laser, cockpit.RED)
+            r, gr, b = g.laser_rgb or cockpit.LASER_COLOURS.get(g.laser, cockpit.RED)
             self._leds_rgb(int(r * 255), int(gr * 255), int(b * 255))
         elif self._jump_flashes() or self.jump_lit:     # the jump: white where streaks leave
             self._leds_each(self.jump_leds, self.jump_rgb)
@@ -736,6 +744,10 @@ class AceCommander(PLATFORM.App):
             self._update_practice(cancel, confirm)
         elif self.mode == "duel":
             self._update_duel(dt, cancel, confirm)
+        elif self.mode == "player":
+            if self.duel is not None:
+                self.duel.lobby_step(dt)    # still heard in the lobby meanwhile
+            self._update_player(cancel, confirm)
         elif self.mode == "level":
             if cancel:
                 self.mode = "menu"
@@ -888,12 +900,18 @@ class AceCommander(PLATFORM.App):
                     self.duel = duel.Duel(self.platform.radio())
                 except Exception as e:      # no radio after all: the page says why
                     self.duel_err = str(e)[:60] or e.__class__.__name__
-            if self.duel is not None:       # the commander's name and paint go to the others
-                c = self.cmdr
-                self.duel.set_me(cmdr_name(c), c.colour if c is not None else 0)
-                self.duel.leave()           # into the lobby
             self.d_sel = 0
             self.mode = "duel"
+            if self.duel is not None:       # the player's name and colours go to the others
+                if self.party:              # a new player sits down: who are they?
+                    self.mp_name = ""
+                    self.mp_colour = cockpit.RAINBOW[0]
+                    self.mp_laser = 255
+                self.duel.set_me(*self._mp_details())
+                self.duel.leave()           # into the lobby
+                if self.party:
+                    self.pl_sel = 0
+                    self.mode = "player"
         elif item == "OPTIONS":
             self.omenu = 0
             self.mode = "options"
@@ -955,10 +973,11 @@ class AceCommander(PLATFORM.App):
         if d.role == dm.LOBBY:
             hosts = d.hosts()
             links = self._link_rows()
-            n = 2 + len(hosts) + len(links)     # HOST A GAME, the JOINs, the links, NETWORK INFO
+            n = 3 + len(hosts) + len(links)     # HOST A GAME, the JOINs, PLAYER, the links, NETWORK INFO
             if self.d_sel >= n:
                 self.d_sel = n - 1
-            link = self.d_sel - 1 - len(hosts)  # a link's line (the Pi's BADGES, NETWORK)
+            player = self.d_sel == 1 + len(hosts)
+            link = self.d_sel - 2 - len(hosts)  # a link's line (the Pi's BADGES, NETWORK)
             if not 0 <= link < len(links):
                 link = None
             if cancel:
@@ -972,6 +991,9 @@ class AceCommander(PLATFORM.App):
                 self.d_sel = (self.d_sel + 1) % n
             elif link is not None and (confirm or hit("left") or hit("right")):
                 self._toggle_link(link)
+            elif player and confirm:        # PLAYER: name, ship colour, laser colour
+                self.pl_sel = 0
+                self.mode = "player"
             elif confirm:
                 if self.d_sel == 0:
                     d.host(self.d_mode)
@@ -1013,6 +1035,8 @@ class AceCommander(PLATFORM.App):
                     d.step_time(step)
                 elif row == "waves":
                     d.set_growing(not d.growing)
+                elif row == "rounds":
+                    d.step_rounds(step)
                 else:
                     d.step_lives(step)
             elif confirm:
@@ -1023,6 +1047,70 @@ class AceCommander(PLATFORM.App):
                 d.choose_team(1 - t)
 
     SHOWN = 6           # the HOSTING page's lines shown at once (it scrolls)
+
+    def _mp_details(self):
+        """(name, ship colour, laser colour) sent to the other players: the PLAYER page's,
+        or the commander's name and paint."""
+        if self.mp_name is not None:
+            return (self.mp_name or badge_name().upper()[:12], self.mp_colour, self.mp_laser)
+        c = self.cmdr
+        return (cmdr_name(c), c.colour if c is not None else 0, self.mp_laser)
+
+    PLAYER_ROWS = ("NAME", "SHIP", "LASER", "DONE")
+
+    def _update_player(self, cancel, confirm):
+        """The PLAYER page (Brian, build 182): up / down picks NAME, SHIP (its colour),
+        LASER (its colour) or DONE; left / right changes a colour, C on NAME types it,
+        C on DONE (or F) back to the lobby with them."""
+        hit = self.pad.hit
+        n = len(self.PLAYER_ROWS)
+        row = self.PLAYER_ROWS[self.pl_sel % n]
+        if self.mp_name is None:            # changing the commander's: start from them
+            self.mp_name, self.mp_colour, self.mp_laser = self._mp_details()
+        if cancel or (confirm and row == "DONE"):
+            if self.duel is not None:
+                self.duel.set_me(*self._mp_details())
+            self._save_options()            # (the laser colour is remembered)
+            self.mode = "duel"
+        elif hit("up"):
+            self.pl_sel = (self.pl_sel - 1) % n
+        elif hit("down"):
+            self.pl_sel = (self.pl_sel + 1) % n
+        elif row == "NAME" and (confirm or hit("right")):
+            self._open_name(self.mp_name, self._mp_named)
+        elif row == "SHIP" and (hit("left") or hit("right") or confirm):
+            rb = cockpit.RAINBOW            # the rainbow and white (Brian)
+            i = rb.index(self.mp_colour) if self.mp_colour in rb else -1
+            self.mp_colour = rb[(i + (-1 if hit("left") else 1)) % len(rb)]
+        elif row == "LASER" and (hit("left") or hit("right") or confirm):
+            ch = (255,) + cockpit.RAINBOW   # STANDARD, then the rainbow and white
+            i = ch.index(self.mp_laser) if self.mp_laser in ch else 0
+            self.mp_laser = ch[(i + (-1 if hit("left") else 1)) % len(ch)]
+
+    def _mp_named(self, name):
+        self.mp_name = name
+
+    def _draw_player(self, ctx):
+        ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+        text = cockpit.text
+        text(ctx, "PLAYER", 0, -80, 17, cockpit.WHITE)
+        name, colour, laser = self._mp_details()
+        vals = (name, cockpit.SHIP_COLOURS[colour][0] if colour < len(cockpit.SHIP_COLOURS) else "?",
+                cockpit.laser_name(laser), "DONE")
+        rgbs = (cockpit.WHITE, cockpit.ship_rgb(colour), cockpit.laser_rgb(laser) or cockpit.RED,
+                cockpit.GREEN)
+        y = -48
+        for i, (label, v) in enumerate(zip(self.PLAYER_ROWS, vals)):
+            on = i == self.pl_sel % len(self.PLAYER_ROWS)
+            s = v if label in ("NAME", "DONE") else "%s: %s" % (label, v)
+            if label == "NAME":
+                s = "NAME: " + v
+            text(ctx, ("< %s >" if on else "%s") % s, 0, y, 14 if on else 12,
+                 rgbs[i] if label != "NAME" or on else cockpit.GREY)
+            y += 26
+        ctx.rgb(*cockpit.ship_rgb(colour)).rectangle(-40, 62, 30, 4).fill()    # the paint
+        ctx.rgb(*(cockpit.laser_rgb(laser) or cockpit.RED)).rectangle(10, 62, 30, 4).fill()
+        text(ctx, "C: choose  F: done", 0, 82, 11, cockpit.GREY)
 
     def _link_rows(self):
         """The links a host lets the lobby switch (the Pi: BADGES, NETWORK), as
@@ -1055,8 +1143,7 @@ class AceCommander(PLATFORM.App):
                 self.duel = None
                 self.duel_err = str(e2)[:60] or e2.__class__.__name__
                 return
-        c = self.cmdr
-        self.duel = d = dm.Duel(link, cmdr_name(c), c.colour if c is not None else 0)
+        self.duel = d = dm.Duel(link, *self._mp_details())
         d.leave()
         if notice:
             d.notice, d.notice_t = notice, dm.NOTICE_FOR
@@ -1131,9 +1218,12 @@ class AceCommander(PLATFORM.App):
             rows.append("pirates")
         if dm.RAIDED[d.mode]:           # the defenders' colour
             rows.append("colour")
-        if dm.STATIONED[d.mode]:        # which station, how long, growing waves, lives
-            rows += ["station", "time", "waves", "lives"]
-        return rows
+        if dm.STATIONED[d.mode]:        # which station
+            rows.append("station")
+        rows.append("time")             # TIME, LIVES, ROUNDS: every mode (Brian, build 182)
+        if dm.STATIONED[d.mode]:        # growing waves
+            rows.append("waves")
+        return rows + ["lives", "rounds"]
 
     def _draw_party(self, ctx, d, top, step=14):
         """Who is in the game hosted or joined: a line each, in their colour (their
@@ -1174,7 +1264,7 @@ class AceCommander(PLATFORM.App):
             text(ctx, "MULTIPLAYER", 0, -80, 17, cockpit.WHITE)
             text(ctx, d.name, 0, -62, 12, me)
             hosts = d.hosts()
-            rows = (["HOST A GAME"] + ["JOIN " + p.name for p in hosts]
+            rows = (["HOST A GAME"] + ["JOIN " + p.name for p in hosts] + ["PLAYER: " + d.name]
                     + ["%s: %s" % (k, "ON" if on else "OFF") for k, on in self._link_rows()]
                     + ["NETWORK INFO"])
             most, step = cockpit.menu_rows(4, 20)
@@ -1232,9 +1322,11 @@ class AceCommander(PLATFORM.App):
                 elif row == "station":
                     v = dm.station_name(d.station_i)
                 elif row == "time":
-                    v = "TIME: %d MIN" % (dm.STATION_TIMES[d.time_i] // 60)
+                    v = "TIME: " + dm.time_name(d.time_limit())
                 elif row == "waves":
                     v = "WAVES: " + ("GROWING" if d.growing else "STEADY")
+                elif row == "rounds":
+                    v = "ROUNDS: " + dm.rounds_name(d.rounds)
                 else:
                     v = "LIVES: " + (str(d.lives) if d.lives else "UNLIMITED")
                 on = row == sel
@@ -1285,15 +1377,17 @@ class AceCommander(PLATFORM.App):
                     text(ctx, "PIRATES: " + (dm.LEVEL_NAMES[min(2, (o.opts >> 1) & 3)] if on else "OFF"),
                          0, y, 11, cockpit.GREY)
                     y += 14
-                if dm.STATIONED[o.mode]:    # the host's station, time and waves
-                    text(ctx, "%s  %d MIN  %s" % (dm.station_name((o.opts >> 6) & 3),
-                                                  dm.STATION_TIMES[min(2, (o.opts >> 3) & 3)] // 60,
-                                                  "GROWING" if o.opts & dm.OPT_GROW else "STEADY"),
+                if dm.STATIONED[o.mode]:    # the host's station and waves
+                    text(ctx, "%s  %s" % (dm.station_name((o.opts >> 6) & 3),
+                                          "GROWING" if o.opts & dm.OPT_GROW else "STEADY"),
                          0, y, 10, cockpit.GREY)
                     y += 12
-                    text(ctx, "LIVES: " + (str(o.opts2) if o.opts2 else "UNLIMITED"),
-                         0, y, 10, cockpit.GREY)
-                    y += 14
+                times = dm.mode_times(o.mode)   # the host's TIME, LIVES, ROUNDS (build 182)
+                secs = times[min(len(times) - 1, (o.opts >> 3) & 3)]
+                text(ctx, "TIME %s  LIVES %s  ROUNDS %s" % (
+                    dm.time_name(secs), str(o.opts2) if o.opts2 else "ANY",
+                    dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
+                y += 14
                 self._draw_party(ctx, d, y + 2)
                 text(ctx, "waiting for the host" + dots, 0, 64, 11, cockpit.GREEN)
             else:
@@ -2353,6 +2447,7 @@ class AceCommander(PLATFORM.App):
                 items.append("SOUND PORT: %d" % port)
         if getattr(self.platform, "radio", None) is not None:   # multiplayer's (build 164)
             items.append("NAMES: " + ("SHOWN" if self.use_names else "HIDDEN"))
+            items.append("PARTY MODE: " + ("ON" if self.party else "OFF"))
         if getattr(self.platform, "picker_choice", False):    # the badge: its own or the picker
             items.append("TEXT ENTRY: " + ("PICKER" if self.use_picker else "BADGE"))
         if HAVE_ELITE_SHIPS and self.mode != "flight":     # whose data, from the next start
@@ -2388,6 +2483,9 @@ class AceCommander(PLATFORM.App):
         elif item in ("SAVE COMMANDER", "COMMANDER SAVED"):
             if not left:
                 self._save_now()
+        elif item.startswith("PARTY MODE"):    # ask each player for name and colours (build 182)
+            self.party = not self.party
+            self._save_options()
         elif item.startswith("NAMES"):     # the other players' names over their ships
             self.use_names = cockpit.SHOW_NAMES = not self.use_names
             self._save_options()
@@ -2477,6 +2575,11 @@ class AceCommander(PLATFORM.App):
                 self.use_sound = d["sound"]
             if isinstance(d.get("names"), bool):
                 self.use_names = cockpit.SHOW_NAMES = d["names"]
+            if isinstance(d.get("party"), bool):
+                self.party = d["party"]
+            v = d.get("mp_laser")
+            if isinstance(v, int) and not isinstance(v, bool):
+                self.mp_laser = v
             v = d.get("volume")
             if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= VOLUME_MAX:
                 self.volume = v
@@ -2509,6 +2612,7 @@ class AceCommander(PLATFORM.App):
                                                    self.t_psign, self.t_rsign],
                                     "leds": self.use_leds, "picker": self.use_picker,
                                     "sound": self.use_sound, "names": self.use_names,
+                                    "party": self.party, "mp_laser": self.mp_laser,
                                     "volume": self.volume,
                                     "sound_port": getattr(self.platform, "sound_port", None),
                                     "practice_level": self.p_level,
@@ -3752,6 +3856,8 @@ class AceCommander(PLATFORM.App):
             self._draw_practice(ctx)
         elif self.mode == "duel":
             self._draw_duel(ctx)
+        elif self.mode == "player":
+            self._draw_player(ctx)
         elif self.mode == "docked":
             self.dock.draw(ctx)
             self._draw_find(ctx)

@@ -2090,3 +2090,39 @@ what is now `ace.py` (renamed in build 50).
      spectator.
    - Tests: `hosts/pi/tests/test_pi_spectate_view.py` (headless); the pretend radio is
      `spectate_rig.py`, shared with test_pi_spectate.
+   **Build 180a** (2026-12-01): the spectator's polish (smooth motion, game-style
+   explosions, twin beams meeting ahead, lower camera, 60 fps, the link's keepalive) and the
+   Esc guard: in full screen Esc goes back to a window; in a window Esc twice within 2 s
+   leaves ("PRESS ESC AGAIN TO LEAVE"); F no longer quits.
+   **Build 181** (2026-12-01, Brian: "a multiplayer menu with options for switch on/off badge
+   connections in the raspberry pi build"): the lobby has a line for each link a host offers.
+   On the Pi (`hosts/pi/links_pi.py`) these are BADGES (ESP-NOW Link, --bridge) and NETWORK
+   (UDP, --duel). C or left / right switches one, and the link is opened again (both: relayed).
+   The last one on stays on; a link that won't open switches back and says why. The flags set
+   the start. Nothing on the badge (its radio has no rows).
+   **Build 182** (2026-12-01, Brian: "time limits, number of lives, number of rounds, when a
+   game finishes it should return to the lobby", "a party mode ... asks for their name, and
+   ship and laser colours", "the colours ... the rainbow plus white"). **New message
+   version (envelope 0xA2): every badge needs this build; older ones show UPDATE REQUIRED.**
+   - TIME, LIVES and ROUNDS on the HOSTING page for every mode, kept per kind of mode
+     (`duel.mode_kind`: duel, fights, stations, convoys). TIME: OFF / 3 / 5 / 10 MIN for the
+     fights (most kills or flags wins, level = DRAW), the station's 2 / 3 / 5 MIN, the
+     convoy's trip 1:30 / 2:30 / 4:00 (the same way, faster or slower). LIVES: UNLIMITED / 1 /
+     2 / 3 / 5 in every mode: out of lives, out of that match; the last player or team left
+     wins; all the defenders out, the convoy or station is lost. ROUNDS: 1 / 3 / 5 /
+     UNLIMITED matches; after the last, GAME OVER with the game's score (FINAL_FOR 12 s),
+     then everyone back in the lobby, which says who won ("ANN WON 2-1").
+   - DUEL is scored by the host like the other modes (KILLED, STATE); LIVES 1 by default, so
+     one kill ends a match ("ROUND 2" after). No more C for the next round.
+   - HELLO and START carry ROUNDS and the sender's laser colour; STATE carries matches won and
+     FINAL. The spectator reads them (and counts a duel from KILLED / STATE now).
+   - PLAYER page: NAME, SHIP and LASER colour (the rainbow plus white; laser also STANDARD,
+     by laser type, others see enemy orange). The lobby's PLAYER line opens it any time.
+     Options > PARTY MODE: ON asks each time MULTIPLAYER opens, starting fresh; off, the
+     commander's name and paint. The laser colour is remembered (options.json).
+     Others' lasers are drawn in their colour (`Obj.beam_rgb`), yours too (`Game.laser_rgb`).
+   - Paint: PURPLE is now VIOLET, and INDIGO was added last (saved paint numbers keep their
+     colour); the Repair Shop has nine swatches.
+   - Tests: test_duel (links, PLAYER, party), test_duel_combat (rounds, game over, TIME,
+     DRAW), test_multiplayer (LIVES, TIME, convoy trip, ROUNDS 1), hosts/pi test_pi_links.
+     **PC only: not yet on a badge.**

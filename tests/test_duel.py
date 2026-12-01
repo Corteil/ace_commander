@@ -575,8 +575,9 @@ e.draw(c)
 got = [t[0] for t in c.texts]
 check("links: BADGES: OFF and NETWORK: ON lines in the lobby",
       any("BADGES: OFF" in t for t in got) and any("NETWORK: ON" in t for t in got), str(got))
-bs.tick(e, fresh=["JOYDOWN"])           # HOST A GAME -> BADGES
-check("links: BADGES is the line after the JOINs", e.d_sel == 1)
+bs.tick(e, fresh=["JOYDOWN"])           # HOST A GAME -> PLAYER
+bs.tick(e, fresh=["JOYDOWN"])           # -> BADGES
+check("links: BADGES is the line after PLAYER", e.d_sel == 2)
 first = e.duel.link
 bs.tick(e, fresh=["CONFIRM"])
 check("links: C turns BADGES on: the old link closed, both opened (relayed)",
@@ -603,6 +604,58 @@ check("links: no link badge: BADGES goes back off, the lobby says why, still in 
       r.on == [False, True] and e.duel is not None and e.duel.role == duel.LOBBY
       and "NO LINK FOUND" in [t[0] for t in c.texts], str([t[0] for t in c.texts]))
 check("links: none on the badge (a plain radio has no rows)", b._link_rows() == [])
+
+# ---- PLAYER and PARTY MODE (Brian, build 182) ----------------------------------------------
+from ace_commander import cockpit as cockpit_
+air5 = Air()
+mine5, other5 = Link(air5, ID(30)), Link(air5, ID(31))
+f = ace_commander.AceCommander()
+f.platform.radio = lambda: mine5
+f.party = False
+bs.choose(f, "MULTIPLAYER")
+check("player: party off: straight to the lobby, as the commander", f.mode == "duel"
+      and f.duel.name == ace_commander.ace.cmdr_name(f.cmdr).upper())
+c = bs.CountCtx()
+f.draw(c)
+check("player: a PLAYER line in the lobby", any(t[0].startswith("PLAYER: ") for t in c.texts))
+bs.tick(f, fresh=["JOYDOWN"])
+bs.tick(f, fresh=["CONFIRM"])
+check("player: C on it opens the PLAYER page", f.mode == "player")
+bs.tick(f, fresh=["JOYDOWN"])           # SHIP
+bs.tick(f, fresh=["JOYRIGHT"])
+bs.tick(f, fresh=["JOYDOWN"])           # LASER
+bs.tick(f, fresh=["JOYRIGHT"])          # STANDARD -> RED
+bs.tick(f, fresh=["JOYRIGHT"])          # -> ORANGE
+col = f.mp_colour
+bs.tick(f, fresh=["CANCEL"])
+check("player: F back to the lobby with the new colours, sent", f.mode == "duel"
+      and f.duel.colour == col and col in cockpit_.RAINBOW and f.duel.laser == 3,
+      "%d %d" % (f.duel.colour, f.duel.laser))
+hd5 = duel.Duel(other5, "HAL", 1)
+for _ in range(6):
+    hd5.lobby_step(DT)
+    bs.tick(f)
+heard = [p for p in hd5.players.values()]
+check("player: the others hear the laser colour (HELLO)", heard and heard[0].laser == 3
+      and heard[0].colour == col)
+f._to_title()
+f.party = True
+bs.choose(f, "MULTIPLAYER")
+check("party: MULTIPLAYER asks who is playing first, fresh", f.mode == "player"
+      and f.mp_name == "" and f.mp_colour == cockpit_.RAINBOW[0] and f.mp_laser == duel.LASER_STANDARD)
+seen = set()
+f.pl_sel = 1
+for _ in range(9):
+    bs.tick(f, fresh=["JOYRIGHT"])
+    seen.add(f.mp_colour)
+check("party: ship colours: the rainbow plus white", seen == set(cockpit_.RAINBOW)
+      and [cockpit_.SHIP_COLOURS[i][0] for i in cockpit_.RAINBOW]
+      == ["RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "INDIGO", "VIOLET", "WHITE"])
+f.pl_sel = 0
+f._mp_named("ZED")
+bs.tick(f, fresh=["JOYUP"])             # round to DONE
+bs.tick(f, fresh=["CONFIRM"])
+check("party: DONE: the lobby, as ZED", f.mode == "duel" and f.duel.name == "ZED")
 
 print()
 if fails:

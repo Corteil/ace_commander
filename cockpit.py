@@ -379,7 +379,7 @@ def _enemy_beam(ctx, o):
     if gy > VIEW_HH:
         return
     ctx.line_width = 2.5
-    ctx.rgb(*ORANGE)
+    ctx.rgb(*(o.beam_rgb or ORANGE))    # another player's chosen colour (duel.py)
     ctx.begin_path()
     ctx.move_to(gx, gy)
     ctx.line_to(gx * 0.25, VIEW_HH + 6)
@@ -461,8 +461,12 @@ SHIP_COLOURS = (
     ("YELLOW", (1, 0.9, 0.2)),
     ("GREEN", (0.3, 1, 0.35)),
     ("BLUE", (0.35, 0.5, 1)),
-    ("PURPLE", (0.75, 0.4, 1)),
+    ("VIOLET", (0.75, 0.4, 1)),     # (PURPLE until build 182)
+    ("INDIGO", (0.45, 0.35, 1)),    # build 182: added last, so saved paint numbers keep their colour
 )
+# the multiplayer PLAYER page's colours, ship and laser (Brian, build 182: "the colours of
+# the rainbow plus white"): red, orange, yellow, green, blue, indigo, violet, white
+RAINBOW = (2, 3, 4, 5, 6, 8, 7, 1)
 
 
 def draw_duel_over(ctx, g, top):
@@ -473,6 +477,20 @@ def draw_duel_over(ctx, g, top):
     for s, size, rgb in g.net.over_lines():
         text(ctx, s, 0, y, size, rgb)
         y += size + 8
+
+
+# a multiplayer laser colour (duel.py, party mode): STANDARD (by laser type; others see
+# enemy orange) or one of the paints
+LASER_STANDARD = 255
+
+
+def laser_name(i):
+    return SHIP_COLOURS[i][0] if 0 <= i < len(SHIP_COLOURS) else "STANDARD"
+
+
+def laser_rgb(i):
+    """A laser colour number as drawn, or None for STANDARD."""
+    return SHIP_COLOURS[i][1] if isinstance(i, int) and 0 <= i < len(SHIP_COLOURS) else None
 
 
 def ship_rgb(i):
@@ -1217,7 +1235,7 @@ def _draw_world(ctx, g, station_wire=WIRE_MIN):
                               -(int(p[1]) * IFOCAL // z) - 1, 2.5, 2.5).fill()
 
     if g.beam > 0:      # the player's twin lasers meet at the crosshair
-        ctx.rgb(*LASER_COLOURS.get(g.laser, RED))
+        ctx.rgb(*(g.laser_rgb or LASER_COLOURS.get(g.laser, RED)))
         ctx.begin_path()
         ctx.move_to(-60, 100)
         ctx.line_to(0, 0)

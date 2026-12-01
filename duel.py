@@ -16,7 +16,8 @@ the guests slots 1-3 in the order they joined; in team modes the even slots are
 RED (team 0) and the odd ones BLUE (team 1).
 
 Modes (MODE_NAMES; Brian, 2026-11-25):
-  DUEL           two players, rounds: the one destroyed presses C for the next.
+  DUEL           two players: a match is won by the last one with lives left (LIVES 1
+                 by default: one kill), or FFA_WIN kills, or the most kills at TIME.
   FREE FOR ALL   everyone against everyone, FFA_WIN kills wins.
   TEAMS          red against blue, TEAM_WIN kills wins; no friendly fire.
   CAPTURE FLAG   each team has a ring, RING_Z either side of the middle. Fly
@@ -30,9 +31,15 @@ Modes (MODE_NAMES; Brian, 2026-11-25):
                  whether the waves grow) from pirates: some attack it, some try to dock.
                  Lost if it is destroyed or more than DOCK_LIMIT pirates dock.
   STATION RAID   red defends the station, blue raids it.
-Except in a duel, a ship destroyed comes back after RESPAWN seconds at its
-team's start (behind its home ring in Capture Flag); a match won shows who won
-for RESULT_FOR seconds, then the next starts.
+A ship destroyed comes back after RESPAWN seconds at its team's start (behind its
+home ring in Capture Flag), unless out of LIVES; a match won shows who won for
+RESULT_FOR seconds, then the next starts.
+
+The host's settings for every mode (Brian, 2026-12-01): TIME (a match ends then: most
+kills or flags wins, or a DRAW; the convoy's trip and the station's hold are their
+TIME), LIVES (out of lives, out of that match: the last player or team left wins; all
+the defenders out, the convoy or station is lost) and ROUNDS (1, 3, 5 or UNLIMITED
+matches; after the last, the final score, then everyone back to the lobby).
 
 Who decides: your own game decides what hits you (lasers: the shooter says HIT;
 missiles: the target's game flies them); the host decides the score, the flags,
@@ -73,8 +80,9 @@ KILLED_FMT = "<2sBBH"
 CLAIM_PKT = 11              # through a ring (Capture Flag): TAKE or CAPTURE, the ring's team, a number
 CLAIM_FMT = "<2sBBBH"
 TAKE, CAPTURE = 1, 2
-STATE_PKT = 12              # the host's: match, result, time x10, scores, team scores, flags, convoy
-STATE_FMT = "<2sBBBHhhhhhhBBBBB"
+STATE_PKT = 12              # the host's: match, result, time x10, scores, team scores, flags, convoy,
+STATE_FMT = "<2sBBBHhhhhhhBBBBBBBBBB"   # docked, shield, matches won (4: by slot, or by team
+                                        # in [0], [1]), FINAL (the last match: then the lobby)
 NPCS_PKT = 13               # the host's ships: count, then NPC_FMT each
 NPCS_HEAD = "<2sBB"
 NPC_FMT = "<BBBBhhhhhhhhh"  # id, type (game.PIRATES), flags, speed, x y z / 8, nose, roof x 16384
@@ -89,8 +97,9 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # name (16 bytes, ASCII, padded with spaces), guests (the host's: 3 ids, NO_ID if none),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s18sBB4sBBB"   # ... the host's LIVES (0: unlimited), the defenders' colour,
-# its team set-up (SIDES_CHOICES number, bit 4: RANDOM)
+FMT = "<2sBBBB6s16s18sBB4sBBBBB"   # ... the host's LIVES (0: unlimited), the defenders' colour,
+# its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
+# the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182)
 NO_TEAM = 255
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
@@ -99,9 +108,13 @@ LEVEL_NAMES = ("EASY", "NORMAL", "HARD")
 # options bits 3-4: the station modes' time (STATION_TIMES), bit 5: growing waves, bits 6-7:
 # the station (STATIONS)
 OPT_GROW = 32
-# the station modes' LIVES (Brian, build 156: "or fixed lives"): 0 unlimited, else how many
+# LIVES (Brian, build 156 for the stations, build 182 every mode): 0 unlimited, else how many
 # times each player may be destroyed in a match before they are out till the next
 LIVES_CHOICES = (0, 1, 2, 3, 5)
+ROUNDS_CHOICES = (1, 3, 5, 0)       # matches in a game (build 182); 0: unlimited
+ROUNDS = 3
+LASER_STANDARD = 255        # a laser colour: by laser type (others see enemy orange)
+DRAW = 9                    # a result: nobody won (TIME, level scores; or all out at once)
 LOBBY, HOST, JOIN, FLYING = 0, 1, 2, 3
 NO_ID = b"\x00" * 6
 HELLO_EVERY = 0.25          # seconds between HELLOs on the lobby pages
@@ -120,7 +133,7 @@ MAX_PLAYERS = 4
 DUEL, FFA, TEAMS, CTF, COOP, RAID, SCOOP, SRAID = range(8)
 MODE_NAMES = ("DUEL", "FREE FOR ALL", "TEAMS", "CAPTURE FLAG", "CONVOY CO-OP", "CONVOY RAID",
               "STATION CO-OP", "STATION RAID")
-MODE_NOTES = ("two players, rounds", "most kills wins", "red against blue",
+MODE_NOTES = ("two players", "most kills wins", "red against blue",
               "take their flag home", "defend it from pirates", "red defends, blue raids",
               "hold it: don't let them dock", "red defends, blue raids")
 MODE_MIN = (2, 2, 2, 2, 1, 2, 1, 2)     # players, the host included
@@ -161,6 +174,7 @@ RESPAWN = 5.0               # seconds dead before coming back (not a duel)
 DEFEND_RESPAWN = 3.0
 RAID_EXTRA_RESPAWN = 2.0
 RESULT_FOR = 10.0           # seconds a match's result shows before the next
+FINAL_FOR = 12.0            # and the last match's, with the game's score, before the lobby
 STATE_EVERY = 0.25
 NPC_EVERY = 0.1             # the host's ships' poses, ten times a second
 NPC_GONE = 1.5              # a ship of the host's not heard of this long has gone
@@ -183,7 +197,10 @@ RING_BEHIND = 1500.0        # a team starts this far behind its ring
 # the convoy: from CONVOY_Z0 along +z for CONVOY_TIME seconds, to a station
 CONVOY_Z0 = -6000.0
 CONVOY_SPEED = 80.0         # world units a second
-CONVOY_TIME = 150.0
+CONVOY_TIME = 150.0         # the trip by default; the host picks (CONVOY_TIMES): the same way, faster
+CONVOY_END = CONVOY_Z0 + CONVOY_SPEED * CONVOY_TIME     # where it ends: the station
+CONVOY_TIMES = (90.0, 150.0, 240.0)
+FIGHT_TIMES = (0.0, 180.0, 300.0, 600.0)    # the fights' TIME (build 182): OFF, 3, 5, 10 min
 CONVOY_ENERGY = 1500.0
 # the station modes (Brian, 2026-11-25): the station at the middle of the world, slot to +z
 STATION_ENERGY = 2500.0
@@ -249,12 +266,44 @@ def team_label(mode, t):
     return TEAM_NAMES[t]
 
 
-def convoy_z(t):
-    """Where the convoy is along its way at match time t."""
-    return CONVOY_Z0 + CONVOY_SPEED * (t if t < CONVOY_TIME else CONVOY_TIME)
+def convoy_z(t, total=CONVOY_TIME):
+    """Where the convoy is along its way at match time t, on a trip of total seconds."""
+    return CONVOY_Z0 + (CONVOY_END - CONVOY_Z0) * (t if t < total else total) / total
 
 
-def spawn_pose(mode, slot, t=0.0, team=None, mate=None):
+def mode_times(mode):
+    """The TIME choices in seconds for a mode (0: no limit)."""
+    if STATIONED[mode]:
+        return STATION_TIMES
+    return CONVOY_TIMES if GUARDED[mode] else FIGHT_TIMES
+
+
+def mode_kind(mode):
+    """Settings are kept per kind of mode (a duel's LIVES 1 isn't free for all's)."""
+    if mode == DUEL:
+        return 0
+    if STATIONED[mode]:
+        return 2
+    return 3 if GUARDED[mode] else 1
+
+
+KIND_TIME_I = (0, 0, 1, 1)      # TIME by kind (duel, fights, stations, convoys): OFF, OFF, 3 min, 2:30
+KIND_LIVES = (1, 0, 0, 0)       # LIVES by kind: a duel one (a kill ends the match), else unlimited
+
+
+def time_name(secs):
+    """A TIME choice as the pages show it."""
+    if not secs:
+        return "OFF"
+    secs = int(secs)
+    return "%d MIN" % (secs // 60) if secs % 60 == 0 else "%d:%02d" % (secs // 60, secs % 60)
+
+
+def rounds_name(n):
+    return str(n) if n else "UNLIMITED"
+
+
+def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
     """Where slot starts (and comes back after being destroyed): (x, y, z, axes). team:
     its team (as chosen), mate: how many of its team have a lower slot (by default, as
     the slots alternate red, blue)."""
@@ -274,7 +323,7 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None):
         return _pose(mx, 0.0, s * START_Z, 0.0, 0.0, -s)
     if mode == CTF:
         return _pose(mx, 0.0, s * (RING_Z + RING_BEHIND), 0.0, 0.0, -s)
-    cz = 0.0 if STATIONED[mode] else convoy_z(t)    # the station is at the middle
+    cz = 0.0 if STATIONED[mode] else convoy_z(t, total)     # the station is at the middle
     if RAIDED[mode] and team == 1:      # a raider: ahead of the convoy, off to one side
         x = mx * 6.0
         return _pose(x, 0.0, cz + 7000.0, -x, 0.0, -7000.0)
@@ -366,6 +415,7 @@ class Player:
         self.name = "?"         # as shown: their own name, numbered if another has it too
         self.base = "?"         # as they sent it (Duel._number_names)
         self.colour = 0
+        self.laser = LASER_STANDARD     # their laser colour (build 182)
         self.role = LOBBY
         self.mode = DUEL
         self.target = NO_ID
@@ -374,6 +424,7 @@ class Player:
         self.teams = (0, 1, 0, 1)   # a host's: each slot's team
         self.opts = OPT_PIRATES     # a host's options
         self.opts2 = 0
+        self.rounds = ROUNDS
         self.defend_colour = DEFEND_COLOUR
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
         self.t = 0.0            # seconds since last heard
@@ -397,11 +448,12 @@ class Player:
 
 
 class Duel:
-    def __init__(self, link, name="JAMESON", colour=0):
+    def __init__(self, link, name="JAMESON", colour=0, laser=LASER_STANDARD):
         self.link = link
         self.name = "JAMESON"
         self.colour = 0
-        self.set_me(name, colour)
+        self.laser = LASER_STANDARD
+        self.set_me(name, colour, laser)
         self.role = LOBBY       # what we are doing: LOBBY, HOST or JOIN
         self.mode = DUEL        # the game's mode (the host picks it)
         self.players = {}       # id -> Player, everyone heard lately
@@ -411,10 +463,11 @@ class Duel:
         self.team_pref = NO_TEAM    # the team we'd like (team modes)
         self.pirates = True     # hosting CONVOY RAID: pirates on the raiders' side
         self.pirate_level = 1   # their skill: game.LEVELS (0 EASY, 1 NORMAL, 2 HARD)
-        self.time_i = 1         # the station modes: how long (STATION_TIMES), 3 minutes
+        self.times = list(KIND_TIME_I)  # TIME: mode_times(mode)[time_i], kept per mode_kind
         self.growing = True     # and whether the waves grow
         self.station_i = 0      # and which station (STATIONS)
-        self.lives = 0          # and LIVES (LIVES_CHOICES; 0: unlimited)
+        self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
+        self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
         self.defend_colour = DEFEND_COLOUR  # a raid's defenders' colour: 0 red, 1 blue (raid_rgb)
         self.sides_i = 0        # team modes: team sizes (SIDES_CHOICES), 0 ANY
         self.random_teams = False   # and PICK: RANDOM
@@ -444,6 +497,8 @@ class Duel:
         self.kills = 0          # a duel: times we destroyed them, and they us
         self.deaths = 0
         self.round = 1
+        self.wins = [0, 0, 0, 0]    # matches won this game: by slot, or by team ([0], [1])
+        self.final = False      # the match being played (or whose result shows) is the last
         self.ended = None       # why the game ended for us: the game goes back
         self.notice = None      # to the lobby, which shows this for NOTICE_FOR seconds
         self.notice_t = 0.0
@@ -489,13 +544,29 @@ class Duel:
         self.hud_cache = None
         self.rows = ()
 
+    @property
+    def time_i(self):
+        return self.times[mode_kind(self.mode)]
+
+    @time_i.setter
+    def time_i(self, i):
+        self.times[mode_kind(self.mode)] = i
+
+    @property
+    def lives(self):
+        return self.livess[mode_kind(self.mode)]
+
+    @lives.setter
+    def lives(self, n):
+        self.livess[mode_kind(self.mode)] = n
+
     def team_of(self, slot):
         """A slot's team in this game (as chosen in the lobby); 0 for all with no teams."""
         return self.teams[slot] & 1 if TEAMED[self.mode] else 0
 
     def _side_out(self, team):
         """Fixed lives: every player on team (still here) is out of lives."""
-        if not (self.lives and STATIONED[self.mode]):
+        if not self.lives:
             return False
         slots = [self.slot] + list(self.roster)
         side = [s for s in slots if self.team_of(s) == team]
@@ -514,10 +585,13 @@ class Duel:
         t = self.team_of(slot)
         return sum(1 for s in range(slot) if self.team_of(s) == t)
 
-    def set_me(self, name, colour):
-        """The commander's name and ship colour, sent in every HELLO."""
+    def set_me(self, name, colour, laser=None):
+        """The player's name, ship colour and (if given) laser colour, sent in every HELLO."""
         self.my_name = self.name = str(name).upper()[:NAME_LEN] or "JAMESON"
         self.colour = colour if isinstance(colour, int) and 0 <= colour < 32 else 0
+        if laser is not None:
+            self.laser = laser if isinstance(laser, int) and 0 <= laser < 32 else LASER_STANDARD
+        self.hello_t = 0.0
         if hasattr(self, "players"):
             self._number_names()
 
@@ -710,7 +784,7 @@ class Duel:
     def _take_options(self, opts):
         self.pirates = bool(opts & OPT_PIRATES)
         self.pirate_level = min(2, (opts >> 1) & 3)
-        self.time_i = min(len(STATION_TIMES) - 1, (opts >> 3) & 3)
+        self.time_i = min(len(mode_times(self.mode)) - 1, (opts >> 3) & 3)
         self.growing = bool(opts & OPT_GROW)
         self.station_i = (opts >> 6) & 3
 
@@ -731,9 +805,15 @@ class Duel:
         self.lives = LIVES_CHOICES[(i + step) % len(LIVES_CHOICES)]
         self.hello_t = 0.0
 
+    def step_rounds(self, step):
+        """Left / right on the ROUNDS line: 1, 3, 5, UNLIMITED."""
+        i = ROUNDS_CHOICES.index(self.rounds) if self.rounds in ROUNDS_CHOICES else 0
+        self.rounds = ROUNDS_CHOICES[(i + step) % len(ROUNDS_CHOICES)]
+        self.hello_t = 0.0
+
     def lives_left(self, slot=None):
         """How many more times slot (us) may be destroyed this match; None if unlimited."""
-        if not (self.lives and STATIONED[self.mode]):
+        if not self.lives:
             return None
         return max(0, self.lives - self.lives_lost[self.slot if slot is None else slot])
 
@@ -747,8 +827,13 @@ class Duel:
         self._respawn(g, launch=True)
 
     def step_time(self, step):
-        self.time_i = (self.time_i + step) % len(STATION_TIMES)
+        self.time_i = (self.time_i + step) % len(mode_times(self.mode))
         self.hello_t = 0.0
+
+    def time_limit(self):
+        """This mode's TIME in seconds (0: none)."""
+        t = mode_times(self.mode)
+        return t[min(self.time_i, len(t) - 1)]
 
     def set_growing(self, on):
         self.growing = bool(on)
@@ -763,7 +848,7 @@ class Duel:
 
     def guard_time(self):
         """How long the defenders must hold out: the convoy's trip, or the station's time."""
-        return STATION_TIMES[self.time_i] if STATIONED[self.mode] else CONVOY_TIME
+        return self.time_limit() if GUARDED[self.mode] else CONVOY_TIME
 
     def dock_target(self, o):
         """Game: the station a docking pirate (o.net_prey "dock") is making for, or None:
@@ -953,7 +1038,8 @@ class Duel:
         struct.pack_into(FMT, self.hello, 0, netplay.MAGIC, kind, role, self.colour, self.mode,
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_PLAYERS]),
-                         self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt())
+                         self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
+                         self.rounds & 0xFF, self.laser & 0xFF)
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -986,7 +1072,7 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser) = struct.unpack_from(FMT, msg, 0)
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -997,6 +1083,7 @@ class Duel:
             if nm != p.base:    # a new player or a new name (numbered in lobby_step)
                 p.base = p.name = nm
             p.colour = colour
+            p.laser = laser
             if kind == END_PKT:
                 if self.flying and self.by_id.get(hid) is p:
                     self._drop(p, "LEFT")   # leaving: they are out of our game
@@ -1010,6 +1097,7 @@ class Duel:
                     self.teams = [t & 1 for t in bytes(teams)]   # (at the start, all known)
                     self._take_options(opts)
                     self.lives = opts2
+                    self.rounds = rounds
                     self.defend_colour = dcol & 1
                     self._take_teamopt(topt)
                 continue
@@ -1020,6 +1108,7 @@ class Duel:
                 p.teams = tuple(t if t <= UNKNOWN else 0 for t in bytes(teams))
                 p.opts = opts
                 p.opts2 = opts2
+                p.rounds = rounds
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
             p.target = bytes(target)
@@ -1042,7 +1131,7 @@ class Duel:
             return
         g = self.g
         if p.slot == 0:                 # the host: the game ends for everyone (Brian)
-            self._end("HOST " + word)
+            self._end(self.final_text() if self._game_over() else "HOST " + word)
             return
         del self.by_id[p.id]
         self.roster.pop(p.slot, None)
@@ -1110,7 +1199,8 @@ class Duel:
             self._killed(p.slot, by)
         elif kind == STATE_PKT and p.slot == 0 and len(msg) >= struct.calcsize(STATE_FMT):
             v = struct.unpack_from(STATE_FMT, msg, 0)
-            self._set_state(v[2], v[3], v[4] / 10.0, v[5:9], v[9:11], v[11:13], v[13], v[14], v[15])
+            self._set_state(v[2], v[3], v[4] / 10.0, v[5:9], v[9:11], v[11:13], v[13], v[14], v[15],
+                            v[16:20], v[20])
         elif kind == NPCS_PKT and p.slot == 0:
             self._hear_npcs(msg)
         elif self.slot == 0 and kind == NPC_HIT_PKT and len(msg) >= struct.calcsize(NPC_HIT_FMT):
@@ -1379,7 +1469,7 @@ class Duel:
         alive = len(self.npcs)
         station = STATIONED[self.mode]
         if self.mode == COOP:
-            n = 1 + len(self.roster) + (1 if self.mtime > CONVOY_TIME * 0.5 else 0)
+            n = 1 + len(self.roster) + (1 if self.mtime > self.guard_time() * 0.5 else 0)
         elif self.mode == SCOOP:
             n = 1 + len(self.roster)
         else:           # a raid: the pirates help the raiders, only while they are fewer
@@ -1390,7 +1480,7 @@ class Duel:
         if station and self.growing and n > 0:
             n += int(self.mtime / GROW_EVERY)   # one more a wave each minute
         n = min(n, MAX_NPCS - alive)
-        cz = 0.0 if station else convoy_z(self.mtime)
+        cz = 0.0 if station else convoy_z(self.mtime, self.guard_time())
         for i in range(n):
             names = [s for s in game.PIRATES if s in g.types]
             if not names:
@@ -1484,21 +1574,19 @@ class Duel:
         return p.name if p is not None else "?"
 
     def _is_out(self, slot):
-        return bool(self.lives) and STATIONED[self.mode] and slot in self.out
+        return bool(self.lives) and slot in self.out
 
     def _killed(self, victim, by):
         """Someone (victim, a slot) was destroyed by `by`: the host scores it; all say it."""
         g = self.g
-        if self.mode == DUEL:
-            return              # a duel counts what it sees (flight_step)
-        if self.lives and STATIONED[self.mode] and victim < MAX_PLAYERS:
+        if self.lives and victim < MAX_PLAYERS:
             self.lives_lost[victim] += 1
             if self.lives_lost[victim] >= self.lives:
                 self.out.add(victim)    # no lives left: out till the next match
         if self.slot == 0 and self.result == 0:
             scores, team, carrier = list(self.scores), list(self.team), list(self.carrier)
             if by < MAX_PLAYERS and by != victim:
-                if self.mode == FFA:
+                if self.mode == FFA or self.mode == DUEL:
                     scores[by] += 1
                 elif self.mode == TEAMS and self.team_of(by) != self.team_of(victim):
                     scores[by] += 1
@@ -1521,7 +1609,7 @@ class Duel:
     def _winner(self, scores, team):
         if self.result:
             return self.result
-        if self.mode == FFA:
+        if self.mode == FFA or self.mode == DUEL:
             for s in range(MAX_PLAYERS):
                 if scores[s] >= FFA_WIN:
                     return 10 + s
@@ -1549,7 +1637,65 @@ class Duel:
         self._set_state(self.match, self._winner(scores, team), self.mtime, scores, team,
                         carrier, self.hp)
 
-    def _set_state(self, match, result, t, scores, team, carrier, hp, docked=None, shield=None):
+    def _slots(self):
+        """Every slot in the game now, us included."""
+        return [self.slot] + list(self.roster)
+
+    def _end_result(self):
+        """Host: the match's result from LIVES (the last one or team left) or TIME (the
+        most kills or flags); 0 while it goes on. The guarded modes' own in _host_step."""
+        m = self.mode
+        slots = self._slots()
+        timed = self.time_limit() and self.mtime >= self.time_limit()
+        if TEAMED[m]:
+            if self.lives and len(slots) > 1:
+                out0, out1 = self._side_out(0), self._side_out(1)
+                if out0 or out1:
+                    return DRAW if out0 and out1 else (2 if out0 else 1)
+            if timed:
+                t0, t1 = self.team
+                return DRAW if t0 == t1 else (1 if t0 > t1 else 2)
+            return 0
+        if self.lives and len(slots) > 1:
+            left = [s for s in slots if s not in self.out]
+            if len(left) <= 1:
+                return 10 + left[0] if left else DRAW
+        if timed:
+            best = max(self.scores[s] for s in slots)
+            top = [s for s in slots if self.scores[s] == best]
+            return 10 + top[0] if len(top) == 1 else DRAW
+        return 0
+
+    def _game_over(self):
+        """The last match's result is in: the game ends (then the lobby)."""
+        return self.final and self.result != 0
+
+    def _win_keys(self):
+        """Matches won are kept by slot (DUEL, FREE FOR ALL) or by team ([0], [1])."""
+        return "slot" if self.mode == FFA or self.mode == DUEL else "team"
+
+    def final_text(self):
+        """The game's result in one line (the lobby's notice after the last match)."""
+        w = self.wins
+        if self._win_keys() == "slot":
+            slots = sorted(self._slots())
+            best = max(w[s] for s in slots)
+            top = [s for s in slots if w[s] == best]
+            score = "-".join(str(w[s]) for s in sorted(slots, key=lambda s: -w[s]))
+            if len(top) != 1:
+                return "GAME DRAWN " + score
+            return "%s WON %s" % ("YOU" if top[0] == self.slot else self._name(top[0]), score)
+        if w[0] == w[1]:
+            return "GAME DRAWN %d-%d" % (w[0], w[1])
+        k = 0 if w[0] > w[1] else 1
+        if GUARDED[self.mode] and not TEAMED[self.mode]:
+            who = "DEFENDERS" if k == 0 else "PIRATES"
+        else:
+            who = team_label(self.mode, k) if RAIDED[self.mode] else TEAM_NAMES[k]
+        return "%s WON %d-%d" % (who, max(w[0], w[1]), min(w[0], w[1]))
+
+    def _set_state(self, match, result, t, scores, team, carrier, hp, docked=None, shield=None,
+                   wins=None, final=None):
         """The host's word (made here if we host, or heard in STATE): say what changed."""
         g = self.g
         if self.slot != 0:
@@ -1596,8 +1742,19 @@ class Duel:
             if docked > self.docked and not new_match:
                 say = "PIRATE DOCKED %d/%d" % (docked, DOCK_LIMIT)
             self.docked = docked
+        if self.slot == 0:          # the host keeps the game's score
+            if result and not self.result and result != DRAW:
+                k = result - 10 if result >= 10 else result - 1
+                if 0 <= k < MAX_PLAYERS:
+                    self.wins[k] += 1
+            self.final = bool(self.rounds) and self.match + 1 >= self.rounds
+        else:
+            if wins is not None:
+                self.wins = list(wins)
+            if final is not None:
+                self.final = bool(final)
         if result and not self.result:
-            self.result_t = RESULT_FOR
+            self.result_t = FINAL_FOR if self.final else RESULT_FOR
             say = None          # the result's own screen says it
         self.result = result
         self.scores = list(scores)
@@ -1616,7 +1773,8 @@ class Duel:
                          self.match & 0xFF, self.result, min(65535, int(self.mtime * 10)),
                          self.scores[0], self.scores[1], self.scores[2], self.scores[3],
                          self.team[0], self.team[1], self.carrier[0], self.carrier[1], self.hp,
-                         min(255, self.docked), self.shield_b)
+                         min(255, self.docked), self.shield_b, self.wins[0], self.wins[1],
+                         self.wins[2], self.wins[3], 1 if self.final else 0)
         self.link.send(self.state_buf)
 
     def _new_match(self, g):
@@ -1630,8 +1788,7 @@ class Duel:
         self.match = match
         self.death_no, self.claim_no = keep
         self._respawn(g, keep_npcs=False)
-        if self.mode != DUEL:
-            g.say("MATCH %d" % (match + 1), 2.0)
+        g.say(("ROUND %d" if self.mode == DUEL else "MATCH %d") % (match + 1), 2.0)
 
     # ---- flying ----------------------------------------------------------------------
 
@@ -1668,6 +1825,8 @@ class Duel:
             self._match_reset()
             self.kills = self.deaths = 0
             self.round = 1
+            self.wins = [0, 0, 0, 0]
+            self.final = bool(self.rounds) and self.rounds <= 1
         self.flying = True
         self.go = False
         self.ended = None
@@ -1677,6 +1836,7 @@ class Duel:
         g.net = self
         g.rules.manual_ecm = True   # the ECM by hand in multiplayer (Brian, 2026-11-25)
         g.set_level(self.pirate_level)  # how the host's pirates fight (build 151)
+        g.laser_rgb = _laser_rgb(self.laser)     # our chosen laser colour (build 182)
         self.g = g
         self._respawn(g, keep_npcs=False)
         o = self.other
@@ -1715,7 +1875,7 @@ class Duel:
             g.set_anchor(*_pose(0.0, 0.0, z, 0.0, 0.0, 1.0))
         else:
             g.set_anchor(*spawn_pose(self.mode, self.slot, self.mtime, self.team_of(self.slot),
-                                     self._mate(self.slot)))
+                                     self._mate(self.slot), total=self.guard_time()))
         self.loadout(g)
         self.ghosts = {}
         self.incoming = {}
@@ -1754,7 +1914,7 @@ class Duel:
             st = g.types.get("CORIOLIS") or g.types.get("DODO")
             if st is not None:
                 o = game.Obj(st, "mark", 0.0, 0.0, 0.0)
-                o.world = (0, 0, int(convoy_z(CONVOY_TIME)) + 1500)   # (no name: Brian, build 162)
+                o.world = (0, 0, int(CONVOY_END) + 1500)   # (no name: Brian, build 162)
                 self.marks.append(o)
         if GUARDED[self.mode]:
             c = self.convoy
@@ -1794,7 +1954,7 @@ class Duel:
     def _place_convoy(self, g):
         c = self.convoy
         if c is not None and not c.dead:
-            g.place_i(c, 0, 0, 0 if STATIONED[self.mode] else int(convoy_z(self.mtime)), _IDENT_I)
+            g.place_i(c, 0, 0, 0 if STATIONED[self.mode] else int(convoy_z(self.mtime, self.guard_time())), _IDENT_I)
 
     def loadout(self, g):
         """Every life starts the same for everyone (Brian): shields and energy full, an
@@ -1832,9 +1992,9 @@ class Duel:
         return base * (1 + max(0, r - d) / max(1, d))
 
     def again_by_c(self):
-        """True if C on the end screen starts again (a duel's next round); otherwise
-        a destroyed ship comes back by itself (RESPAWN)."""
-        return self.mode == DUEL
+        """True if C on the end screen starts again; never since build 182 (a duel's
+        ship comes back by itself too, RESPAWN, unless out of LIVES)."""
+        return False
 
     def showing(self, g):
         """True while the end screen (over_lines) is up: destroyed, or a match result."""
@@ -1846,13 +2006,6 @@ class Duel:
         g = self.g
         if self.result and self.result_t > 0:
             return self._result_lines(ck)
-        if self.mode == DUEL:
-            o = self.other
-            return (("DESTROYED", 24, ck.RED),
-                    ("BY " + (o.name if o is not None else "?"), 13,
-                     ck.ship_rgb(o.colour) if o is not None else ck.WHITE),
-                    ("%d - %d" % (self.kills, self.deaths), 14, ck.WHITE),
-                    ("C: next round", 12, ck.GREY), ("F: leave duel", 12, ck.GREY))
         by = self.last_by if self.last_by_t < 10 else NOBODY
         who = ("BY " + self._name(by)) if by < MAX_PLAYERS else ("BY PIRATES" if by == NPC_SRC else "")
         left = self.lives_left()
@@ -1869,8 +2022,18 @@ class Duel:
 
     def _result_lines(self, ck):
         r = self.result
-        nxt = ("NEXT MATCH IN %d" % (int(self.result_t) + 1), 12, ck.GREY)
-        if self.mode == FFA:
+        if self.final:          # the last match: the game's score, then the lobby
+            head = self._match_head(ck)
+            return (head, ("GAME OVER", 14, ck.WHITE), (self.final_text(), 13, ck.YELLOW),
+                    ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
+        of = (" OF %d" % self.rounds) if self.rounds else ""
+        nxt = ("MATCH %d%s DONE: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
+               11, ck.GREY)
+        if r == DRAW:
+            return (("DRAW", 22, ck.WHITE), ("TIME UP" if self.time_limit() and
+                                             self.mtime >= self.time_limit() else "ALL OUT", 13,
+                                             ck.GREY), nxt, ("F: leave game", 12, ck.GREY))
+        if self.mode == FFA or self.mode == DUEL:
             s = r - 10
             return (("YOU WIN" if s == self.slot else self._name(s) + " WINS", 20, self._rgb(s)),
                     ("YOUR KILLS %d" % self.scores[self.slot], 13, ck.WHITE), nxt,
@@ -1894,6 +2057,20 @@ class Duel:
                 ("%d - %d" % (self.team[0], self.team[1]), 16, ck.WHITE), nxt,
                 ("F: leave game", 12, ck.GREY))
 
+    def _match_head(self, ck):
+        """The last match's result in one line (above the game's on the final screen)."""
+        r = self.result
+        if r == DRAW:
+            return ("MATCH DRAWN", 14, ck.WHITE)
+        if r >= 10:
+            s = r - 10
+            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS") + " THE MATCH", 12,
+                    self._rgb(s))
+        k = r - 1
+        return ((team_label(self.mode, k) if TEAMED[self.mode] else (
+            "DEFENDERS" if k == 0 else "PIRATES")) + " WIN THE MATCH", 12,
+            self.team_rgb(k) if TEAMED[self.mode] else CONVOY_RGB)
+
     def _rgb(self, slot):
         """How a slot's ship is drawn: its team's colour, or its owner's paint."""
         if TEAMED[self.mode]:
@@ -1907,15 +2084,13 @@ class Duel:
         """The line along the top in flight: [(text, x, rgb)] (with a fourth, how far below
         the first line, for a second), or () (a duel). Made again only when something
         changes, or each second for the clock."""
-        if self.mode == DUEL:
-            return ()
         c = self.hud_cache
         if c is not None and self.hud_t > 0:
             return c
         self.hud_t = 1.0
         from . import cockpit as ck
         m = self.mode
-        if m == FFA:
+        if m == FFA or m == DUEL:
             best = max(self.scores)
             c = (("KILLS %d  BEST %d/%d" % (self.scores[self.slot], best, FFA_WIN), 0, ck.WHITE),)
         elif m == TEAMS or m == CTF:
@@ -1927,9 +2102,12 @@ class Duel:
                  ("SHIELD %d%%  DOCKED %d/%d" % (self.shield_b * 100 // 255, self.docked, DOCK_LIMIT), 0,
                   ck.RED if self.docked >= DOCK_LIMIT or self.shield_b == 0 else ck.WHITE, 13))
         else:
-            left = max(0, int(CONVOY_TIME - self.mtime))
+            left = max(0, int(self.guard_time() - self.mtime))
             c = (("CONVOY %d%%  %d:%02d" % (self.hp * 100 // 255, left // 60, left % 60), 0,
                   CONVOY_RGB),)
+        if not GUARDED[m] and self.time_limit():     # the fights' TIME
+            left = max(0, int(self.time_limit() - self.mtime))
+            c = c + (("%d:%02d" % (left // 60, left % 60), 0, ck.GREY, 13),)
         self.hud_cache = c
         self.rows = self._rows(ck)
         return c
@@ -1945,15 +2123,12 @@ class Duel:
 
     def _rows(self, ck):
         m = self.mode
-        if m == DUEL:
-            return ()
-        if m == FFA:            # your kills, a bar, the best (of FFA_WIN to win)
-            return (("num", -8, 0, self.scores[self.slot], 1, self._rgb(self.slot)),
-                    ("bar", -1, 2, 2, 1.0, ck.GREY),
-                    ("num", 8, 0, max(self.scores), -1, ck.GREY))
-        if m == TEAMS or m == CTF:
-            return (("num", -30, 0, self.team[0], 0, TEAM_RGB[0]),
-                    ("num", 30, 0, self.team[1], 0, TEAM_RGB[1]))
+        rows = self._fight_rows(ck)
+        if rows is not None:
+            if self.time_limit():       # the fights' TIME: a clock under the score
+                left = max(0, int(self.time_limit() - self.mtime))
+                rows += (("clock", -14, 14, left, 0, ck.GREY),)
+            return rows
         left = max(0, int(self.guard_time() - self.mtime))
         rows = (("bar", -58, 3, 52, self.hp / 255.0, CONVOY_RGB),   # the station's or convoy's energy
                 ("clock", 4, 0, left, 0, ck.WHITE))
@@ -1961,6 +2136,18 @@ class Duel:
             rows += (("bar", -58, 16, 52, self.shield_b / 255.0, ck.CYAN),
                      ("pips", 6, 15, self.docked, DOCK_LIMIT, ck.RED))
         return rows
+
+    def _fight_rows(self, ck):
+        """The fights' score rows, or None for a guarded mode."""
+        m = self.mode
+        if m == FFA or m == DUEL:   # your kills, a bar, the best (of FFA_WIN to win)
+            return (("num", -8, 0, self.scores[self.slot], 1, self._rgb(self.slot)),
+                    ("bar", -1, 2, 2, 1.0, ck.GREY),
+                    ("num", 8, 0, max(self.scores), -1, ck.GREY))
+        if m == TEAMS or m == CTF:
+            return (("num", -30, 0, self.team[0], 0, TEAM_RGB[0]),
+                    ("num", 30, 0, self.team[1], 0, TEAM_RGB[1]))
+        return None
 
     def compass(self):
         """What the compass points at: an Obj in our game, and its colour; or None."""
@@ -1987,6 +2174,7 @@ class Duel:
             g.anchor = None
             g.net = None
             g.rules.manual_ecm = g.rules.hardcore   # practice's own again
+            g.laser_rgb = None
             g.objs[:] = [o for o in g.objs if o.kind not in _NET_KINDS
                          and getattr(o, "net_id", 0) == 0]
         for p in self.roster.values():
@@ -2056,7 +2244,7 @@ class Duel:
         if g.over and not self.dead_here:
             self.dead_here = True
             self.deaths += 1
-            if self.mode != DUEL:
+            if True:                    # (every mode since build 182: the host scores a duel too)
                 self.respawn_t = self.respawn_time()
                 by = self.last_by if self.last_by_t < 10 else NOBODY
                 self.death_no = (self.death_no + 1) & 0xFFFF
@@ -2066,7 +2254,7 @@ class Duel:
                 self._killed(self.slot, by)
         elif not g.over:
             self.dead_here = False
-        if g.over and self.mode != DUEL and not self._is_out(self.slot) and not self.wants_launch:
+        if g.over and not self._is_out(self.slot) and not self.wants_launch and not self.result:
             self.respawn_t -= dt
             if self.respawn_t <= 0:
                 if self.launches():
@@ -2076,6 +2264,9 @@ class Duel:
                     return
         if self.result and self.result_t > 0:
             self.result_t -= dt
+            if self.result_t <= 0 and self.final:   # the last match: the game is over, the lobby
+                self._end(self.final_text())
+                return
             if self.result_t <= 0 and host:     # the next match
                 self.match = (self.match + 1) & 0xFF
                 self._new_match(g)
@@ -2090,6 +2281,11 @@ class Duel:
 
     def _host_step(self, g, dt):
         m = self.mode
+        if not GUARDED[m] and self.result == 0:     # LIVES and TIME (build 182)
+            r = self._end_result()
+            if r:
+                self._set_state(self.match, r, self.mtime, self.scores, self.team,
+                                self.carrier, self.hp)
         if GUARDED[m]:
             c = self.convoy
             if self.result == 0:
@@ -2236,9 +2432,6 @@ class Duel:
                 self._remove_ship(p)
                 g._boom(s.x, s.y, s.z, 8 + 2 * min(s.bp.explosions, 6))
                 g.sfx("explode")
-                if duel:
-                    self.kills += 1
-                    g.say("%s DESTROYED  %d-%d" % (p.name, self.kills, self.deaths), 3.0)
             return
         s = p.ship
         new = s is None
@@ -2249,6 +2442,7 @@ class Duel:
             s = p.ship = game.Obj(bp, "player", 0.0, 0.0, 0.0)
             s.net_slot = p.slot
             s.rgb = self._rgb(p.slot)
+            s.beam_rgb = _laser_rgb(getattr(p, "laser", LASER_STANDARD))
             s.friend = (TEAMED[self.mode] and self.team_of(p.slot) == self.team_of(self.slot)) \
                 or COOPED[self.mode]
         if s not in g.objs:
@@ -2270,6 +2464,12 @@ class Duel:
 _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 _IDENT_I = (16384, 0, 0, 0, 16384, 0, 0, 0, 16384)     # the same x 16384 (Game.place_i)
 _NET_KINDS = ("player", "npc", "convoy", "mark")
+
+
+def _laser_rgb(i):
+    """A laser colour number as drawn (cockpit.laser_rgb), None for STANDARD."""
+    from . import cockpit
+    return cockpit.laser_rgb(i)
 
 
 def _c16(v):
