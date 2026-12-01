@@ -459,11 +459,11 @@ class AceCommander(PLATFORM.App):
         self.use_leds = USE_LEDS         # the Options page's LEDS: ON / OFF
         self.use_sound = True            # SOUND: ON / MUTED (builds 140, 145), where there is sound
         self.use_names = True            # NAMES: SHOWN / HIDDEN, multiplayer's name labels (build 164)
-        # multiplayer's player (Brian, build 182): PARTY MODE asks each new player for a name,
-        # ship colour and laser colour when MULTIPLAYER opens; the lobby's PLAYER line changes
-        # them any time. mp_name None: the commander's name and paint
-        self.party = False
+        # multiplayer's player (Brian, build 182): the lobby's PLAYER line changes the name,
+        # ship colour and laser colour any time; a host's PARTY (build 183: on the HOSTING page)
+        # asks each player on joining and after GAME OVER. mp_name None: the commander's
         self.mp_name = None
+        self.pl_asked = None             # the party host we asked about (asked once a game)
         self.mp_colour = 0
         self.mp_laser = 255              # duel.LASER_STANDARD
         self.pl_sel = 0                  # the PLAYER page's line
@@ -747,7 +747,11 @@ class AceCommander(PLATFORM.App):
         elif self.mode == "player":
             if self.duel is not None:
                 self.duel.lobby_step(dt)    # still heard in the lobby meanwhile
-            self._update_player(cancel, confirm)
+            if self.duel is not None and self.duel.go:  # the host started: with what we have
+                self.duel.set_me(*self._mp_details())
+                self.mode = "duel"
+            else:
+                self._update_player(cancel, confirm)
         elif self.mode == "level":
             if cancel:
                 self.mode = "menu"
@@ -844,12 +848,16 @@ class AceCommander(PLATFORM.App):
                 if self.duel.wants_launch and self.mode == "flight":
                     self._mp_launch()   # a station's defender: back by the launch tunnel
             if self.duel.ended is not None:     # the other player left (Brian): the game ends,
+                party_over = self.duel.party_game and self.duel.final and self.duel.result
                 self.duel.stop(self.game)       # back to the lobby, which says why
                 self.dueling = False
                 self.paused = False
                 self.fsub = None
                 self.d_sel = 0
                 self.mode = "duel"
+                if party_over:              # a party's game is over: the next players, who?
+                    self.pl_asked = None
+                    self._ask_player()
             elif self.mode != "flight" and self.mode != "mlaunch":  # we left the flight: practice's again
                 self.duel.stop(self.game)
                 self.dueling = False
@@ -903,15 +911,8 @@ class AceCommander(PLATFORM.App):
             self.d_sel = 0
             self.mode = "duel"
             if self.duel is not None:       # the player's name and colours go to the others
-                if self.party:              # a new player sits down: who are they?
-                    self.mp_name = ""
-                    self.mp_colour = cockpit.RAINBOW[0]
-                    self.mp_laser = 255
                 self.duel.set_me(*self._mp_details())
                 self.duel.leave()           # into the lobby
-                if self.party:
-                    self.pl_sel = 0
-                    self.mode = "player"
         elif item == "OPTIONS":
             self.omenu = 0
             self.mode = "options"
@@ -1037,10 +1038,20 @@ class AceCommander(PLATFORM.App):
                     d.set_growing(not d.growing)
                 elif row == "rounds":
                     d.step_rounds(step)
+                elif row == "party":        # PARTY (build 183): on, the host is asked too
+                    d.set_party(not d.party_on)
+                    if d.party_on:
+                        self._ask_player()
                 else:
                     d.step_lives(step)
             elif confirm:
                 d.start_game()      # (nothing until enough have joined)
+        elif hit("B") and d.role == dm.JOIN:   # B: the PLAYER page (name, colours)
+            self.pl_sel = 0
+            self.mode = "player"
+        elif d.accepted() and d.host_party() and self.pl_asked != d.host_p.id:
+            self.pl_asked = d.host_p.id     # a party: who is this player? (once)
+            self._ask_player()
         elif hit("left") or hit("right"):   # joining: left / right changes our team
             t = d.my_team()
             if t is not None and t != dm.UNKNOWN:
@@ -1057,6 +1068,14 @@ class AceCommander(PLATFORM.App):
         return (cmdr_name(c), c.colour if c is not None else 0, self.mp_laser)
 
     PLAYER_ROWS = ("NAME", "SHIP", "LASER", "DONE")
+
+    def _ask_player(self):
+        """A party (the host's PARTY): a new player, so the PLAYER page, starting fresh."""
+        self.mp_name = ""
+        self.mp_colour = cockpit.RAINBOW[0]
+        self.mp_laser = 255
+        self.pl_sel = 0
+        self.mode = "player"
 
     def _update_player(self, cancel, confirm):
         """The PLAYER page (Brian, build 182): up / down picks NAME, SHIP (its colour),
@@ -1223,7 +1242,7 @@ class AceCommander(PLATFORM.App):
         rows.append("time")             # TIME, LIVES, ROUNDS: every mode (Brian, build 182)
         if dm.STATIONED[d.mode]:        # growing waves
             rows.append("waves")
-        return rows + ["lives", "rounds"]
+        return rows + ["lives", "rounds", "party"]
 
     def _draw_party(self, ctx, d, top, step=14):
         """Who is in the game hosted or joined: a line each, in their colour (their
@@ -1327,6 +1346,8 @@ class AceCommander(PLATFORM.App):
                     v = "WAVES: " + ("GROWING" if d.growing else "STEADY")
                 elif row == "rounds":
                     v = "ROUNDS: " + dm.rounds_name(d.rounds)
+                elif row == "party":
+                    v = "PARTY: " + ("ON" if d.party_on else "OFF")
                 else:
                     v = "LIVES: " + (str(d.lives) if d.lives else "UNLIMITED")
                 on = row == sel
@@ -1388,6 +1409,9 @@ class AceCommander(PLATFORM.App):
                     dm.time_name(secs), str(o.opts2) if o.opts2 else "ANY",
                     dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
                 y += 14
+                if o.teamopt & dm.PARTY:
+                    text(ctx, "PARTY: B FOR YOUR NAME AND COLOURS", 0, y - 2, 9, cockpit.YELLOW)
+                    y += 12
                 self._draw_party(ctx, d, y + 2)
                 text(ctx, "waiting for the host" + dots, 0, 64, 11, cockpit.GREEN)
             else:
@@ -2447,7 +2471,6 @@ class AceCommander(PLATFORM.App):
                 items.append("SOUND PORT: %d" % port)
         if getattr(self.platform, "radio", None) is not None:   # multiplayer's (build 164)
             items.append("NAMES: " + ("SHOWN" if self.use_names else "HIDDEN"))
-            items.append("PARTY MODE: " + ("ON" if self.party else "OFF"))
         if getattr(self.platform, "picker_choice", False):    # the badge: its own or the picker
             items.append("TEXT ENTRY: " + ("PICKER" if self.use_picker else "BADGE"))
         if HAVE_ELITE_SHIPS and self.mode != "flight":     # whose data, from the next start
@@ -2483,9 +2506,6 @@ class AceCommander(PLATFORM.App):
         elif item in ("SAVE COMMANDER", "COMMANDER SAVED"):
             if not left:
                 self._save_now()
-        elif item.startswith("PARTY MODE"):    # ask each player for name and colours (build 182)
-            self.party = not self.party
-            self._save_options()
         elif item.startswith("NAMES"):     # the other players' names over their ships
             self.use_names = cockpit.SHOW_NAMES = not self.use_names
             self._save_options()
@@ -2575,8 +2595,6 @@ class AceCommander(PLATFORM.App):
                 self.use_sound = d["sound"]
             if isinstance(d.get("names"), bool):
                 self.use_names = cockpit.SHOW_NAMES = d["names"]
-            if isinstance(d.get("party"), bool):
-                self.party = d["party"]
             v = d.get("mp_laser")
             if isinstance(v, int) and not isinstance(v, bool):
                 self.mp_laser = v
@@ -2612,7 +2630,7 @@ class AceCommander(PLATFORM.App):
                                                    self.t_psign, self.t_rsign],
                                     "leds": self.use_leds, "picker": self.use_picker,
                                     "sound": self.use_sound, "names": self.use_names,
-                                    "party": self.party, "mp_laser": self.mp_laser,
+                                    "mp_laser": self.mp_laser,
                                     "volume": self.volume,
                                     "sound_port": getattr(self.platform, "sound_port", None),
                                     "practice_level": self.p_level,

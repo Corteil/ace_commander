@@ -2118,11 +2118,21 @@ what is now `ace.py` (renamed in build 50).
      FINAL. The spectator reads them (and counts a duel from KILLED / STATE now).
    - PLAYER page: NAME, SHIP and LASER colour (the rainbow plus white; laser also STANDARD,
      by laser type, others see enemy orange). The lobby's PLAYER line opens it any time.
-     Options > PARTY MODE: ON asks each time MULTIPLAYER opens, starting fresh; off, the
-     commander's name and paint. The laser colour is remembered (options.json).
+     (Party mode was first an Options switch; build 183 moved it to the HOSTING page.)
+     The laser colour is remembered (options.json).
      Others' lasers are drawn in their colour (`Obj.beam_rgb`), yours too (`Game.laser_rgb`).
    - Paint: PURPLE is now VIOLET, and INDIGO was added last (saved paint numbers keep their
      colour); the Repair Shop has nine swatches.
    - Tests: test_duel (links, PLAYER, party), test_duel_combat (rounds, game over, TIME,
      DRAW), test_multiplayer (LIVES, TIME, convoy trip, ROUNDS 1), hosts/pi test_pi_links.
      **PC only: not yet on a badge.**
+   **Build 183** (2026-12-01, Brian: "party mode should in the host menu", "the defenders in
+   the games should be blue"):
+   - PARTY: ON / OFF is the HOSTING page's last line (every mode), sent to the guests (team
+     set-up byte, `duel.PARTY` 32). Switched on, the host's PLAYER page opens, fresh. A guest
+     joining a party host gets the PLAYER page once, fresh (name blank, ship red, laser
+     STANDARD); START while on it flies with what they have. After a party game's GAME OVER
+     everyone gets the PLAYER page again (the next players). B on the JOINING page opens
+     PLAYER too. Options > PARTY MODE is gone.
+   - The raids' defenders are blue by default (`DEFEND_COLOUR` 1), raiders red; the host can
+     still switch it.

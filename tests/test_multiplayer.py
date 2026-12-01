@@ -891,17 +891,18 @@ a._to_title()
 bs.tick(a)
 
 # ---- the raids' defenders' colour (builds 157-158: red or blue) ---------------------------
-check("colour: defenders red, raiders blue by default", duel.raid_rgb(duel.DEFEND_COLOUR, 0) == duel.TEAM_RGB[0]
-      and duel.raid_rgb(duel.DEFEND_COLOUR, 1) == duel.TEAM_RGB[1])
+check("colour: defenders blue, raiders red by default (build 183)",
+      duel.raid_rgb(duel.DEFEND_COLOUR, 0) == duel.TEAM_RGB[1]
+      and duel.raid_rgb(duel.DEFEND_COLOUR, 1) == duel.TEAM_RGB[0])
 check("colour: defenders blue, raiders red", duel.raid_rgb(1, 0) == duel.TEAM_RGB[1]
       and duel.raid_rgb(1, 1) == duel.TEAM_RGB[0])
 air = Air()
 ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 13, i + 1])), NAMES[i], 1) for i in range(3)]
 ds[0].host(duel.RAID)
+check("colour: a new host's raid has blue defenders", ds[0].defend_colour == 1)
 ds[0].step_defend_colour(1)
-check("colour: right switches to BLUE, again back to RED", ds[0].defend_colour == 1)
+check("colour: right switches to RED, again back to BLUE", ds[0].defend_colour == 0)
 ds[0].step_defend_colour(-1)
-ds[0].step_defend_colour(1)
 for _ in range(8):
     for d_ in ds:
         d_.lobby_step(DT)
@@ -982,8 +983,8 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has eleven lines (ROUNDS last)", len(a._host_rows(a.duel)) == 11
-      and a._host_rows(a.duel)[-1] == "rounds", str(a._host_rows(a.duel)))
+check("app: station raid has twelve lines (PARTY last)", len(a._host_rows(a.duel)) == 12
+      and a._host_rows(a.duel)[-1] == "party", str(a._host_rows(a.duel)))
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]

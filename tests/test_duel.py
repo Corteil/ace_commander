@@ -638,11 +638,14 @@ for _ in range(6):
 heard = [p for p in hd5.players.values()]
 check("player: the others hear the laser colour (HELLO)", heard and heard[0].laser == 3
       and heard[0].colour == col)
-f._to_title()
-f.party = True
-bs.choose(f, "MULTIPLAYER")
-check("party: MULTIPLAYER asks who is playing first, fresh", f.mode == "player"
-      and f.mp_name == "" and f.mp_colour == cockpit_.RAINBOW[0] and f.mp_laser == duel.LASER_STANDARD)
+# PARTY on the HOSTING page (build 183): the host is asked, then each guest on joining,
+# and everyone again after GAME OVER
+f.duel.host(duel.FFA)
+f.d_row = f._host_rows(f.duel).index("party")
+bs.tick(f, fresh=["JOYRIGHT"])
+check("party: PARTY on the HOSTING page: on, the host is asked, fresh", f.duel.party_on
+      and f.mode == "player" and f.mp_name == "" and f.mp_colour == cockpit_.RAINBOW[0]
+      and f.mp_laser == duel.LASER_STANDARD)
 seen = set()
 f.pl_sel = 1
 for _ in range(9):
@@ -651,11 +654,37 @@ for _ in range(9):
 check("party: ship colours: the rainbow plus white", seen == set(cockpit_.RAINBOW)
       and [cockpit_.SHIP_COLOURS[i][0] for i in cockpit_.RAINBOW]
       == ["RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "INDIGO", "VIOLET", "WHITE"])
-f.pl_sel = 0
 f._mp_named("ZED")
-bs.tick(f, fresh=["JOYUP"])             # round to DONE
+f.pl_sel = 3
 bs.tick(f, fresh=["CONFIRM"])
-check("party: DONE: the lobby, as ZED", f.mode == "duel" and f.duel.name == "ZED")
+check("party: DONE: back to HOSTING, as ZED", f.mode == "duel" and f.duel.role == duel.HOST
+      and f.duel.name == "ZED")
+check("party: no PARTY MODE in Options any more", not any(i.startswith("PARTY") for i in f._settings(True)))
+# a guest joining ZED's party is asked
+air6 = Air()
+g6 = ace_commander.AceCommander()
+mine6 = Link(air6, ID(40))
+g6.platform.radio = lambda: mine6
+f.duel.link = Link(air6, ID(41))
+bs.choose(g6, "MULTIPLAYER")
+for _ in range(8):
+    f.duel.lobby_step(DT)
+    bs.tick(g6)
+bs.tick(g6, fresh=["JOYDOWN"])          # JOIN ZED
+bs.tick(g6, fresh=["CONFIRM"])
+for _ in range(10):
+    f.duel.lobby_step(DT)
+    bs.tick(g6)
+check("party: the guest joining a party is asked who they are", g6.mode == "player"
+      and g6.duel.role == duel.JOIN and g6.mp_name == "", "%s %s" % (g6.mode, g6.mp_name))
+g6._mp_named("YAN")
+g6.pl_sel = 3
+bs.tick(g6, fresh=["CONFIRM"])
+for _ in range(8):
+    f.duel.lobby_step(DT)
+    bs.tick(g6)
+check("party: asked once, then waiting; the host sees YAN", g6.mode == "duel"
+      and any(p.name == "YAN" for p in f.duel.guests))
 
 print()
 if fails:

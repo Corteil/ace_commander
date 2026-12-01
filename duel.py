@@ -147,14 +147,16 @@ TEAM_NAMES = ("RED", "BLUE")
 TEAM_RGB = ((1, 0.25, 0.2), (0.3, 0.55, 1))
 # the raids' defenders' colour (Brian, build 157: "defenders colour should be configurable",
 # build 158: "Just between red and blue is ok"): 0 red (the raiders blue) or 1 blue (the
-# raiders red)
-DEFEND_COLOUR = 0
+# raiders red); blue by default (Brian, build 183: "the defenders in the games should be blue")
+DEFEND_COLOUR = 1
 # team sizes (Brian, build 159: "Team size to be defined by the host"): ANY (players pick
 # freely, at most MAX_PLAYERS) or red / defenders v blue / raiders, which caps the game at
 # their sum; and "random player colour selection": PICK RANDOM puts the players on the
 # teams at random when the host starts (within the sizes), CHOOSE lets each pick
 SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1))
 RANDOM_TEAMS = 16           # in the team set-up byte
+PARTY = 32                  # and PARTY (build 183, the host's): every player is asked for a name,
+                            # ship colour and laser colour on joining, and again after GAME OVER
 UNKNOWN = 2                 # a team not known yet (RANDOM, before the start)
 
 
@@ -471,6 +473,8 @@ class Duel:
         self.defend_colour = DEFEND_COLOUR  # a raid's defenders' colour: 0 red, 1 blue (raid_rgb)
         self.sides_i = 0        # team modes: team sizes (SIDES_CHOICES), 0 ANY
         self.random_teams = False   # and PICK: RANDOM
+        self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
+        self.party_game = False     # the game started (or being joined) is a party one
         self.wants_launch = False   # destroyed, penalty served: ace shows the launch tunnel
         self.teams = [0, 1, 0, 1]   # in a game: each slot's team
         self.roster = {}        # in a game: slot -> Player, everyone but us
@@ -707,11 +711,23 @@ class Duel:
             self.guests = self.guests[:n]
 
     def teamopt(self):
-        return (self.sides_i & 15) | (RANDOM_TEAMS if self.random_teams else 0)
+        return ((self.sides_i & 15) | (RANDOM_TEAMS if self.random_teams else 0)
+                | (PARTY if self.party_on else 0))
 
     def _take_teamopt(self, b):
         self.sides_i = (b & 15) if (b & 15) < len(SIDES_CHOICES) else 0
         self.random_teams = bool(b & RANDOM_TEAMS)
+        self.party_game = bool(b & PARTY)   # (our own PARTY, for hosting, is left alone)
+
+    def host_party(self):
+        """Joining: the host we asked is having a party (ask us who we are)."""
+        h = self.host_p
+        return self.role == JOIN and h is not None and bool(h.teamopt & PARTY)
+
+    def set_party(self, on):
+        """The HOSTING page's PARTY line (Brian, build 183)."""
+        self.party_on = bool(on)
+        self.hello_t = 0.0
 
     def step_sides(self, step):
         self.sides_i = (self.sides_i + step) % len(SIDES_CHOICES)
@@ -989,6 +1005,7 @@ class Duel:
         self.guests = [p for p in self.guests if p.t < GONE]
         self.start_ids = tuple(p.id for p in self.guests)
         self.teams = self.lobby_teams(final=True)     # (RANDOM: drawn now)
+        self.party_game = self.party_on
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
