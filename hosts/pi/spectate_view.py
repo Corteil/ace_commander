@@ -2,9 +2,11 @@
 above one player, drawn with the game's own 3D (cockpit._draw_world), on the Pi and PCs
 only. `run.py --spectate` with `--duel` and/or `--bridge` opens it.
 
-Keys:
-- 1-4: follow that player.
-- Left / right: the previous or next player.
+Keys (build 180):
+- 1-4: FOLLOW that player in the main view; left / right: the previous or next player.
+- O: OVERALL in the main view; M: OVERALL as the map, or 3D again.
+- L: the layout: MAIN, STRIP (MAIN + the players down the side) or GRID.
+- A: the director on or off (on at the start; 1-4, left / right and O turn it off).
 - F11: full screen (on and off).
 - Esc: in full screen, back to a window; in a window, Esc twice within ESC_AGAIN seconds to
   leave ("PRESS ESC AGAIN TO LEAVE"), so one stray press doesn't end the watch.
@@ -15,8 +17,8 @@ everything is placed from the spectator's world coordinates (spectate.Spectator)
 Explosions and lasers are drawn here, in the world, since the game keeps those round its
 own ship.
 
-Coming (build 180 on): OVERALL (an orbiting 3D camera and a map), the scoreboard, the
-layouts with several panes, then the director.
+Build 180: OVERALL, the map, the scoreboard, the director and the layouts are in
+spectate_panes.py (Orbit, Map, score_lines, Director) and View below.
 """
 import math
 import os
@@ -26,6 +28,7 @@ import time
 import pygame
 
 import spectate
+import spectate_panes
 from ctx_pygame import Ctx
 
 duel = spectate.duel
@@ -186,8 +189,9 @@ class Scene:
 
     # ---- drawing ------------------------------------------------------------------------
 
-    def draw(self, ctx, cam, hw, hh, cam_p=None):
-        """The view from cam into ctx, hw x hh (the game's pixels) round its middle."""
+    def draw(self, ctx, cam, hw, hh, cam_p=None, dust=True):
+        """The view from cam into ctx, hw x hh (the game's pixels) round its middle; no
+        stardust for OVERALL (far out, it only clutters)."""
         g = self.g
         g.set_anchor(cam.pos[0], cam.pos[1], cam.pos[2], cam.m)
         objs = []
@@ -197,7 +201,7 @@ class Scene:
             objs.append(o)
         objs.sort(key=lambda o: -o.z)       # far ones first
         g.objs = objs
-        g.dust = self._dust(cam)
+        g.dust = self._dust(cam) if dust else []
         cockpit.VIEW_HW, cockpit.VIEW_HH = int(hw), int(hh)
         cockpit._draw_world(ctx, g)
         self._draw_beams(ctx, cam_p)
@@ -335,17 +339,73 @@ class Scene:
 _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 
 
+try:                        # game pads, as the game uses them (pad_pi)
+    from pygame._sdl2 import controller as sdl_controller
+except Exception:
+    sdl_controller = None
+# a pad's buttons as the keys (plans/SPECTATOR.md: "keyboard or pad")
+PAD_KEYS = {
+    "dpleft": pygame.K_LEFT, "dpright": pygame.K_RIGHT,
+    "leftshoulder": pygame.K_LEFT, "rightshoulder": pygame.K_RIGHT,
+    "a": pygame.K_a,            # the director
+    "b": pygame.K_o,            # OVERALL
+    "x": pygame.K_m,            # the map
+    "y": pygame.K_l,            # the layout
+    "start": pygame.K_F11,      # full screen
+    "back": pygame.K_ESCAPE,    # Esc (twice in a window to leave)
+    "guide": pygame.K_ESCAPE,
+}
+if sdl_controller is not None:
+    _PAD_BUTTONS = {
+        pygame.CONTROLLER_BUTTON_A: "a", pygame.CONTROLLER_BUTTON_B: "b",
+        pygame.CONTROLLER_BUTTON_X: "x", pygame.CONTROLLER_BUTTON_Y: "y",
+        pygame.CONTROLLER_BUTTON_BACK: "back", pygame.CONTROLLER_BUTTON_GUIDE: "guide",
+        pygame.CONTROLLER_BUTTON_START: "start",
+        pygame.CONTROLLER_BUTTON_LEFTSHOULDER: "leftshoulder",
+        pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: "rightshoulder",
+        pygame.CONTROLLER_BUTTON_DPAD_LEFT: "dpleft", pygame.CONTROLLER_BUTTON_DPAD_RIGHT: "dpright",
+    }
+else:
+    _PAD_BUTTONS = {}
+
+
+def pad_key(button):
+    """The key a pad button (SDL's number) stands for, or None."""
+    return PAD_KEYS.get(_PAD_BUTTONS.get(button))
+
+
+LAYOUTS = ("MAIN", "STRIP", "GRID")  # L cycles: the main view alone; with each player down
+                                    # the side and the scores; four FOLLOW panes, map, scores
+STRIP_W = 0.28              # the strip's share of the width (MAIN + STRIP)
+STRIP_PANES = 0.62          # its players' share of the height, the scores under them
+GRID_W = 0.74               # the grid's share of the width, the map and scores beside it
+TEXT_MIN = 1.1              # small panes: text no smaller than at this scale
+HINT = "1-4 FOLLOW  O OVERALL  M MAP  L LAYOUT  A DIRECTOR"
+EDGE = (60, 60, 70)
+
+
 class View:
-    """The window: one big FOLLOW view, the player row and the feed."""
+    """The window (build 180): a layout of panes. The main view is FOLLOW (a player) or
+    OVERALL (the orbiting 3D camera, or the map with M); the director picks it until a key
+    does. Layouts: MAIN (the main view, the players along the bottom, the feed), STRIP (the
+    main view with each player's FOLLOW and the scores down the side) and GRID (a FOLLOW
+    pane for each player, the map and the scores)."""
 
     def __init__(self, spec, ships, window, clock=time.monotonic):
         self.spec = spec
         self.clock = clock          # seconds, for the Esc-twice guard (tests pass their own)
         self.esc_at = None          # when Esc was last pressed in a window
         self.scene = Scene(spec, ships)
-        self.cam = Camera()
+        self.cam = Camera()         # the main view's FOLLOW camera
+        self.cams = {}              # slot -> Camera, the small FOLLOW panes'
+        self.orbit = spectate_panes.Orbit()
+        self.map = spectate_panes.Map()
+        self.director = spectate_panes.Director()
         self.window = window
-        self.slot = 0               # who we follow
+        self.slot = 0               # who the main view follows (when it follows)
+        self.main = spectate_panes.OVERALL  # OVERALL or "follow"
+        self.use_map = False        # OVERALL as the map (M) instead of 3D
+        self.layout = LAYOUTS[0]
         self.full = False
 
     # ---- keys -------------------------------------------------------------------------
@@ -353,7 +413,7 @@ class View:
     def key(self, k):
         """A key (pygame's); False to leave. Esc in full screen clears self.full (run()
         then goes back to a window); in a window it leaves only when pressed again within
-        ESC_AGAIN seconds."""
+        ESC_AGAIN seconds. 1-4, left / right and O take the main view from the director."""
         if k == pygame.K_ESCAPE:
             if self.full:
                 self.full = False
@@ -366,21 +426,41 @@ class View:
             return True
         self.esc_at = None          # any other key: start again
         if pygame.K_1 <= k <= pygame.K_4:
+            self.director.on = False
             self.pick(k - pygame.K_1)
         elif k in (pygame.K_LEFT, pygame.K_RIGHT):
+            self.director.on = False
             slots = sorted(self.spec.roster)
             if slots:
                 i = slots.index(self.slot) if self.slot in slots else 0
                 self.pick(slots[(i + (1 if k == pygame.K_RIGHT else -1)) % len(slots)])
+        elif k == pygame.K_o:
+            self.director.on = False
+            self.main = spectate_panes.OVERALL
+        elif k == pygame.K_m:
+            self.use_map = not self.use_map
+            if self.main != spectate_panes.OVERALL and not self.director.on:
+                self.main = spectate_panes.OVERALL
+        elif k == pygame.K_l:
+            self.layout = LAYOUTS[(LAYOUTS.index(self.layout) + 1) % len(LAYOUTS)]
+        elif k == pygame.K_a:
+            self.director.on = not self.director.on
+            self.director.held = spectate_panes.DIR_MIN     # free to cut at once
         return True
 
     def pick(self, slot):
-        if slot in self.spec.roster and slot != self.slot:
+        """FOLLOW slot in the main view."""
+        if slot in self.spec.roster:
+            if slot != self.slot or self.main != "follow":
+                self.cam.snap()
             self.slot = slot
-            self.cam.snap()
+            self.main = "follow"
 
     def followed(self):
-        """The player followed: the one picked, or the first in the game."""
+        """The player the main view follows: the one picked, or the first in the game;
+        None while it shows OVERALL."""
+        if self.main != "follow":
+            return None
         r = self.spec.roster
         if self.slot not in r and r:
             self.slot = min(r)
@@ -390,40 +470,127 @@ class View:
     # ---- each frame -------------------------------------------------------------------
 
     def step(self, dt):
-        self.spec.step(dt)
-        p = self.followed() if self.spec.flying else None
+        s = self.spec
+        s.step(dt)
+        if not s.flying:
+            self.main = spectate_panes.OVERALL
+            self.cams = {}
+            self.orbit.snap()
+            self.map.box = None
+            self.scene.sync()
+            return
+        if self.director.on:
+            t = self.director.step(s, dt)
+            if t == spectate_panes.OVERALL:
+                self.main = spectate_panes.OVERALL
+            elif t != self.slot or self.main != "follow":
+                self.pick(t)
+        else:
+            self.director.step(s, dt)   # (it keeps count of kills meanwhile)
+        p = self.followed()
         if p is not None and p.pos is not None:
             self.cam.follow(p, dt)
+        for q in s.players_in():        # the small panes' cameras, every player
+            c = self.cams.setdefault(q.slot, Camera())
+            if q.pos is not None:
+                c.follow(q, dt)
+        self.orbit.step(s, dt)
+        self.map.step(s, dt)
         self.scene.sync()
 
     def esc_waiting(self):
         """True while a second Esc would leave."""
         return self.esc_at is not None and self.clock() - self.esc_at <= ESC_AGAIN
 
+    # ---- drawing ------------------------------------------------------------------------
+
+    def panes(self):
+        """The layout's panes: [(kind, arg, pygame.Rect)], kind "main", "follow" (arg: the
+        slot), "map" or "score"."""
+        w, h = self.window.get_size()
+        R = pygame.Rect
+        if self.layout == "MAIN" or not self.spec.flying:
+            return [("main", None, R(0, 0, w, h))]
+        slots = sorted(self.spec.roster)[:4]
+        if self.layout == "STRIP":
+            sw = int(w * STRIP_W)
+            out = [("main", None, R(0, 0, w - sw, h))]
+            ph = int(h * STRIP_PANES / 4)
+            for i, s in enumerate(slots):
+                out.append(("follow", s, R(w - sw, i * ph, sw, ph)))
+            top = ph * 4
+            out.append(("score", None, R(w - sw, top, sw, h - top)))
+            return out
+        gw = int(w * GRID_W)            # GRID
+        out = []
+        for i, s in enumerate(slots):
+            out.append(("follow", s, R((i % 2) * (gw // 2), (i // 2) * (h // 2), gw // 2, h // 2)))
+        out.append(("map", None, R(gw, 0, w - gw, h // 2)))
+        out.append(("score", None, R(gw, h // 2, w - gw, h - h // 2)))
+        return out
+
     def draw(self):
-        self._draw_view()
+        self.window.fill(BG)
+        for kind, arg, rect in self.panes():
+            if rect.w < 8 or rect.h < 8:
+                continue
+            surf = self.window.subsurface(rect)
+            self._draw_pane(surf, kind, arg)
+        if self.layout != "MAIN" and self.spec.flying:
+            for _, _, rect in self.panes():
+                pygame.draw.rect(self.window, EDGE, rect, 1)
         if self.esc_waiting():
             w, h = self.window.get_size()
             scale = h / float(VIEW)
             cockpit.text(Ctx(self.window, scale), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
                          cockpit.YELLOW)
 
-    def _draw_view(self):
-        surf = self.window
-        surf.fill(BG)
+    def _ctx(self, surf):
         w, h = surf.get_size()
         scale = h / float(VIEW)
         ctx = Ctx(surf, scale)
-        hw, hh = w / 2.0 / scale, h / 2.0 / scale
+        ctx.text_k = max(1.0, TEXT_MIN / scale)     # small panes: readable text
+        return ctx, w / 2.0 / scale, h / 2.0 / scale
+
+    def _draw_pane(self, surf, kind, arg):
+        ctx, hw, hh = self._ctx(surf)
         s = self.spec
-        p = self.followed() if s.flying else None
-        if p is None or self.cam.pos is None:
+        if not s.flying:
             self._draw_waiting(ctx, hh)
             return
-        self.scene.draw(ctx, self.cam, hw, hh, p)
-        self._draw_caption(ctx, p, hw, hh)
-        self._draw_players(ctx, hw, hh)
-        self._draw_feed(ctx, hw, hh)
+        if kind == "score":
+            spectate_panes.draw_score(ctx, s, hw, hh, hint=HINT if hw > 120 else None)
+        elif kind == "map":
+            self.map.draw(ctx, s, hw, hh)
+            cockpit.text(ctx, "MAP", -hw + 6, -hh + 8, 9, cockpit.GREY, -1)
+        elif kind == "follow":
+            p = s.roster.get(arg)
+            cam = self.cams.get(arg)
+            if p is not None and cam is not None and cam.pos is not None:
+                self.scene.draw(ctx, cam, hw, hh, p)
+            if p is not None:
+                self._draw_tag(ctx, p, hw, hh)
+        else:
+            self._draw_main(ctx, hw, hh)
+
+    def _draw_main(self, ctx, hw, hh):
+        s = self.spec
+        p = self.followed()
+        if p is not None and self.cam.pos is not None:
+            self.scene.draw(ctx, self.cam, hw, hh, p)
+            self._draw_caption(ctx, p, hw, hh)
+        elif self.use_map:
+            self.map.draw(ctx, s, hw, hh)
+            self._draw_caption(ctx, None, hw, hh)
+        elif self.orbit.pos is not None:
+            self.orbit.hh = hh              # (fitted to this pane's height from the next step)
+            self.scene.draw(ctx, self.orbit, hw, hh, None, dust=False)
+            self._draw_caption(ctx, None, hw, hh)
+        else:
+            self._draw_caption(ctx, None, hw, hh)
+        if self.layout == "MAIN":
+            self._draw_players(ctx, hw, hh)
+            self._draw_feed(ctx, hw, hh)
 
     def _draw_waiting(self, ctx, hh):
         s = self.spec
@@ -437,19 +604,45 @@ class View:
                                            "PLAYER" if n == 1 else "PLAYERS",
                                            " (FLYING)" if flying else ""), 0, y, 11, cockpit.GREY)
             y += 16
-        text(ctx, "ESC TWICE: leave", 0, hh - 14, 10, cockpit.GREY)
+        text(ctx, HINT, 0, hh - 28, 9, cockpit.GREY)
+        text(ctx, "F11 FULL SCREEN   ESC TWICE: leave", 0, hh - 14, 10, cockpit.GREY)
 
     def _draw_caption(self, ctx, p, hw, hh):
+        """Top left: what the main view shows (and whether the director chose it)."""
         s = self.spec
         text = cockpit.text
-        rgb = s.rgb_of(p)
         top = -hh + 12
-        text(ctx, "FOLLOWING " + p.name, -hw + 8, top, 13, rgb, -1)
+        d = self.director
+        if p is not None:
+            text(ctx, "FOLLOWING " + p.name, -hw + 8, top, 13, s.rgb_of(p), -1)
+        else:
+            text(ctx, "OVERALL: MAP" if self.use_map else "OVERALL", -hw + 8, top, 13, cockpit.WHITE, -1)
         mode = duel.MODE_NAMES[s.mode] if 0 <= s.mode < len(duel.MODE_NAMES) else "?"
         t = int(s.mtime)
-        text(ctx, "%s  %d:%02d" % (mode, t // 60, t % 60), -hw + 8, top + 16, 10, cockpit.GREY, -1)
-        if p.dead:
+        sub = "%s  %d:%02d" % (mode, t // 60, t % 60)
+        if d.on:
+            sub += "   DIRECTOR" + ((": " + d.why) if d.why else "")
+        text(ctx, sub, -hw + 8, top + 16, 10, cockpit.GREY, -1)
+        if p is not None and p.dead:
             text(ctx, "DESTROYED", 0, -20, 18, cockpit.RED)
+        if s.result:
+            text(ctx, "GAME OVER" if s.final else "MATCH OVER", 0, -hh + 50, 16, cockpit.YELLOW)
+
+    def _draw_tag(self, ctx, p, hw, hh):
+        """A small pane's caption: key, name, score, lives; DESTROYED or OUT."""
+        s = self.spec
+        rgb = s.rgb_of(p)
+        line = "%d %s %d" % (p.slot + 1, p.name, s.kills_of(p))
+        left = spectate_panes.lives_left(s, p)
+        if left is not None:
+            line += "  LIVES %d" % left
+        cockpit.text(ctx, line, -hw + 6, -hh + 9, 10, rgb, -1)
+        if p.dead:
+            cockpit.text(ctx, "OUT" if left == 0 else "DESTROYED", 0, 0, 14, cockpit.RED)
+        elif not p.live():
+            cockpit.text(ctx, "NO SIGNAL", 0, 0, 12, cockpit.GREY)
+        if self.main == "follow" and p.slot == self.slot:
+            cockpit.text(ctx, "MAIN", hw - 6, -hh + 9, 9, cockpit.GREEN, 1)
 
     def _draw_players(self, ctx, hw, hh):
         """Along the bottom: each player's number key, name and score, the followed one lit."""
@@ -460,7 +653,7 @@ class View:
         cell = 2 * hw / max(4, len(ps))
         x = -hw + cell / 2
         for p in ps:
-            on = p.slot == self.slot
+            on = self.main == "follow" and p.slot == self.slot
             label = "%d %s %d" % (p.slot + 1, p.name, s.kills_of(p))
             cockpit.text(ctx, label, x, hh - 12, 11 if on else 10,
                          s.rgb_of(p) if on or p.live() else cockpit.GREY)
@@ -484,21 +677,38 @@ def run(link, ace, full=False, frames=None, size=(960, 540)):
     view = View(spec, ace.SHIPS, window)
     view.full = full
     clock = pygame.time.Clock()
+    pads = {}
+    if sdl_controller is not None:
+        try:
+            sdl_controller.init()
+        except Exception:
+            pass
     n = 0
     running = True
     why = "frames done"
     while running:
         dt = clock.tick(FPS) / 1000.0
         for e in pygame.event.get():
+            key = None
             if e.type == pygame.QUIT:
                 running = False
                 why = "the window was closed"
             elif e.type == pygame.KEYDOWN:
-                if e.key == pygame.K_F11:
+                key = e.key
+            elif sdl_controller is not None and e.type == pygame.CONTROLLERDEVICEADDED:
+                try:
+                    if sdl_controller.is_controller(e.device_index):
+                        pads[e.device_index] = sdl_controller.Controller(e.device_index)
+                except Exception:
+                    pass
+            elif sdl_controller is not None and e.type == pygame.CONTROLLERBUTTONDOWN:
+                key = pad_key(e.button)
+            if key is not None:
+                if key == pygame.K_F11:
                     view.full = not view.full
-                elif not view.key(e.key):
+                elif not view.key(key):
                     running = False
-                    why = "key " + pygame.key.name(e.key)
+                    why = "key " + pygame.key.name(key)
                 if view.full != full:       # F11, or Esc in full screen
                     full = view.full
                     view.window = pygame.display.set_mode((0, 0) if full else size,

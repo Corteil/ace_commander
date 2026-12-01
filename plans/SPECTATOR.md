@@ -141,7 +141,9 @@ reaches the Pi, Windows, macOS and the CardputerZero.
 
 ## Phases
 
-1. **Watch (no protocol change; works with 0.8.x players).** `spectate.py`, FOLLOW, OVERALL 3D + map, the scoreboard, the GRID and MAIN + STRIP layouts, the
+1. **Watch (no protocol change; works with 0.8.x players). DONE (builds 178-180, 2026-12-01):
+   listener, FOLLOW, OVERALL 3D + map, scoreboard, MAIN / STRIP / GRID, director, keys and
+   pad. Esc twice leaves (not F).** `spectate.py`, FOLLOW, OVERALL 3D + map, the scoreboard, the GRID and MAIN + STRIP layouts, the
    keys. Tests: `tests/test_spectate.py` plays a recorded four-player game from
    `test_multiplayer.py`'s pretend radio into the spectator. It checks the roster, the poses,
    the scores and the kill feed, and that it never sends.

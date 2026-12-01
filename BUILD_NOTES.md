@@ -2136,3 +2136,23 @@ what is now `ace.py` (renamed in build 50).
      PLAYER too. Options > PARTY MODE is gone.
    - The raids' defenders are blue by default (`DEFEND_COLOUR` 1), raiders red; the host can
      still switch it.
+   **Build 180** (2026-12-01, Brian: "finish phase 1"; plans/SPECTATOR.md): the rest of the
+   spectator's phase 1, Pi and PC only (`hosts/pi/spectate_panes.py`, `spectate_view.View`).
+   - OVERALL: an orbiting 3D camera (`Orbit`) round the players' middle, far enough out to
+     keep them all in frame (zooms out at once, in slowly), no stardust. M: the map instead
+     (`Map`): top-down arrows in each player's colour with 4 s trails, pirates grey, rings,
+     the convoy's route, the station, missiles, kills as growing rings; its box eases.
+   - Scoreboard (`score_lines`): mode, match / round of ROUNDS, time left (or HOLD), team
+     score, each player's score, lives, matches won, flag, DOWN / LOST; matches won by team;
+     convoy or station energy, shield, DOCKED; MATCH / GAME OVER; the feed under it.
+   - Layouts (L): MAIN (the main view, players along the bottom, feed), STRIP (the main view
+     plus each player's FOLLOW and the scores down the side), GRID (four FOLLOW panes, the
+     map, the scores). Small panes keep text readable (`TEXT_MIN`). A GRID frame ~8 ms here.
+   - Director (`Director`, on at the start; A toggles; 1-4, left / right and O turn it off):
+     a kill follows the victim 3 s, then a flag carrier, a fight (firing at someone within
+     3000), the convoy or station under attack (OVERALL), else OVERALL; holds 3 s at least,
+     10 s at most on a player (then OVERALL, that player rests 5 s).
+   - Keys O, M, L, A; a game pad: A director, B overall, X map, Y layout, d-pad / shoulders
+     players, START full screen, BACK / guide Esc.
+   - Tests: test_pi_spectate_view (orbit keeps all four in frame, map arrows, scoreboard,
+     layouts' panes drawn, director kill / fight / DIR_MAX, keys, pad map).

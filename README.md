@@ -275,8 +275,11 @@ USB running [ESP-NOW Link](https://github.com/Corteil/espnow_link) (start the ap
 finds it). With both, `--bridge --duel`, badges and computers are in one game: this Pi passes
 packets between the radio and the network (only one Pi in a game should do this). The
 CardputerZero takes the same options. `--spectate` (with `--duel` and/or `--bridge`) watches a
-game with no ship: a camera follows a player (1-4 or left / right to pick, F11 full screen;
-Esc leaves full screen, and in a window Esc twice within 2 s leaves). It
+game with no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
+a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
+player down the side; four player views with the map and scores). F11 full screen; Esc leaves
+full screen, and in a window Esc twice within 2 s leaves. A game pad works too (A director,
+B overall, X map, Y layout, d-pad players). It
 sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 

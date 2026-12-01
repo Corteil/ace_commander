@@ -17,6 +17,8 @@ from spectate_rig import Air, Link, Match, DT, duel, game, pkg, spectate   # noq
 import pygame               # noqa: E402
 
 import spectate_view as sv  # noqa: E402
+import spectate_panes      # noqa: E402
+netplay = spectate.netplay
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 cockpit = sv.cockpit
@@ -72,7 +74,10 @@ shot("spectate_waiting")
 # ---- free for all: follow ---------------------------------------------------------------
 M = Match(duel.FFA, 4)
 v = sv.View(M.s, pkg.ace.SHIPS, surf)
-M.s = M.s                           # (the Match steps the spectator too: View.step does here)
+check("start: the director on, the main view OVERALL, layout MAIN", v.director.on
+      and v.main == "overall" and v.layout == "MAIN")
+v.director.on = False               # these checks follow by hand
+v.pick(0)
 frame(v, 5, M)
 o = v.scene.ships[M.d[0].link.id]
 check("follow: ANN first (slot 0)", v.slot == 0 and v.followed().name == "ANN")
@@ -168,6 +173,107 @@ for _ in range(30):
 ms = (time.perf_counter() - t0) * 1000 / 30
 print("     (a FOLLOW frame, 960x540: %.1f ms)" % ms)
 check("frame time: under 20 ms (30 a second with room for the other panes later)", ms < 20, ms)
+
+# ---- build 180: OVERALL, the map, the scoreboard, the layouts, the director ----------------
+M = Match(duel.FFA, 4, seed=11)
+v = sv.View(M.s, pkg.ace.SHIPS, surf)
+frame(v, 10, M)
+check("overall: the main view OVERALL (3D) while nothing happens", v.main == "overall"
+      and v.followed() is None and v.orbit.pos is not None)
+cam = v.orbit
+inside = 0
+for p in M.s.players_in():          # every player in front of the orbit camera and on screen
+    x, y, z = (p.pos[i] - cam.pos[i] for i in range(3))
+    cx = x * cam.m[0] + y * cam.m[1] + z * cam.m[2]
+    cy = x * cam.m[3] + y * cam.m[4] + z * cam.m[5]
+    cz = x * cam.m[6] + y * cam.m[7] + z * cam.m[8]
+    hh = sv.VIEW / 2.0
+    if cz > 0 and abs(cx * cockpit.FOCAL / cz) < hh * W / H and abs(cy * cockpit.FOCAL / cz) < hh:
+        inside += 1
+check("overall: the orbit keeps all four players in frame", inside == 4, inside)
+check("overall: drawn", lit(0, 0, W, H) > 300)
+shot("spectate_overall")
+a0 = v.orbit.angle
+frame(v, 25, M)
+check("overall: it orbits", v.orbit.angle > a0)
+v.key(pygame.K_m)
+frame(v, 5, M)
+check("map: M shows the map", v.use_map and v.main == "overall")
+spots = [v.map.to_screen(p.pos[0], p.pos[2], (W / 2) / (H / sv.VIEW), sv.VIEW / 2.0)
+         for p in M.s.players_in()]
+check("map: every player on it", all(abs(x) < (W / 2) / (H / sv.VIEW) and abs(y) < sv.VIEW / 2
+                                      for x, y in spots), spots)
+scale = H / sv.VIEW
+lit_at = [lit(W / 2 + x * scale - 6, H / 2 + y * scale - 6, W / 2 + x * scale + 6, H / 2 + y * scale + 6)
+          for x, y in spots]
+check("map: an arrow drawn at each player", all(n > 4 for n in lit_at), lit_at)
+shot("spectate_map")
+v.key(pygame.K_m)
+lines = [t for t, _, _ in spectate_panes.score_lines(M.s)]
+check("score: mode, match of rounds, time, a line per player", lines[0] == "FREE FOR ALL"
+      and lines[1].startswith("MATCH 1") and sum(1 for t in lines if t.split()[0] in
+                                                  ("ANN", "BEN", "CAT", "DAN")) == 4, lines)
+v.key(pygame.K_l)
+frame(v, 3, M)
+kinds = [k for k, _, _ in v.panes()]
+check("layout: L to STRIP: the main view, four players, the scores", v.layout == "STRIP"
+      and kinds == ["main", "follow", "follow", "follow", "follow", "score"], kinds)
+r = v.panes()[1][2]
+check("strip: a player's pane drawn", lit(r.x + 2, r.y + 2, r.right - 2, r.bottom - 2) > 50)
+shot("spectate_strip")
+v.key(pygame.K_l)
+frame(v, 3, M)
+kinds = [k for k, _, _ in v.panes()]
+check("layout: GRID: four FOLLOW panes, the map, the scores", v.layout == "GRID"
+      and kinds == ["follow"] * 4 + ["map", "score"], kinds)
+check("grid: each pane drawn", all(lit(r.x + 2, r.y + 2, r.right - 2, r.bottom - 2) > 30
+                                    for _, _, r in v.panes()))
+shot("spectate_grid")
+t0 = time.perf_counter()
+for _ in range(20):
+    v.step(DT)
+    v.draw()
+ms = (time.perf_counter() - t0) * 1000 / 20
+print("     (a GRID frame, 960x540: %.1f ms)" % ms)
+check("grid: frame time under 30 ms", ms < 30, ms)
+v.key(pygame.K_l)
+check("layout: and round to MAIN", v.layout == "MAIN")
+# the director: a kill -> the victim; a fight -> the shooter; then OVERALL again
+M.d[2].last_by, M.d[2].last_by_t = 0, 0.0
+M.g[2]._hurt(1000.0)
+frame(v, 4, M)
+check("director: a kill: FOLLOW the victim (CAT)", v.main == "follow" and v.slot == 2
+      and v.director.why == "KILL", (v.main, v.slot, v.director.why))
+frame(v, int((spectate_panes.KILL_HOLD + spectate_panes.DIR_MIN) / DT) + 5, M)
+check("director: then back to OVERALL", v.main == "overall", (v.main, v.director.why))
+d = spectate_panes.Director()
+d.held = 99
+M.s.roster[0].flags |= netplay.FIRING
+ann, ben = M.s.roster[0], M.s.roster[1]
+ann.dpos, ann.dm = (0.0, 0.0, 0.0), [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+ben.dpos = (0.0, 0.0, 1500.0)
+check("director: firing at someone near: the shooter", d.step(M.s, DT) == 0 and d.why == "FIGHT")
+for _ in range(int(spectate_panes.DIR_MAX / DT) + 2):
+    d.step(M.s, DT)
+check("director: never more than DIR_MAX on one player, then OVERALL", d.target == "overall"
+      and 0 in d.rest)
+M.s.roster[0].flags &= ~netplay.FIRING
+v.key(pygame.K_2)
+check("keys: 2 follows BEN and turns the director off", not v.director.on and v.main == "follow"
+      and v.slot == 1)
+v.key(pygame.K_o)
+check("keys: O: OVERALL", v.main == "overall" and v.followed() is None)
+v.key(pygame.K_a)
+check("keys: A: the director on again", v.director.on)
+check("spectator never sends", M.slink.sent == 0)
+if sv.sdl_controller is not None:
+    check("pad: A the director, B OVERALL, X the map, Y the layout, the d-pad players",
+          sv.pad_key(pygame.CONTROLLER_BUTTON_A) == pygame.K_a
+          and sv.pad_key(pygame.CONTROLLER_BUTTON_B) == pygame.K_o
+          and sv.pad_key(pygame.CONTROLLER_BUTTON_X) == pygame.K_m
+          and sv.pad_key(pygame.CONTROLLER_BUTTON_Y) == pygame.K_l
+          and sv.pad_key(pygame.CONTROLLER_BUTTON_DPAD_RIGHT) == pygame.K_RIGHT
+          and sv.pad_key(pygame.CONTROLLER_BUTTON_BACK) == pygame.K_ESCAPE)
 
 # ---- every mode's marks: the convoy, the station, the rings -------------------------------
 for mode, n, want in ((duel.COOP, 2, ("convoy", "mark")), (duel.SCOOP, 2, ("mark",)),
