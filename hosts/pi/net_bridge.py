@@ -28,6 +28,8 @@ INFO_ASK = b"INFO?!"        # to the link: its channel and whether it found badg
 INFO_IS = b"INFO=!"         # from it: channel, found (0 / 1)
 STOP = b"STOP!!"            # to the 2022 dongle: stop (its REPL free afterwards)
 MAX = 250 - ADDR            # ESP-NOW carries at most 250 bytes
+QUIET_S = 1.0               # nothing written this long: ask INFO_ASK, so the link shows
+                            # COMPUTER: ONLINE for a computer that only listens (the spectator)
 OUT, IN = b">", b"<"        # a line's mark going to the link, coming from it
 
 
@@ -152,6 +154,7 @@ class Link:
         self.channel = None         # the dongle's channel, from INFO_IS (info())
         self.found = False
         self.device = device
+        self.wrote_t = 0.0          # when a line last went to the link (QUIET_S)
         self.id = self._ask_mac()
 
     def _ask_mac(self, wait=6.0, every=0.5):
@@ -164,7 +167,7 @@ class Link:
         while time.time() < end:
             if time.time() >= asked + every:
                 self.ser.write(frame(MAC_ASK, b""))
-                asked = time.time()
+                asked = self.wrote_t = time.time()
             f = self._next()
             if f is None:
                 time.sleep(0.01)
@@ -190,6 +193,8 @@ class Link:
 
     def info(self):
         """Ask the dongle for its channel (the answer lands in .channel / .found)."""
+        import time
+        self.wrote_t = time.time()
         try:
             self.ser.write(frame(INFO_ASK, b""))
         except Exception:
@@ -200,6 +205,8 @@ class Link:
 
     def send_raw(self, data):
         """A whole envelope onto the radio, as it is (net_relay passes others' on)."""
+        import time
+        self.wrote_t = time.time()
         try:
             self.ser.write(frame(BROADCAST, data))
         except Exception as e:      # unplugged, or the dongle stopped reading
@@ -208,7 +215,11 @@ class Link:
                 print("bridge: can't send:", e)
 
     def recv_raw(self):
-        """(radio address, data) for the next packet heard, or None."""
+        """(radio address, data) for the next packet heard, or None. Quiet for QUIET_S:
+        asks the link its channel (it goes no further than the link)."""
+        import time
+        if time.time() - self.wrote_t >= QUIET_S:
+            self.info()
         while True:
             f = self.held.pop(0) if self.held else self._next()
             if f is None:

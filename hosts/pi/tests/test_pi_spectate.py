@@ -137,6 +137,36 @@ check("leave: the host leaves: the game is over", not S.flying and S.ended is no
 
 check("never sends", M.slink.sent == 0 and late.link.sent == 0, M.slink.sent)
 
+# ---- smooth: a ship turning hard, the radio in bursts (as over Wi-Fi or the link badge) ----
+import random                                   # noqa: E402
+M = Match(duel.FFA, 2, seed=3)
+M.fly(10)
+S = M.s
+rnd = random.Random(1)
+real_recv, gate = S.link.recv, [True]
+S.link.recv = lambda: real_recv() if gate[0] else (None, None)
+M.g[1].speed = 30.0
+prev, steps, heading = None, [], []
+for i in range(200):
+    for d_, g_ in zip(M.d, M.g):
+        if d_.flying:
+            g_.step(DT, 1.0 if g_ is M.g[1] else 0.0, 0.6 if g_ is M.g[1] else 0.0, 0.0, False, False)
+            d_.flight_step(g_, DT)
+    gate[0] = rnd.random() < 0.35               # a third of the frames hear anything
+    S.step(DT)
+    p = S.roster[1]
+    if prev is not None:
+        steps.append(math.dist(p.dpos, prev))
+    prev = p.dpos
+    heading.append(sum(a * b for a, b in zip(p.m[6:9], M.g[1].world_pose()[3][6:9])))
+jerk = max(abs(a - b) for a, b in zip(steps[20:], steps[21:]))
+print("     (turning, radio in bursts: moves %.0f a frame, the most it changes %.1f)"
+      % (sum(steps) / len(steps), jerk))
+check("smooth: the drawn ship moves evenly (no jumps when poses bunch up)", jerk < 15, jerk)
+check("smooth: the turn predicted between poses (heading within ~11 degrees; 25 without)",
+      min(heading[20:]) > 0.98, min(heading[20:]))
+check("smooth: the turn rate worked out", any(abs(x) > 0.1 for x in S.roster[1].turn))
+
 # ---- convoy co-op: pirates and the convoy ----------------------------------------------
 M = Match(duel.COOP, 2, seed=5)
 M.fly(int(duel.WAVE_FIRST / DT) + 10)

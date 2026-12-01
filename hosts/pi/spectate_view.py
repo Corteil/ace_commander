@@ -5,8 +5,9 @@ only. `run.py --spectate` with `--duel` and/or `--bridge` opens it.
 Keys:
 - 1-4: follow that player.
 - Left / right: the previous or next player.
-- F11: full screen.
-- Esc or F: leave.
+- F11: full screen (on and off).
+- Esc: in full screen, back to a window; in a window, Esc twice within ESC_AGAIN seconds to
+  leave ("PRESS ESC AGAIN TO LEAVE"), so one stray press doesn't end the watch.
 
 The game draws one view from its own ship. Here a Game of our own (the Scene) holds a copy
 of every ship, pirate, missile and mark. Each frame its anchor is set to the camera and
@@ -20,6 +21,7 @@ layouts with several panes, then the director.
 import math
 import os
 import random
+import time
 
 import pygame
 
@@ -30,13 +32,28 @@ duel = spectate.duel
 game = spectate.game
 cockpit = spectate.importlib.import_module(spectate.PKG + ".cockpit")
 
+FOLLOW_BACK = 900.0         # the follow camera: this far behind the ship
+FOLLOW_UP = 40.0            # and this far above: nearly level (Brian), so a laser fired straight
+                            # ahead looks it, not climbing to the horizon as from the game's
+                            # higher chase view (cockpit.CHASE_UP)
 EASE = 6.0                  # the camera catches up at this rate (1/s): smooth at 15 poses a second
 DUST_N = 80                 # stardust round the camera, fixed in the world, so motion is seen
 DUST_R = 1600.0
-BEAM_LEN = 2500.0           # a firing player's laser, drawn this far ahead of its nose
-BEAM_WING = 60.0            # from this far out on each side
+BEAM_LEN = 3000.0           # another player's laser, aimed at nobody: this far ahead
+BEAM_MEET = 700.0           # the followed player's twin beams meet this far ahead, and go on as one
+BEAM_OWN = 3000.0           # the followed player's twin beams, aimed at nobody: meet this far ahead
+BEAM_WING = 0.85            # their guns, this far out along each wing (of the ship's half span)
+BOOM_SPREAD = 350.0         # an explosion's dots fly off at up to this a second (game.Boom)
+BOOM_LIFE = 1.3             # and are gone after this (game.Boom.life)
+FPS = 60                    # frames a second (a frame is ~3 ms: smooth on a 60 Hz screen)
+ESC_AGAIN = 2.0             # a window: a second Esc within this many seconds leaves
 VIEW = 240                  # the game's view is drawn for a screen this many pixels high
 BG = (0, 0, 0)
+
+
+def drawn(p):
+    """Where player p is drawn: the smoothed copy, or the pose until there is one."""
+    return (p.dpos, p.dm) if p.dpos is not None else (p.pos, p.m)
 
 
 class Camera:
@@ -47,12 +64,13 @@ class Camera:
         self.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 
     def follow(self, p, dt):
-        """Behind and above player p, as the game's chase view (cockpit.CHASE_BACK, _UP)."""
-        m = p.m
-        back, up = float(cockpit.CHASE_BACK), float(cockpit.CHASE_UP)
-        want = (p.pos[0] - m[6] * back + m[3] * up,
-                p.pos[1] - m[7] * back + m[4] * up,
-                p.pos[2] - m[8] * back + m[5] * up)
+        """Behind and a little above player p (FOLLOW_BACK, FOLLOW_UP), from the drawn
+        copy (spectate._smooth), so it moves as smoothly as the ship."""
+        pos, m = drawn(p)
+        back, up = FOLLOW_BACK, FOLLOW_UP
+        want = (pos[0] - m[6] * back + m[3] * up,
+                pos[1] - m[7] * back + m[4] * up,
+                pos[2] - m[8] * back + m[5] * up)
         self.ease(want, m, dt)
 
     def ease(self, want, wm, dt):
@@ -90,7 +108,8 @@ class Scene:
         self.shots = {}             # (slot, n) -> Obj
         self.marks = []             # [(kind, Obj)]
         self.marks_for = None       # (mode, station) they were made for
-        rnd = random.Random(178)
+        rnd = self.rnd = random.Random(178)
+        self.clouds = {}            # id(spectator's boom) -> (boom, dot velocities)
         self.dust = [[rnd.uniform(-DUST_R, DUST_R) for _ in range(3)] for _ in range(DUST_N)]
 
     def _ship_bp(self):
@@ -111,7 +130,7 @@ class Scene:
             o.rgb = s.rgb_of(p)
             carrying = s.mode == duel.CTF and p.slot in s.carrier
             o.label = p.name + " *FLAG*" if carrying else p.name
-            o.world = (p.pos, p.m)
+            o.world = drawn(p)
             keep.add(p.id)
         for k in [k for k in self.ships if k not in keep]:
             del self.ships[k]
@@ -167,7 +186,7 @@ class Scene:
 
     # ---- drawing ------------------------------------------------------------------------
 
-    def draw(self, ctx, cam, hw, hh):
+    def draw(self, ctx, cam, hw, hh, cam_p=None):
         """The view from cam into ctx, hw x hh (the game's pixels) round its middle."""
         g = self.g
         g.set_anchor(cam.pos[0], cam.pos[1], cam.pos[2], cam.m)
@@ -181,7 +200,11 @@ class Scene:
         g.dust = self._dust(cam)
         cockpit.VIEW_HW, cockpit.VIEW_HH = int(hw), int(hh)
         cockpit._draw_world(ctx, g)
-        self._draw_beams(ctx)
+        self._draw_beams(ctx, cam_p)
+        me = self.ships.get(cam_p.id) if cam_p is not None else None
+        if me is not None:      # the followed ship again, filled: it hides the beams behind it
+            cockpit.draw_ship(ctx, me, me.rgb, cockpit.WIRE_MIN, True)
+        self._sync_booms()
         self._draw_booms(ctx)
 
     def _dust(self, cam):
@@ -227,31 +250,86 @@ class Scene:
         ctx.move_to(x1 * f / z1, -y1 * f / z1)
         ctx.line_to(x2 * f / z2, -y2 * f / z2)
 
-    def _draw_beams(self, ctx):
+    def _draw_beams(self, ctx, cam_p):
+        """Lasers as the game draws them. The followed player's (cam_p): twin beams from
+        the guns on the wings, thin, in the laser's colour, as on their own screen
+        (cockpit._draw_world, g.beam), meeting at what they aim at or BEAM_OWN ahead (not
+        at the horizon: from behind, that looks like the beams climb). Anyone else's: one orange beam
+        from the ship's gun, as the game draws an enemy's (cockpit._enemy_beam), to whoever
+        it is aimed at (duel.BEAM_CONE), or BEAM_LEN ahead."""
         s = self.spec
         for p in s.players_in():
-            if p.firing and p.live() and not p.dead:   # twin beams from the wings, meeting ahead
-                m = p.m
-                q = tuple(p.pos[i] + m[6 + i] * BEAM_LEN for i in range(3))
-                ctx.rgb(*s.rgb_of(p))
+            if not (p.firing and p.live() and not p.dead):
+                continue
+            pos, m = drawn(p)
+            if p is cam_p:      # twin beams from the wingtips meet BEAM_MEET ahead, then one beam on
+                o = self.ships.get(p.id)
+                wing = BEAM_WING * max((abs(v[0]) for v in o.bp.verts), default=100) if o else 60.0
+                end = self._beam_end(p, pos, m, BEAM_OWN)
+                d = math.dist(end, pos)
+                meet = tuple(pos[i] + m[6 + i] * min(BEAM_MEET, d) for i in range(3))
+                ctx.line_width = 1.5
+                ctx.rgb(*cockpit.LASER_COLOURS.get(self.g.laser, cockpit.RED))
                 ctx.begin_path()
-                for side in (-BEAM_WING, BEAM_WING):
-                    self._line(ctx, tuple(p.pos[i] + m[i] * side for i in range(3)), q)
+                for side in (-wing, wing):
+                    self._line(ctx, tuple(pos[i] + m[i] * side for i in range(3)), meet)
+                if d > BEAM_MEET:
+                    self._line(ctx, meet, end)
                 ctx.stroke()
+                ctx.line_width = 2.5        # the merged beam: the two together, so brighter
+                ctx.begin_path()
+                if d > BEAM_MEET:
+                    self._line(ctx, meet, end)
+                ctx.stroke()
+                continue
+            o = self.ships.get(p.id)
+            bp = o.bp if o is not None else None
+            v = bp.verts[bp.gun] if bp is not None and bp.gun < len(bp.verts) else (0, 0, 0)
+            gun = tuple(pos[i] + v[0] * m[i] + v[1] * m[3 + i] + v[2] * m[6 + i] for i in range(3))
+            ctx.line_width = 2.5
+            ctx.rgb(*cockpit.ORANGE)
+            ctx.begin_path()
+            self._line(ctx, gun, self._beam_end(p, pos, m))
+            ctx.stroke()
+        ctx.line_width = 1.5
+
+    def _beam_end(self, p, pos, m, far=BEAM_LEN):
+        """Where p's beam stops: the nearest ship its nose points at (within BEAM_LEN), or
+        far ahead."""
+        best, end = BEAM_LEN, None
+        targets = [drawn(q)[0] for q in self.spec.players_in() if q is not p and q.live() and not q.dead]
+        targets += [n.pos for n in self.spec.npcs.values()]
+        for t in targets:
+            d = math.dist(t, pos)
+            if 1 < d < best and sum((t[i] - pos[i]) * m[6 + i] for i in range(3)) / d > duel.BEAM_CONE:
+                best, end = d, t
+        return end or tuple(pos[i] + m[6 + i] * far for i in range(3))
+
+    def _sync_booms(self):
+        """A cloud of dots for each new explosion, as game.Boom: each flies off at up to
+        BOOM_SPREAD a second in a random direction, and they fade over BOOM_LIFE."""
+        live = {}
+        for b in self.spec.booms:
+            c = self.clouds.get(id(b))
+            if c is None or c[0] is not b:
+                n = b[4] if len(b) > 4 else spectate.BOOM_SHIP
+                r = self.rnd
+                c = (b, [[r.uniform(-BOOM_SPREAD, BOOM_SPREAD) for _ in range(3)] for _ in range(n)])
+            live[id(b)] = c
+        self.clouds = live
 
     def _draw_booms(self, ctx):
         f = cockpit.FOCAL
-        for x, y, z, t in self.spec.booms:
-            cx, cy, cz = self._cam_point(x, y, z)
-            if cz < cockpit.NEAR:
+        for b, parts in self.clouds.values():
+            x, y, z, t = b[0], b[1], b[2], b[3]
+            fade = 1.0 - t / BOOM_LIFE
+            if fade <= 0:
                 continue
-            fade = 1.0 - t / spectate.BOOM_FOR
-            r = (40.0 + 500.0 * t) * f / cz
             ctx.rgb(1, 0.5 + 0.5 * fade, 0.2 * fade)
-            sx, sy = cx * f / cz, -cy * f / cz
-            for k in range(12):
-                a = k * math.pi / 6
-                ctx.rectangle(sx + r * math.cos(a) - 1, sy + r * math.sin(a) - 1, 2.5, 2.5).fill()
+            for vx, vy, vz in parts:
+                cx, cy, cz = self._cam_point(x + vx * t, y + vy * t, z + vz * t)
+                if cz > cockpit.NEAR:
+                    ctx.rectangle(cx * f / cz - 1, -cy * f / cz - 1, 2.5, 2.5).fill()
 
 
 _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
@@ -260,8 +338,10 @@ _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 class View:
     """The window: one big FOLLOW view, the player row and the feed."""
 
-    def __init__(self, spec, ships, window):
+    def __init__(self, spec, ships, window, clock=time.monotonic):
         self.spec = spec
+        self.clock = clock          # seconds, for the Esc-twice guard (tests pass their own)
+        self.esc_at = None          # when Esc was last pressed in a window
         self.scene = Scene(spec, ships)
         self.cam = Camera()
         self.window = window
@@ -271,9 +351,20 @@ class View:
     # ---- keys -------------------------------------------------------------------------
 
     def key(self, k):
-        """A key (pygame's); False to leave."""
-        if k in (pygame.K_ESCAPE, pygame.K_f):
-            return False
+        """A key (pygame's); False to leave. Esc in full screen clears self.full (run()
+        then goes back to a window); in a window it leaves only when pressed again within
+        ESC_AGAIN seconds."""
+        if k == pygame.K_ESCAPE:
+            if self.full:
+                self.full = False
+                self.esc_at = None
+                return True
+            now = self.clock()
+            if self.esc_at is not None and now - self.esc_at <= ESC_AGAIN:
+                return False
+            self.esc_at = now
+            return True
+        self.esc_at = None          # any other key: start again
         if pygame.K_1 <= k <= pygame.K_4:
             self.pick(k - pygame.K_1)
         elif k in (pygame.K_LEFT, pygame.K_RIGHT):
@@ -305,7 +396,19 @@ class View:
             self.cam.follow(p, dt)
         self.scene.sync()
 
+    def esc_waiting(self):
+        """True while a second Esc would leave."""
+        return self.esc_at is not None and self.clock() - self.esc_at <= ESC_AGAIN
+
     def draw(self):
+        self._draw_view()
+        if self.esc_waiting():
+            w, h = self.window.get_size()
+            scale = h / float(VIEW)
+            cockpit.text(Ctx(self.window, scale), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
+                         cockpit.YELLOW)
+
+    def _draw_view(self):
         surf = self.window
         surf.fill(BG)
         w, h = surf.get_size()
@@ -317,7 +420,7 @@ class View:
         if p is None or self.cam.pos is None:
             self._draw_waiting(ctx, hh)
             return
-        self.scene.draw(ctx, self.cam, hw, hh)
+        self.scene.draw(ctx, self.cam, hw, hh, p)
         self._draw_caption(ctx, p, hw, hh)
         self._draw_players(ctx, hw, hh)
         self._draw_feed(ctx, hw, hh)
@@ -334,7 +437,7 @@ class View:
                                            "PLAYER" if n == 1 else "PLAYERS",
                                            " (FLYING)" if flying else ""), 0, y, 11, cockpit.GREY)
             y += 16
-        text(ctx, "ESC: leave", 0, hh - 14, 10, cockpit.GREY)
+        text(ctx, "ESC TWICE: leave", 0, hh - 14, 10, cockpit.GREY)
 
     def _draw_caption(self, ctx, p, hw, hh):
         s = self.spec
@@ -379,21 +482,27 @@ def run(link, ace, full=False, frames=None, size=(960, 540)):
     window = pygame.display.set_mode((0, 0) if full else size, flags)
     spec = spectate.Spectator(link)
     view = View(spec, ace.SHIPS, window)
+    view.full = full
     clock = pygame.time.Clock()
     n = 0
     running = True
+    why = "frames done"
     while running:
-        dt = clock.tick(30) / 1000.0
+        dt = clock.tick(FPS) / 1000.0
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 running = False
+                why = "the window was closed"
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_F11:
-                    full = not full
-                    view.window = pygame.display.set_mode((0, 0) if full else size,
-                                                          pygame.FULLSCREEN if full else pygame.RESIZABLE)
+                    view.full = not view.full
                 elif not view.key(e.key):
                     running = False
+                    why = "key " + pygame.key.name(e.key)
+                if view.full != full:       # F11, or Esc in full screen
+                    full = view.full
+                    view.window = pygame.display.set_mode((0, 0) if full else size,
+                                                          pygame.FULLSCREEN if full else pygame.RESIZABLE)
             elif e.type == pygame.VIDEORESIZE and not full:
                 view.window = pygame.display.get_surface()
         view.step(min(dt, 0.1))
@@ -402,6 +511,7 @@ def run(link, ace, full=False, frames=None, size=(960, 540)):
         n += 1
         if frames is not None and n >= frames:
             running = False
+    print("spectator: ended (%s) after %d frames" % (why, n), flush=True)
     close = getattr(link, "close", None)
     if close is not None:
         close()

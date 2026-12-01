@@ -1,5 +1,5 @@
 """The spectator's window (hosts/pi/spectate_view.py, build 179), headless: FOLLOW puts the
-followed player's ship where the game's chase view has your own. It covers the number
+followed player's ship behind and a little above (FOLLOW_BACK, FOLLOW_UP). It covers the number
 keys and left / right, the waiting screen, every mode's marks, missiles, the frame time,
 and run() end to end.
 
@@ -76,11 +76,11 @@ M.s = M.s                           # (the Match steps the spectator too: View.s
 frame(v, 5, M)
 o = v.scene.ships[M.d[0].link.id]
 check("follow: ANN first (slot 0)", v.slot == 0 and v.followed().name == "ANN")
-check("follow: her ship where the chase view has yours",
-      abs(o.x) < 2 and abs(o.y + cockpit.CHASE_UP) < 2 and abs(o.z - cockpit.CHASE_BACK) < 2,
+check("follow: her ship at the follow spot, behind and a little above",
+      abs(o.x) < 2 and abs(o.y + sv.FOLLOW_UP) < 2 and abs(o.z - sv.FOLLOW_BACK) < 2,
       (o.x, o.y, o.z))
 scale = H / float(sv.VIEW)
-sx, sy = W / 2, H / 2 + cockpit.CHASE_UP * cockpit.FOCAL / cockpit.CHASE_BACK * scale
+sx, sy = W / 2, H / 2 + sv.FOLLOW_UP * cockpit.FOCAL / sv.FOLLOW_BACK * scale
 check("follow: drawn there", lit(sx - 40, sy - 25, sx + 40, sy + 25) > 30,
       lit(sx - 40, sy - 25, sx + 40, sy + 25))
 check("follow: the others ahead (ANN faces the middle)", len(v.scene.ships) == 4)
@@ -89,7 +89,7 @@ shot("spectate_follow_ann")
 check("keys: 3 follows CAT", v.key(pygame.K_3) and v.followed().name == "CAT")
 frame(v, 1, M)
 o = v.scene.ships[M.d[2].link.id]
-check("keys: the camera goes straight to CAT", abs(o.z - cockpit.CHASE_BACK) < 2 and abs(o.x) < 2,
+check("keys: the camera goes straight to CAT", abs(o.z - sv.FOLLOW_BACK) < 2 and abs(o.x) < 2,
       (o.x, o.y, o.z))
 v.key(pygame.K_RIGHT)
 check("keys: right: the next (DAN)", v.followed().name == "DAN")
@@ -97,7 +97,33 @@ v.key(pygame.K_RIGHT)
 check("keys: and round to ANN", v.followed().name == "ANN")
 v.key(pygame.K_LEFT)
 check("keys: left: DAN", v.followed().name == "DAN")
-check("keys: Esc and F leave", not v.key(pygame.K_ESCAPE) and not v.key(pygame.K_f))
+# Esc: full screen goes back to a window; a window needs Esc twice within ESC_AGAIN
+t = [100.0]
+v.clock = lambda: t[0]
+check("keys: F no longer leaves", v.key(pygame.K_f))
+v.full = True
+check("keys: Esc in full screen stays and goes to a window", v.key(pygame.K_ESCAPE) and not v.full)
+check("keys: no 'again' prompt after leaving full screen", not v.esc_waiting())
+check("keys: one Esc in a window stays", v.key(pygame.K_ESCAPE) and v.esc_waiting())
+at = v.esc_at
+v.esc_at = None
+v.draw()
+before = lit(0, 0, W, H)
+v.esc_at = at
+v.draw()
+check("keys: PRESS ESC AGAIN drawn", lit(0, 0, W, H) > before + 50, (before, lit(0, 0, W, H)))
+shot("spectate_esc_again")
+t[0] += sv.ESC_AGAIN + 0.5
+check("keys: the prompt goes after ESC_AGAIN", not v.esc_waiting())
+check("keys: a late second Esc stays", v.key(pygame.K_ESCAPE))
+t[0] += 0.5
+check("keys: Esc twice in time leaves", not v.key(pygame.K_ESCAPE))
+v.esc_at = None
+v.key(pygame.K_ESCAPE)
+v.key(pygame.K_RIGHT)
+check("keys: another key between resets the guard", v.key(pygame.K_ESCAPE))
+v.esc_at = None
+v.clock = sv.time.monotonic
 
 # moving: the camera eases after a moving ship and keeps up
 v.key(pygame.K_2)
@@ -106,7 +132,7 @@ M.g[1].speed = 25.0
 frame(v, 60, M)
 o = v.scene.ships[M.d[1].link.id]
 check("follow: a moving ship stays in view, near the chase spot",
-      abs(o.x) < 150 and abs(o.z - cockpit.CHASE_BACK) < 400, (o.x, o.y, o.z))
+      abs(o.x) < 150 and abs(o.z - sv.FOLLOW_BACK) < 400, (o.x, o.y, o.z))
 M.g[1].speed = 0.0
 
 # lasers and explosions are drawn in the world: ANN's beam, seen from behind BEN (side on)

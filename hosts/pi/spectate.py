@@ -43,10 +43,64 @@ netplay = importlib.import_module(PKG + ".netplay")
 FEED_LEN = 8                # kill feed lines kept
 FEED_FOR = 12.0             # seconds a feed line stays
 BOOM_FOR = 1.5              # seconds an explosion is kept for the views
+BOOM_SHIP, BOOM_NPC, BOOM_MISSILE = 20, 16, 8   # its dots (duel.py: 8 + 2 x explosions, 8)
 HIT_NEAR = 600.0            # GONE "hit": the copy this near the target is a hit, else MISSED
 SHOT_SPARE = 3.0            # a missile copy past its life is kept this long for its GONE
 K16 = 1.0 / 16384
+TURN_MAX = 4.0              # rad/s: a turn rate worked out from two poses is held to this
+TURN_GAP = 0.4              # poses further apart than this (lost ones) give no turn rate
+SMOOTH = 6.0               # 1/s: the drawn copy (dpos, dm) catches the predicted pose up
+SNAP = 900.0                # further off than this (a respawn): the drawn copy jumps
 _HELLO_SIZE = struct.calcsize(duel.FMT)
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _turn_rate(old, new, gap):
+    """The turn (a world axis times rad/s) from axes old to new over gap seconds: half the
+    sum of each old axis crossed with its new one, which is the axis times the angle for
+    small turns."""
+    if not 0.01 < gap < TURN_GAP:
+        return (0.0, 0.0, 0.0)
+    w = [0.0, 0.0, 0.0]
+    for i in (0, 3, 6):
+        c = _cross(old[i:i + 3], new[i:i + 3])
+        for k in range(3):
+            w[k] += c[k]
+    k = 0.5 / gap
+    w = [x * k for x in w]
+    n = math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2])
+    if n > TURN_MAX:
+        w = [x * TURN_MAX / n for x in w]
+    return tuple(w)
+
+
+def _turn(m, w, dt):
+    """Turn axes m by turn rate w for dt (each axis v += w x v dt, then squared up)."""
+    if not (w[0] or w[1] or w[2]):
+        return
+    for i in (0, 3, 6):
+        c = _cross(w, m[i:i + 3])
+        for k in range(3):
+            m[i + k] += c[k] * dt
+    game._ortho(m)
+
+
+def _smooth(p, dt):
+    """Ease the drawn copy (dpos, dm) after the predicted pose: a new pose that disagrees
+    with the prediction slides the ship there instead of making it jump."""
+    if p.dpos is None or math.dist(p.dpos, p.pos) > SNAP:
+        p.dpos = p.pos
+        p.dm[:] = p.m
+        return
+    k = 1.0 - math.exp(-SMOOTH * dt)
+    p.dpos = tuple(a + (b - a) * k for a, b in zip(p.dpos, p.pos))
+    dm = p.dm
+    for i in range(9):
+        dm[i] += (p.m[i] - dm[i]) * k
+    game._ortho(dm)
 
 
 class Seen:
@@ -68,6 +122,10 @@ class Seen:
         self.slot = None            # in the watched game
         self.pos = None             # world (x, y, z), carried on between poses
         self.m = [0.0] * 9          # side, roof, nose
+        self.m_pose = None          # the axes as the last pose gave them (for the turn rate)
+        self.turn = (0.0, 0.0, 0.0)  # turn rate (rad/s, a world axis), from the last two poses
+        self.dpos = None            # the drawn copy: eased after pos and m, so no jumps
+        self.dm = [0.0] * 9
         self.speed = 0
         self.flags = 0
         self.pose_t = 99.0          # seconds since the last pose
@@ -131,7 +189,7 @@ class Spectator:
         self.shots = {}             # (shooter slot, number) -> Shot
         self.seen_shots = []
         self.seen_kills = []
-        self.booms = []             # [x, y, z, seconds]
+        self.booms = []             # [x, y, z, seconds, dots] (dots: how big, as game._boom's n)
         self.feed = []              # [text, seconds]
         self._game_reset()
 
@@ -245,7 +303,9 @@ class Spectator:
             self.mtime += dt
             for p in self.roster.values():
                 if p.live() and not p.dead:
+                    _turn(p.m, p.turn, dt)
                     self._move(p.pos, p.m, p.speed * game.SPEED_K * dt, p)
+                    _smooth(p, dt)
             for k in list(self.npcs):
                 n = self.npcs[k]
                 n.t += dt
@@ -353,15 +413,25 @@ class Spectator:
         seq = r[1]
         if p.last_seq is not None and not netplay.newer(seq, p.last_seq):
             return
+        # the time between this pose and the last as sent (the sender counts SEND_HZ a
+        # second), not as heard: poses that arrive bunched up still give the right turn rate
+        gap = ((seq - p.last_seq) & 0xFFFF) / float(duel.SEND_HZ) if p.last_seq is not None else 0.0
         p.last_seq = seq
         was_dead = p.dead
         p.pos = (float(r[2]), float(r[3]), float(r[4]))
-        for i in range(9):
-            p.m[i] = mi[i] * K16
+        new = [x * K16 for x in mi]
+        old = p.m_pose
+        if old is not None and not was_dead:      # averaged with the last: steadier
+            w = _turn_rate(old, new, gap)
+            p.turn = tuple((a + b) * 0.5 for a, b in zip(p.turn, w))
+        else:
+            p.turn = (0.0, 0.0, 0.0)
+        p.m_pose = new
+        p.m[:] = new
         p.speed, p.flags = r[5], r[6]
         p.pose_t = 0.0
         if p.dead and not was_dead:
-            self.booms.append([p.pos[0], p.pos[1], p.pos[2], 0.0])
+            self.booms.append([p.pos[0], p.pos[1], p.pos[2], 0.0, BOOM_SHIP])
             if self.mode == duel.DUEL:      # a duel sends no KILLED: the other one won it
                 p.deaths += 1
                 other = self.roster.get(1 - p.slot) if p.slot in (0, 1) else None
@@ -393,7 +463,7 @@ class Spectator:
                 word = "ECM"
             else:
                 word = "HIT" if near else "MISSED"
-            self.booms.append([s.pos[0], s.pos[1], s.pos[2], 0.0])
+            self.booms.append([s.pos[0], s.pos[1], s.pos[2], 0.0, BOOM_MISSILE])
             self.say(self._name(s.shooter) + " > " + self._target_name(s.target) + ": " + word)
         elif kind == duel.KILLED_PKT and len(msg) >= struct.calcsize(duel.KILLED_FMT):
             _, _, by, no = struct.unpack_from(duel.KILLED_FMT, msg, 0)
@@ -444,7 +514,7 @@ class Spectator:
             if flags & (netplay.DEAD | duel.DOCKED):
                 o = self.npcs.pop(ident, None)
                 if o is not None and not flags & duel.DOCKED:
-                    self.booms.append([o.pos[0], o.pos[1], o.pos[2], 0.0])
+                    self.booms.append([o.pos[0], o.pos[1], o.pos[2], 0.0, BOOM_NPC])
                 continue
             o = self.npcs.get(ident)
             if o is None or o.type != typ:

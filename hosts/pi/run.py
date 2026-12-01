@@ -515,6 +515,8 @@ def main(argv=None):
         radio = radio_maker(args.bridge, args.duel)
         if radio is None:
             ap.error("--spectate needs --duel and/or --bridge (where to hear the game)")
+        import faulthandler
+        faulthandler.enable()       # a hard crash (in SDL, say) still prints where it was
         ace = load_game(data_dir(), args.debug)
         import spectate_view
         spectate_view.run(radio(), ace, full=bool(args.full), frames=args.frames)
