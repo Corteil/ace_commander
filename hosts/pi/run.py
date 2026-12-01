@@ -69,22 +69,13 @@ def data_dir():
 
 
 def radio_maker(bridge, duel):
-    """What opens the multiplayer link for these flags, or None without one:
-    --bridge and --duel both: badges and the network, relayed (net_relay);
-    --bridge DEVICE: with badges, through a link badge;
-    --duel: over UDP."""
-    if bridge and duel:
-        import net_bridge
-        import net_relay
-        import net_udp
-        return lambda: net_relay.Link(net_bridge.Link(bridge), net_udp.Link(duel))
-    if bridge:
-        import net_bridge
-        return lambda: net_bridge.Link(bridge)
-    if duel:
-        import net_udp
-        return lambda: net_udp.Link(duel)
-    return None
+    """What opens the multiplayer link for these flags, or None without one: a
+    links_pi.Links (BADGES with --bridge, NETWORK with --duel, both relayed), which
+    the MULTIPLAYER lobby can switch on and off."""
+    if not (bridge or duel):
+        return None
+    import links_pi
+    return links_pi.Links(bridge, duel)
 
 
 def load_game(d, debug=False):

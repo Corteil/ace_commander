@@ -954,9 +954,13 @@ class AceCommander(PLATFORM.App):
             return
         if d.role == dm.LOBBY:
             hosts = d.hosts()
-            n = 2 + len(hosts)          # HOST A GAME, the JOINs, NETWORK INFO
+            links = self._link_rows()
+            n = 2 + len(hosts) + len(links)     # HOST A GAME, the JOINs, the links, NETWORK INFO
             if self.d_sel >= n:
                 self.d_sel = n - 1
+            link = self.d_sel - 1 - len(hosts)  # a link's line (the Pi's BADGES, NETWORK)
+            if not 0 <= link < len(links):
+                link = None
             if cancel:
                 self.mode = "menu"
             elif hit("B"):              # B: NETWORK INFO at once (Brian: a button for it)
@@ -966,6 +970,8 @@ class AceCommander(PLATFORM.App):
                 self.d_sel = (self.d_sel - 1) % n
             elif hit("down"):
                 self.d_sel = (self.d_sel + 1) % n
+            elif link is not None and (confirm or hit("left") or hit("right")):
+                self._toggle_link(link)
             elif confirm:
                 if self.d_sel == 0:
                     d.host(self.d_mode)
@@ -1017,6 +1023,43 @@ class AceCommander(PLATFORM.App):
                 d.choose_team(1 - t)
 
     SHOWN = 6           # the HOSTING page's lines shown at once (it scrolls)
+
+    def _link_rows(self):
+        """The links a host lets the lobby switch (the Pi: BADGES, NETWORK), as
+        (name, on); none on the badge."""
+        f = getattr(self.platform.radio, "rows", None)
+        return f() if f is not None else []
+
+    def _toggle_link(self, i):
+        """Switch a link on or off (Brian, 2026-12-01): the lobby's link is closed and
+        the radio opened again with what is on now. If that fails (no link badge
+        plugged in, say) the switch goes back and the lobby says why."""
+        from . import duel as dm
+        radio = self.platform.radio
+        old = self.duel
+        if not radio.toggle(i):
+            old.notice, old.notice_t = "ONE LINK MUST STAY ON", dm.NOTICE_FOR
+            return
+        close = getattr(old.link, "close", None)
+        if close is not None:
+            close()
+        notice = None
+        try:
+            link = radio()
+        except Exception as e:
+            notice = (str(e) or e.__class__.__name__)[:28].upper()
+            radio.toggle(i)
+            try:
+                link = radio()
+            except Exception as e2:     # not even the old one: the NO RADIO page
+                self.duel = None
+                self.duel_err = str(e2)[:60] or e2.__class__.__name__
+                return
+        c = self.cmdr
+        self.duel = d = dm.Duel(link, cmdr_name(c), c.colour if c is not None else 0)
+        d.leave()
+        if notice:
+            d.notice, d.notice_t = notice, dm.NOTICE_FOR
 
     @staticmethod
     def _update_line(d):
@@ -1131,7 +1174,9 @@ class AceCommander(PLATFORM.App):
             text(ctx, "MULTIPLAYER", 0, -80, 17, cockpit.WHITE)
             text(ctx, d.name, 0, -62, 12, me)
             hosts = d.hosts()
-            rows = ["HOST A GAME"] + ["JOIN " + p.name for p in hosts] + ["NETWORK INFO"]
+            rows = (["HOST A GAME"] + ["JOIN " + p.name for p in hosts]
+                    + ["%s: %s" % (k, "ON" if on else "OFF") for k, on in self._link_rows()]
+                    + ["NETWORK INFO"])
             most, step = cockpit.menu_rows(4, 20)
             top = max(0, min(self.d_sel - most // 2, len(rows) - most))
             for i in range(top, min(len(rows), top + most)):
