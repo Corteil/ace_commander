@@ -2266,3 +2266,30 @@ what is now `ace.py` (renamed in build 50).
    canvas point), filled shapes with smooth edges, dots (stars, stardust, sparks) as fine
    points; text was already smooth. For the game (both layouts), the server and the
    spectator. Drawing cost about the same (FOLLOW ~5 ms, GRID ~12 ms).
+   **Build 193** (2026-12-02, Brian: "I have a m5stack atoms3 lite to use as a usb serial to esp
+   now bridge"): `tools/bridge/main.py` runs on the AtomS3 Lite (ESP32_GENERIC_S3). Copied with
+   `atoms3_led.py` instead of `tidal_screen.py`, it uses the Atom's button (GPIO41) to not
+   start, and its RGB LED (GPIO35) for the state: blue blinking hunting, green badges heard
+   (brighter while the computer talks), a white flicker per packet, red after a refused send.
+   Any line from the computer (INFO_ASK too) now counts as it talking, on the 2022 badge's
+   screen as well. Setup steps in `atoms3_led.py`. The Pi's `--bridge` needs no change (the
+   Atom's USB is Espressif's, 0x303A). Checked on a PC only (stand-ins for the radio, LED and
+   USB; compiled with MicroPython 1.21's mpy-cross); not yet on an Atom.
+   **Build 194** (2026-12-02, Brian: "apply the 0.1.2 fix to the bridge"): `tools/bridge/main.py`
+   takes ESP-NOW Link 0.1.2's fix (Corteil/tildagon-espnow-link, branch usb-lines): USB read a
+   whole line at a time (`readline`, not a byte at a time until empty), and each pass shares
+   the loop: at most `RADIO_MAX` (32) packets from the radio to USB and `USB_LINES` (24) lines
+   from USB to the radio; lines over `LINE_MAX` (600) are skipped. So the 8-player load
+   (~10 KB/s of lines from the Pi) can't starve the badges' packets on the 2022 badge or the
+   AtomS3 Lite. Checked on a PC only (stand-ins: 40 packets and 30 lines queued went 32 / 24,
+   then 8 / 8; compiled with MicroPython 1.21's mpy-cross); not yet measured on a device.
+   **Builds 193 / 194: the dongle moved** (2026-12-02) to Corteil/espnow-bridge (`dongle/`,
+   on that repo's library: `radio`, `pump`, protocol 1), which supersedes `tools/bridge/` here.
+   Its first run on Brian's AtomS3 Lite (MicroPython v1.29.0), with badge 7c4fad: the duel with
+   `hosts/pi/run.py --bridge` worked (both saw each other, hits counted, NETWORK INFO showed
+   the channel), the LED as described above. 8 players (7 fakes, `fakes.py -n 7 --players 8`,
+   the badge hosting FREE FOR ALL with `config.max_players = 8`, 300 s): 111 sends a second
+   to the radio (0.1.2: ~73, its limit), 0 refused, no lines lost; the badge's packets at the
+   Pi 14 a second (0.1.2: 12-16); the badge's 10 kills. Once, the Pi's write to the Atom
+   timed out (`net_bridge.py`'s 50 ms `write_timeout`, warned once): nothing lost.
+   Details: espnow-bridge's CLAUDE.md, "Confirmed on devices".
