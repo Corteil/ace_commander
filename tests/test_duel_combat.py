@@ -13,6 +13,8 @@ import badge_stubs as bs
 bs.install()
 import ace_commander
 from ace_commander import duel, game, netplay, rules
+COUNTDOWN = duel.COUNTDOWN
+duel.COUNTDOWN = 0.0             # (no 3, 2, 1 here: build 184; tested on its own)
 SHIPS = ace_commander.ace.SHIPS
 DT = 0.04
 fails = []
@@ -182,19 +184,24 @@ ga._collide()
 check("ram: A's ship is hurt", hurt > 5, "%.1f" % hurt)
 check("ram: not again at once", abs((before - energy(ga)) - hurt) < 0.01)
 
-# ---- destroyed: B blows up; A sees it and the score; B flies again from its end
+# ---- destroyed (build 182: the host scores a duel; LIVES 2 here): B blows up, A sees
+# it and the score; B comes back by itself after RESPAWN, at its end
 air, da, ga, db, gb = pair()
 ga.speed = gb.speed = 0.0
+da.lives = db.lives = 2
 frames(5)
+db.last_by, db.last_by_t = 0, 0.0   # (as ANN's laser hit would)
 gb._hurt(1000.0)
 check("dead: B's game is over", gb.over)
 frames(3)
-check("dead: A sees B destroyed, with the score", ga.msg.startswith("BEN DESTROYED  1-0")
-      and player(ga) == [], ga.msg)
-gb.reset()
-frames(5)
-check("again: B is back at its end, A sees it again", len(player(ga)) == 1 and
-      math.dist(gb.world_pose()[:3], (0, 0, 1000)) < 50 and db.deaths == 1)
+check("dead: A sees B destroyed by A, scored", ga.msg == "YOU DESTROYED BEN" and player(ga) == []
+      and da.scores[:2] == [1, 0], "%s %s" % (ga.msg, da.scores))
+lines = [l[0] for l in db.over_lines()]
+check("dead: B's end screen: BY ANN, back in, a life left", lines[:2] == ["DESTROYED", "BY ANN"]
+      and lines[2].startswith("BACK IN") and "1 LIFE LEFT" in lines[3], str(lines))
+frames(int(duel.RESPAWN / DT) + 5)
+check("again: B is back at its end by itself, A sees it again", not gb.over and len(player(ga)) == 1 and
+      math.dist(gb.world_pose()[:3], (0, 0, 1000)) < 80 and db.deaths == 1)
 check("again: the ECM is still by hand after flying again", gb.rules.manual_ecm)
 
 # ---- the loadout: every duel ship has an ECM and a full rack (Brian: "ECM should be enabled")
@@ -209,31 +216,88 @@ check("loadout: both have an ECM, a full rack, no bomb (B is the ECM)",
       all(g_.ecm and g_.missiles == g_.max_missiles and g_.bombs == 0 for g_ in (ga, gb)))
 check("loadout: the ECM fires", gb.fire_ecm() and gb.msg == "ECM")
 
-# ---- rounds: B destroyed; its end screen; C: both back to their ends, fresh loadouts
+# ---- rounds (build 182): LIVES 1, so B destroyed ends the match: ANN wins it; after
+# RESULT_FOR both back at their ends with fresh loadouts, ROUND 2; after ROUNDS (3) the
+# game's score, then the lobby
 air, da, ga, db, gb = pair()
 frames(40, a_ctl=(0.5, 0.3, 1.0, False, False), b_ctl=(0.0, 0.0, 1.0, False, False))
 ga._hurt(60.0)
 ga.missiles = 1
+db.last_by, db.last_by_t = 0, 0.0
 gb._hurt(1000.0)
 frames(3)
 lines = [l[0] for l in db.over_lines()]
-check("end screen: DESTROYED BY ANN, the score, next round", lines[:3] == ["DESTROYED", "BY ANN", "0 - 1"]
-      and "C: next round" in lines and "F: leave duel" in lines, str(lines))
+check("match won: B out of lives: ANN WINS, match 1 of 3", da.result == 10 and db.result == 10
+      and lines[0] == "ANN WINS" and any(l.startswith("ROUND 1 OF 3: NEXT IN") for l in lines), str(lines))
+check("match won: one win to ANN, both know", da.wins[0] == 1 and db.wins[0] == 1 and not db.final)
+# MATCH OVER (build 187): everyone held, guns quiet, no harm till the next match
+frames(5, a_ctl=(0.5, 0.3, 1.0, True, False))
+check("match over: both held (no controls), stopped", da.frozen() and db.frozen()
+      and ga.speed == 0.0 and gb.speed == 0.0 and ga.beam == 0)
+import struct as _st        # noqa: E402
+e0 = ga.shield + ga.hull
+da.link.inbox.append((db.link.id, _st.pack(duel.HIT_FMT, netplay.MAGIC, duel.HIT_PKT, da.slot,
+                                           db.slot, 16 * 40)))
+ga._hurt(30.0)              # (a pirate's laser or a missile in its own game)
+frames(2)
+check("match over: a hit, a laser or a missile does no harm", ga.shield + ga.hull == e0,
+      "%.1f -> %.1f" % (e0, ga.shield + ga.hull))
 a_moved = math.dist(ga.world_pose()[:3], (0, 0, -1000))
-gb.reset()                          # B presses C (ace does Game.reset)
-frames(3)
+frames(int(duel.RESULT_FOR / DT) - 2)   # (7 frames of it used above)
 check("round 2: B at its end", math.dist(gb.world_pose()[:3], (0, 0, 1000)) < 80 and not gb.over)
+check("round 2: not held any more, harm again (the cheat's god as it was)", not da.frozen()
+      and not ga.god and not gb.god)
 check("round 2: A back at its end too", a_moved > 200 and math.dist(ga.world_pose()[:3], (0, 0, -1000)) < 80,
       "A had moved %.0f; now %.0f off" % (a_moved, math.dist(ga.world_pose()[:3], (0, 0, -1000))))
 check("round 2: A's loadout fresh (shields, energy, missiles, ECM)",
       ga.shield == 100.0 and ga.hull == 100.0 and ga.missiles == ga.max_missiles and ga.ecm)
-check("round 2: both say ROUND 2, one round only (NEXT came 3 times)",
-      ga.msg == "ROUND 2" and gb.msg == "ROUND 2" and da.round == 2 and db.round == 2,
-      "%s / %s %d %d" % (ga.msg, gb.msg, da.round, db.round))
-check("round 2: the score is kept", (da.kills, da.deaths, db.kills, db.deaths) == (1, 0, 0, 1))
+check("round 2: both say ROUND 2", ga.msg == "ROUND 2" and gb.msg == "ROUND 2" and da.match == 1
+      and db.match == 1, "%s / %s" % (ga.msg, gb.msg))
 check("round 2: each sees the other again", len(player(ga)) == 1 and len(player(gb)) == 1)
+# round 2 to BEN, round 3 to ANN: the game is ANN's 2-1
+da.last_by, da.last_by_t = 1, 0.0
+ga._hurt(1000.0)
+frames(3)
+check("round 2: BEN wins it: 1-1", da.wins[:2] == [1, 1] and db.wins[:2] == [1, 1], str(db.wins))
+frames(int(duel.RESULT_FOR / DT) + 5)
+db.last_by, db.last_by_t = 0, 0.0
+gb._hurt(1000.0)
+frames(3)
+lines = [l[0] for l in db.over_lines()]
+check("round 3, the last: GAME OVER, ANN WON 2-1", db.final and da.final and "GAME OVER" in lines
+      and "ANN WON 2-1" in lines and any(l.startswith("LOBBY IN") for l in lines), str(lines))
+frames(int(duel.FINAL_FOR / DT) + 5)
+check("game over: both games end, the lobby to say who won", da.ended == "YOU WON 2-1"
+      and db.ended == "ANN WON 2-1", "%s / %s" % (da.ended, db.ended))
+da.stop(ga)
+db.stop(gb)
+check("game over: back in the lobby, saying so", da.role == duel.LOBBY and db.role == duel.LOBBY
+      and db.notice == "ANN WON 2-1")
 
-# ---- through the app: the end screen, and C for the next round
+# ---- TIME (build 182): a free-for-all-style duel with no lives ends at TIME, most kills wins
+air, da, ga, db, gb = pair()
+da.lives = db.lives = 0
+da.times[0] = db.times[0] = 1           # 3 min
+ga.speed = gb.speed = 0.0
+frames(3)
+check("time: the clock on the HUD", any(r[0] == "clock" for r in da.hud_rows()))
+db.last_by, db.last_by_t = 0, 0.0
+gb._hurt(1000.0)
+frames(3)
+check("time: unlimited lives: a kill doesn't end it", da.result == 0 and da.scores[0] == 1)
+da.mtime = 181.0
+frames(3)
+check("time up: the most kills wins", da.result == 10 and db.result == 10)
+air, da, ga, db, gb = pair()
+da.lives = db.lives = 0
+da.times[0] = db.times[0] = 1
+frames(3)
+da.mtime = 181.0
+frames(3)
+check("time up level: a DRAW", da.result == duel.DRAW and db.result == duel.DRAW
+      and db.over_lines()[0][0] == "DRAW", str(db.over_lines()))
+
+# ---- through the app: the end screen, then the next round by itself
 a = ace_commander.AceCommander()
 air2 = Air()
 mine, theirs = Link(air2, bytes([2, 0, 0, 0, 0, 3])), Link(air2, bytes([2, 0, 0, 0, 0, 4]))
@@ -258,21 +322,25 @@ for _ in range(5):
     bs.tick(a)
 check("app: a duel ship has an ECM", a.game.ecm and a.game.missiles == a.game.max_missiles)
 a.game._hurt(1000.0)
+for _ in range(4):                      # HAL (the host) hears it and says who won the match
+    bs.tick(a)
+    hg.step(DT, 0.0, 0.0, 0.0, False, False)
+    hd.flight_step(hg, DT)
 bs.tick(a)
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
-check("app: the duel's end screen, not GAME OVER", "DESTROYED" in texts and "BY HAL" in texts
+check("app: the duel's end screen (the match result), not GAME OVER", "HAL WINS" in texts
       and "GAME OVER" not in texts, str(texts))
 for _ in range(20):
-    bs.tick(a)                      # (the C that hits isn't taken at once, as in practice)
-bs.tick(a, fresh=["CONFIRM"])
-for _ in range(3):
+    bs.tick(a)
+bs.tick(a, fresh=["CONFIRM"])           # C does nothing: the next round comes by itself
+for _ in range(int(duel.RESULT_FOR / DT) + 5):
     hg.step(DT, 0.0, 0.0, 0.0, False, False)
     hd.flight_step(hg, DT)
     bs.tick(a)
-check("app: C starts round 2 for both", not a.game.over and a.duel.round == 2 and hd.round == 2,
-      "%s %d %d" % (a.game.over, a.duel.round, hd.round))
+check("app: round 2 by itself for both", not a.game.over and a.duel.match == 1 and hd.match == 1,
+      "%s %d %d" % (a.game.over, a.duel.match, hd.match))
 
 # ---- stop: practice's rules again
 da.stop(ga)

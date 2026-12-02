@@ -1,0 +1,171 @@
+"""The server (plans/SPECTATOR.md phase 2, build 184; Brian, 2026-12-01: "The spectator should
+host the game, server setup on first screen ... lobby on the other. When game started
+switches to spectator mode. Server has option to end match and return to lobby").
+
+The Pi hosts a multiplayer game with no ship of its own, so four badges (or computers) can
+play and none of them does the host's work: the pirates, the convoy, the station, the
+scores (STATE), START. It is `duel.Duel` with `is_server` set: its HELLO says SERVER, its
+guests are players 1-4 and it is slot 0 (as any host) with no ship. It flies a Game of its own for the
+host's side (the pirates are ordinary ships in it), with its own ship parked out of the way,
+invulnerable, never sent.
+
+The spectator watches the same game. One link has one reader, so `Tee` hands every packet
+heard to both, and what the server sends to the spectator too (with the server's id), so
+the spectator hears the server's STATE and NPCS like anyone else's.
+"""
+import importlib
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import spectate                     # noqa: E402
+
+duel = spectate.duel
+game = spectate.game
+rules = importlib.import_module(spectate.PKG + ".rules")
+
+SPECTATOR_ID = b"\x53\x50\x45\x43\x54\x52"   # "SPECTR": the spectator's side of the Tee
+END_AGAIN = 2.0                     # E then E within this: end the game (server_view)
+
+
+class _Side:
+    """One reader's side of a Tee: its own queue, sending through the Tee."""
+
+    def __init__(self, tee, ident, echo):
+        self.tee = tee
+        self.id = ident
+        self.inbox = []
+        self.echo = echo            # this side's sends are given to the other side too
+
+    def send(self, msg):
+        self.tee.send(self, msg)
+
+    def recv(self):
+        self.tee.pump()
+        if self.inbox:
+            return self.inbox.pop(0)
+        return None, None
+
+    def __getattr__(self, name):    # net_info, version_issues... from the real link
+        return getattr(self.tee.link, name)
+
+
+class Tee:
+    """One link, two readers (the server and the spectator). Everything heard goes to both;
+    the server's own packets go to the spectator as from the server."""
+
+    def __init__(self, link):
+        self.link = link
+        self.server = _Side(self, link.id, True)
+        self.spectator = _Side(self, SPECTATOR_ID, False)
+
+    def pump(self):
+        while True:
+            host, msg = self.link.recv()
+            if msg is None:
+                return
+            host, msg = bytes(host), bytes(msg)
+            if host == self.link.id:
+                continue                # our own, back from a broadcast
+            self.server.inbox.append((host, msg))
+            self.spectator.inbox.append((host, msg))
+
+    def send(self, side, msg):
+        if side is self.spectator:
+            return                      # the spectator never sends
+        self.link.send(msg)
+        self.spectator.inbox.append((self.link.id, bytes(msg)))
+
+    def close(self):
+        close = getattr(self.link, "close", None)
+        if close is not None:
+            close()
+
+
+class Server:
+    """Hosts as a server: the lobby (setup and who has joined), then the game, until it
+    ends (GAME OVER, everyone gone) or end_game(); then the lobby again, as set up."""
+
+    def __init__(self, link, ships, name="SERVER"):
+        self.tee = Tee(link)
+        self.ships = ships
+        d = self.duel = duel.Duel(self.tee.server, name, 1)
+        d.is_server = True
+        d.served = True
+        self.spec = spectate.Spectator(self.tee.spectator)
+        self.g = None
+        self.notice = None          # why the last game ended (the setup screen shows it)
+        self.on = True              # hosting (OFF: watching others' games only)
+        d.host()
+
+    @property
+    def flying(self):
+        return self.duel.flying
+
+    def set_on(self, on):
+        """Host (badges see SERVER in their lobby) or not (only watch)."""
+        self.on = bool(on)
+        if self.on:
+            self.duel.host(self.duel.mode)
+        else:
+            self.duel.leave()
+
+    def can_start(self):
+        return self.duel.can_start()
+
+    def start(self):
+        """START: the guests fly, and so does our Game (the host's side)."""
+        d = self.duel
+        if not self.on or not d.start_game():
+            return False
+        self.g = g = game.Game(self.ships)
+        g.rules = rules.GameRules(False)
+        g.god = True                # nothing hurts the parked ship (duel.SERVER_PARK)
+        d.start(g)
+        g.speed = 0.0
+        self.notice = None
+        return True
+
+    def step(self, dt):
+        """Each frame: the lobby, or the game (our Game flown, the duel's host work)."""
+        d = self.duel
+        if not d.flying:
+            if self.on:
+                d.lobby_step(dt)
+            else:
+                self.tee.pump()     # (the spectator reads its side)
+                self.tee.server.inbox.clear()
+            return
+        g = self.g
+        g.step(dt, 0.0, 0.0, -1.0, False, False)
+        g.speed = 0.0               # parked
+        d.flight_step(g, dt)
+        if d.ended is not None:     # GAME OVER, or everyone left: back to the lobby
+            self.notice = d.ended
+            self._back()
+
+    def end_game(self):
+        """The server ends the game: END to everyone (their lobbies say so), then ours."""
+        d = self.duel
+        if not d.flying:
+            return
+        for _ in range(duel.END_TIMES):
+            d._say(duel.FLYING, duel.END_PKT)
+        d.ended = "GAME ENDED"
+        self.notice = "GAME ENDED BY THE SERVER"
+        self._back()
+
+    def _back(self):
+        d = self.duel
+        mode = d.mode
+        d.ended = None if d.ended == "GAME ENDED" else d.ended
+        d.stop(self.g)
+        self.g = None
+        if self.on:
+            d.host(mode)            # hosting again, as set up
+
+    def close(self):
+        self.tee.close()

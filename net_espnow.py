@@ -29,7 +29,7 @@ badges), read from the firmware and MicroPython 1.28's source:
 On a firmware without the service, only the counting and the restart apply.
 """
 CHANNEL = 1
-VERSION = 0xA1          # the envelope (hosts/pi/envelope.py, build 175): VERSION, the sender's
+VERSION = 0xA3          # the envelope (hosts/pi/envelope.py, build 175): VERSION, the sender's
 HEAD = 7                # 6-byte player id, the game's packet. The id, not the radio address,
 FRESH_MS = 10000        # says who sent it. Other versions are noted for UPDATE REQUIRED
 RXBUF = 4096

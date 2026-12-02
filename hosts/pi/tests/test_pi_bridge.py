@@ -81,6 +81,21 @@ time.sleep(0.05)
 out = os.read(master, 100)
 assert out == nb.frame(nb.BROADCAST, envelope.wrap(DONGLE, b"AMHELLO")), out
 print("send: in the envelope with the link's id, broadcast: ok")
+link.wrote_t -= nb.QUIET_S + 0.1            # quiet for QUIET_S (a listener, the spectator)
+link.recv()
+time.sleep(0.05)
+out = os.read(master, 100)
+assert out == nb.frame(nb.INFO_ASK, b""), out
+link.recv()
+time.sleep(0.05)
+os.set_blocking(master, False)
+try:
+    more = os.read(master, 100)
+except BlockingIOError:
+    more = b""
+os.set_blocking(master, True)
+assert more == b"", more
+print("quiet for QUIET_S: INFO_ASK to the link (it shows COMPUTER: ONLINE), only then: ok")
 os.write(master, nb.frame(MAC, E(MAC, b"from a badge"))[:7])     # half a frame
 time.sleep(0.05)
 assert link.recv() == (None, None), "not yet"

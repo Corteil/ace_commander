@@ -43,10 +43,64 @@ netplay = importlib.import_module(PKG + ".netplay")
 FEED_LEN = 8                # kill feed lines kept
 FEED_FOR = 12.0             # seconds a feed line stays
 BOOM_FOR = 1.5              # seconds an explosion is kept for the views
+BOOM_SHIP, BOOM_NPC, BOOM_MISSILE = 20, 16, 8   # its dots (duel.py: 8 + 2 x explosions, 8)
 HIT_NEAR = 600.0            # GONE "hit": the copy this near the target is a hit, else MISSED
 SHOT_SPARE = 3.0            # a missile copy past its life is kept this long for its GONE
 K16 = 1.0 / 16384
+TURN_MAX = 4.0              # rad/s: a turn rate worked out from two poses is held to this
+TURN_GAP = 0.4              # poses further apart than this (lost ones) give no turn rate
+SMOOTH = 6.0               # 1/s: the drawn copy (dpos, dm) catches the predicted pose up
+SNAP = 900.0                # further off than this (a respawn): the drawn copy jumps
 _HELLO_SIZE = struct.calcsize(duel.FMT)
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _turn_rate(old, new, gap):
+    """The turn (a world axis times rad/s) from axes old to new over gap seconds: half the
+    sum of each old axis crossed with its new one, which is the axis times the angle for
+    small turns."""
+    if not 0.01 < gap < TURN_GAP:
+        return (0.0, 0.0, 0.0)
+    w = [0.0, 0.0, 0.0]
+    for i in (0, 3, 6):
+        c = _cross(old[i:i + 3], new[i:i + 3])
+        for k in range(3):
+            w[k] += c[k]
+    k = 0.5 / gap
+    w = [x * k for x in w]
+    n = math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2])
+    if n > TURN_MAX:
+        w = [x * TURN_MAX / n for x in w]
+    return tuple(w)
+
+
+def _turn(m, w, dt):
+    """Turn axes m by turn rate w for dt (each axis v += w x v dt, then squared up)."""
+    if not (w[0] or w[1] or w[2]):
+        return
+    for i in (0, 3, 6):
+        c = _cross(w, m[i:i + 3])
+        for k in range(3):
+            m[i + k] += c[k] * dt
+    game._ortho(m)
+
+
+def _smooth(p, dt):
+    """Ease the drawn copy (dpos, dm) after the predicted pose: a new pose that disagrees
+    with the prediction slides the ship there instead of making it jump."""
+    if p.dpos is None or math.dist(p.dpos, p.pos) > SNAP:
+        p.dpos = p.pos
+        p.dm[:] = p.m
+        return
+    k = 1.0 - math.exp(-SMOOTH * dt)
+    p.dpos = tuple(a + (b - a) * k for a, b in zip(p.dpos, p.pos))
+    dm = p.dm
+    for i in range(9):
+        dm[i] += (p.m[i] - dm[i]) * k
+    game._ortho(dm)
 
 
 class Seen:
@@ -56,6 +110,9 @@ class Seen:
         self.id = ident
         self.name = "?"
         self.colour = 0
+        self.laser = duel.LASER_STANDARD
+        self.teamopt = 0
+        self.rounds = duel.ROUNDS
         self.role = duel.LOBBY
         self.mode = duel.DUEL
         self.target = duel.NO_ID
@@ -63,10 +120,15 @@ class Seen:
         self.teams = (0, 1, 0, 1)
         self.opts = 0
         self.lives = 0
+        self.defend_colour = duel.DEFEND_COLOUR
         self.t = 0.0                # seconds since last heard (any packet)
         self.slot = None            # in the watched game
         self.pos = None             # world (x, y, z), carried on between poses
         self.m = [0.0] * 9          # side, roof, nose
+        self.m_pose = None          # the axes as the last pose gave them (for the turn rate)
+        self.turn = (0.0, 0.0, 0.0)  # turn rate (rad/s, a world axis), from the last two poses
+        self.dpos = None            # the drawn copy: eased after pos and m, so no jumps
+        self.dm = [0.0] * 9
         self.speed = 0
         self.flags = 0
         self.pose_t = 99.0          # seconds since the last pose
@@ -130,24 +192,32 @@ class Spectator:
         self.shots = {}             # (shooter slot, number) -> Shot
         self.seen_shots = []
         self.seen_kills = []
-        self.booms = []             # [x, y, z, seconds]
+        self.booms = []             # [x, y, z, seconds, dots] (dots: how big, as game._boom's n)
         self.feed = []              # [text, seconds]
         self._game_reset()
 
     def _game_reset(self):
         self.mode = duel.DUEL
         self.lives = 0
+        self.defend_colour = duel.DEFEND_COLOUR
+        self.station_i = 0
+        self.host_slot = 0          # the host's slot: always 0
+        self.served = False         # a server's game: slot 0 (the server) has no ship, players 1 on
+        self.time_limit = 0.0
+        self.rounds = duel.ROUNDS
+        self.wins = [0] * duel.MAX_SLOTS
+        self.final = False
         self.match = 0
         self.result = 0
         self.mtime = 0.0
-        self.scores = [0, 0, 0, 0]
+        self.scores = [0] * duel.MAX_SLOTS
         self.team = [0, 0]
         self.carrier = [duel.NOBODY, duel.NOBODY]
         self.hp = 255
         self.docked = 0
         self.shield = 255
         self.state_seen = False
-        self.lives_lost = [0, 0, 0, 0]
+        self.lives_lost = [0] * duel.MAX_SLOTS
 
     # ---- choosing a game ------------------------------------------------------------
 
@@ -157,8 +227,9 @@ class Spectator:
         for p in self.players.values():
             if p.t >= duel.GONE:
                 continue
-            if p.role == duel.HOST or (p.role == duel.FLYING and p.target == p.id):
-                out.append((p.id, p.name, p.mode, 1 + len(p.guests), p.role == duel.FLYING))
+            if p.role in (duel.HOST, duel.SERVER) or (p.role == duel.FLYING and p.target == p.id):
+                k = 0 if p.teamopt & duel.SERVED else 1
+                out.append((p.id, p.name, p.mode, k + len(p.guests), p.role == duel.FLYING))
         out.sort(key=lambda e: (e[1], e[0]))
         return out
 
@@ -180,15 +251,22 @@ class Spectator:
             p.slot = None
         self._game_reset()
 
-    def _begin(self, host, guests, mode, teams, lives):
-        """The watched game is flying: slot 0 the host, then the guests in order."""
+    def _begin(self, host, guests, mode, teams, lives, served=False):
+        """The watched game is flying: slot 0 the host, then the guests in order (1 on); a
+        server's game (build 184): the server, heard, has no ship."""
         self.flying = True
         self.host_id = host.id
         self.mode = mode
         self.lives = lives
+        self.defend_colour = host.defend_colour
+        self.station_i = (host.opts >> 6) & 3       # duel._take_options
+        times = duel.mode_times(mode)               # the host's TIME (the convoy's trip)
+        self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
+        self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
-        self.roster = {0: host}
-        host.slot = 0
+        self.served = served
+        self.roster = {} if served else {0: host}
+        host.slot = 0               # (a server: heard, no ship, so not in the roster)
         for i, gid in enumerate(guests):
             p = self.players.get(gid)
             if p is None:
@@ -210,6 +288,17 @@ class Spectator:
     def team_of(self, slot):
         return self.teams[slot] & 1 if duel.TEAMED[self.mode] and slot < len(self.teams) else 0
 
+    def team_rgb(self, t):
+        if duel.RAIDED[self.mode]:
+            return duel.raid_rgb(self.defend_colour, t)
+        return duel.TEAM_RGB[t]
+
+    def rgb_of(self, p):
+        """How a player's ship is drawn: its team's colour, or its owner's paint (duel._rgb)."""
+        if duel.TEAMED[self.mode] and p.slot is not None:
+            return self.team_rgb(self.team_of(p.slot))
+        return duel.colour_rgb(p.colour)
+
     # ---- each frame -----------------------------------------------------------------
 
     def step(self, dt):
@@ -219,7 +308,7 @@ class Spectator:
             p.pose_t += dt
         self._hear()
         if self.flying:
-            host = self.roster.get(0)
+            host = self.players.get(self.host_id)  # (a server isn't in the roster)
             if host is None or host.t >= duel.GONE_END:
                 self._end("HOST LOST")
                 return
@@ -229,7 +318,9 @@ class Spectator:
             self.mtime += dt
             for p in self.roster.values():
                 if p.live() and not p.dead:
+                    _turn(p.m, p.turn, dt)
                     self._move(p.pos, p.m, p.speed * game.SPEED_K * dt, p)
+                    _smooth(p, dt)
             for k in list(self.npcs):
                 n = self.npcs[k]
                 n.t += dt
@@ -283,40 +374,47 @@ class Spectator:
 
     def _hear_hello(self, hid, kind, msg):
         (_, _, role, colour, mode, target, name, ids, pref, opts,
-         teams, opts2, dcol, topt) = struct.unpack_from(duel.FMT, msg, 0)
+         teams, opts2, dcol, topt, rounds, laser) = struct.unpack_from(duel.FMT, msg, 0)
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)
         p.t = 0.0
         p.name = bytes(name).decode("ascii", "replace").strip() or "?"
         p.colour = colour
-        guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 18, 6)
+        p.laser = laser                 # their laser colour (build 182)
+        guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 6 * duel.MAX_PLAYERS, 6)
                        if bytes(ids[i:i + 6]) != duel.NO_ID)
+        p.teamopt = topt
+        served = bool(topt & duel.SERVED)   # a server's game: the guests are slots 0-3
         if kind == duel.END_PKT:
             if self.flying and p.slot is not None:
                 self._drop(p, "LEFT")
             return
         if kind == duel.START_PKT:
             p.role, p.mode, p.guests, p.target = duel.FLYING, mode, guests, hid
-            p.teams, p.lives = tuple(bytes(teams)), opts2
+            p.teams, p.lives, p.opts, p.defend_colour = tuple(bytes(teams)), opts2, opts, dcol & 1
+            p.rounds = rounds
             if not self.flying and self.want in (None, hid):
-                self._begin(p, guests, mode, bytes(teams), opts2)
+                self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
-        p.guests = guests if role in (duel.HOST, duel.FLYING) else ()
-        if role in (duel.HOST, duel.FLYING):
+        p.guests = guests if role in (duel.HOST, duel.FLYING, duel.SERVER) else ()
+        if role in (duel.HOST, duel.FLYING, duel.SERVER):
             p.teams, p.opts, p.lives = tuple(bytes(teams)), opts, opts2
+            p.defend_colour = dcol & 1
+            p.rounds = rounds
         hosting_flight = role == duel.FLYING and p.target == hid
         if self.flying:
             if hid == self.host_id and not hosting_flight:
                 self._end("GAME OVER: " + p.name + " LEFT")     # the host is back in the lobby
-            elif p.slot and role != duel.FLYING:
-                self._drop(p, "LEFT")
+            elif (p.slot is not None and p.slot != self.host_slot and role != duel.FLYING
+                  and not (role == duel.JOIN and p.target == self.host_id)):
+                self._drop(p, "LEFT")   # (a JOIN from before START isn't leaving)
         elif hosting_flight and self.want in (None, hid):
-            self._begin(p, guests, mode, bytes(teams), opts2)  # arrived mid-game: its roster
+            self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _drop(self, p, word):
-        if p.slot == 0:
+        if p.slot == self.host_slot:
             self._end("GAME OVER: HOST " + word)
             return
         if self.roster.get(p.slot) is p:
@@ -336,23 +434,26 @@ class Spectator:
         seq = r[1]
         if p.last_seq is not None and not netplay.newer(seq, p.last_seq):
             return
+        # the time between this pose and the last as sent (the sender counts SEND_HZ a
+        # second), not as heard: poses that arrive bunched up still give the right turn rate
+        gap = ((seq - p.last_seq) & 0xFFFF) / float(duel.SEND_HZ) if p.last_seq is not None else 0.0
         p.last_seq = seq
         was_dead = p.dead
         p.pos = (float(r[2]), float(r[3]), float(r[4]))
-        for i in range(9):
-            p.m[i] = mi[i] * K16
+        new = [x * K16 for x in mi]
+        old = p.m_pose
+        if old is not None and not was_dead:      # averaged with the last: steadier
+            w = _turn_rate(old, new, gap)
+            p.turn = tuple((a + b) * 0.5 for a, b in zip(p.turn, w))
+        else:
+            p.turn = (0.0, 0.0, 0.0)
+        p.m_pose = new
+        p.m[:] = new
         p.speed, p.flags = r[5], r[6]
         p.pose_t = 0.0
         if p.dead and not was_dead:
-            self.booms.append([p.pos[0], p.pos[1], p.pos[2], 0.0])
-            if self.mode == duel.DUEL:      # a duel sends no KILLED: the other one won it
-                p.deaths += 1
-                other = self.roster.get(1 - p.slot) if p.slot in (0, 1) else None
-                if other is not None:
-                    other.kills += 1
-                    self.say(other.name + " > " + p.name)
-                else:
-                    self.say(p.name + " DESTROYED")
+            self.booms.append([p.pos[0], p.pos[1], p.pos[2], 0.0, BOOM_SHIP])
+            # (a duel sends KILLED and the host's STATE since build 182, like every mode)
 
     def _hear_game(self, p, kind, msg):
         if kind == duel.MISSILE_PKT and len(msg) >= struct.calcsize(duel.MISSILE_FMT):
@@ -376,7 +477,7 @@ class Spectator:
                 word = "ECM"
             else:
                 word = "HIT" if near else "MISSED"
-            self.booms.append([s.pos[0], s.pos[1], s.pos[2], 0.0])
+            self.booms.append([s.pos[0], s.pos[1], s.pos[2], 0.0, BOOM_MISSILE])
             self.say(self._name(s.shooter) + " > " + self._target_name(s.target) + ": " + word)
         elif kind == duel.KILLED_PKT and len(msg) >= struct.calcsize(duel.KILLED_FMT):
             _, _, by, no = struct.unpack_from(duel.KILLED_FMT, msg, 0)
@@ -385,7 +486,7 @@ class Spectator:
                 return
             self.seen_kills = (self.seen_kills + [key])[-32:]
             p.deaths += 1
-            if self.lives and duel.STATIONED[self.mode] and p.slot < duel.MAX_PLAYERS:
+            if self.lives and p.slot < duel.MAX_SLOTS:     # every mode (build 182)
                 self.lives_lost[p.slot] += 1
             killer = self.roster.get(by)
             if killer is not None and killer is not p:
@@ -395,23 +496,25 @@ class Spectator:
                 self.say("PIRATES > " + p.name)
             else:
                 self.say(p.name + " DESTROYED")
-        elif kind == duel.STATE_PKT and p.slot == 0 and len(msg) >= struct.calcsize(duel.STATE_FMT):
+        elif kind == duel.STATE_PKT and p.slot == self.host_slot and len(msg) >= struct.calcsize(duel.STATE_FMT):
             v = struct.unpack_from(duel.STATE_FMT, msg, 0)
             match = v[2]
             if self.state_seen and match < self.match and self.match - match < 128:
                 return                      # an old STATE
             if self.state_seen and match != self.match:
-                self.say("MATCH %d" % (match + 1))
+                self.say("ROUND %d" % (match + 1))
                 self.shots = {}
-                self.lives_lost = [0, 0, 0, 0]
+                self.lives_lost = [0] * duel.MAX_SLOTS
             self.state_seen = True
             self.match, self.result = match, v[3]
             self.mtime = v[4] / 10.0
-            self.scores = list(v[5:9])
-            self.team = list(v[9:11])
-            self.carrier = list(v[11:13])
-            self.hp, self.docked, self.shield = v[13], v[14], v[15]
-        elif kind == duel.NPCS_PKT and p.slot == 0:
+            n = duel.MAX_SLOTS
+            self.scores = list(v[5:5 + n])
+            self.team = list(v[5 + n:7 + n])
+            self.carrier = list(v[7 + n:9 + n])
+            self.hp, self.docked, self.shield = v[9 + n], v[10 + n], v[11 + n]
+            self.wins, self.final = list(v[12 + n:12 + 2 * n]), bool(v[12 + 2 * n])
+        elif kind == duel.NPCS_PKT and p.slot == self.host_slot:
             self._hear_npcs(msg)
 
     def _hear_npcs(self, msg):
@@ -427,7 +530,7 @@ class Spectator:
             if flags & (netplay.DEAD | duel.DOCKED):
                 o = self.npcs.pop(ident, None)
                 if o is not None and not flags & duel.DOCKED:
-                    self.booms.append([o.pos[0], o.pos[1], o.pos[2], 0.0])
+                    self.booms.append([o.pos[0], o.pos[1], o.pos[2], 0.0, BOOM_NPC])
                 continue
             o = self.npcs.get(ident)
             if o is None or o.type != typ:
@@ -489,7 +592,7 @@ class Spectator:
             return None
         if duel.STATIONED[self.mode]:
             return (0.0, 0.0, 0.0)
-        return (0.0, 0.0, duel.convoy_z(self.mtime))
+        return (0.0, 0.0, duel.convoy_z(self.mtime, self.time_limit or duel.CONVOY_TIME))
 
     def marks(self):
         """What else is in the arena: [(kind, (x, y, z), rgb)]: rings, the convoy, stations."""
@@ -503,16 +606,21 @@ class Spectator:
                 out.append(("station", (0.0, 0.0, 0.0), (1, 1, 1)))
             else:
                 out.append(("convoy", self.convoy_pos(), duel.CONVOY_RGB))
-                out.append(("station", (0.0, 0.0, duel.convoy_z(duel.CONVOY_TIME) + 1500.0),
+                out.append(("station", (0.0, 0.0, duel.CONVOY_END + 1500.0),
                             (1, 1, 1)))
         return out
+
+    def number(self, p):
+        """A player's number as shown: in a server's game the slot (players 1 on, the server
+        0); otherwise the slot + 1."""
+        return p.slot if self.served else p.slot + 1
 
     def players_in(self):
         """The watched game's players, by slot."""
         return [self.roster[s] for s in sorted(self.roster)]
 
     def kills_of(self, p):
-        """A player's score: the host's STATE when it sends one (not a duel), else counted."""
-        if self.state_seen and self.mode != duel.DUEL and p.slot is not None and p.slot < 4:
+        """A player's score: the host's STATE when it has sent one, else counted."""
+        if self.state_seen and p.slot is not None and p.slot < duel.MAX_SLOTS:
             return self.scores[p.slot]
         return p.kills

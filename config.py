@@ -88,3 +88,9 @@ def data(name):
     """The path of one of the game's own files (the save, options.json,
     debug.txt) in the data folder."""
     return (data_dir or app_dir()) + "/" + name
+
+
+# players in a multiplayer game (duel.MAX_PLAYERS; build 186): 4 on the badges. A host may
+# set more for a test (hosts/pi --players, fakes.py): every player in one game must agree,
+# since the packets' sizes follow it
+max_players = 4

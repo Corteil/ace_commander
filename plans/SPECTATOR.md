@@ -141,12 +141,18 @@ reaches the Pi, Windows, macOS and the CardputerZero.
 
 ## Phases
 
-1. **Watch (no protocol change; works with 0.8.x players).** `spectate.py`, FOLLOW, OVERALL 3D + map, the scoreboard, the GRID and MAIN + STRIP layouts, the
+1. **Watch (no protocol change; works with 0.8.x players). DONE (builds 178-180, 2026-12-01):
+   listener, FOLLOW, OVERALL 3D + map, scoreboard, MAIN / STRIP / GRID, director, keys and
+   pad. Esc twice leaves (not F).** `spectate.py`, FOLLOW, OVERALL 3D + map, the scoreboard, the GRID and MAIN + STRIP layouts, the
    keys. Tests: `tests/test_spectate.py` plays a recorded four-player game from
    `test_multiplayer.py`'s pretend radio into the spectator. It checks the roster, the poses,
    the scores and the kill feed, and that it never sends.
 2. **The server hosts, with four players (a small badge change; Brian: "ok, with a
-   change to the badges code, to keep 4 players").** The server runs the game's shared
+   change to the badges code, to keep 4 players"). BUILT (build 184, 2026-12-01): the
+   spectator is the server (Brian: "server setup on first screen ... lobby on the other ...
+   switches to spectator mode ... option to end match ... count down"): hosts/pi/server.py,
+   server_view.py; envelope 0xA3; SERVED bit 64 in the team set-up byte. Build 185: the server
+   is slot 0 with no ship, players 1-4; per-slot fields MAX_SLOTS long.** The server runs the game's shared
    side: the pirates, the convoy, the station, STATE, START. It takes no slot and has no
    ship, so slots 0-3 are all players.
    - **Today the host is slot 0's player.** `duel.py` asks "am I slot 0?" for the host's
@@ -163,7 +169,7 @@ reaches the Pi, Windows, macOS and the CardputerZero.
    - **The size:** a few hundred bytes in `duel.py` (conditions changed rather than new
      features); measure the .mpy before and after. The server's own code (the host with
      no ship) is in `hosts/pi/`, not on the badges.
-   - **The version:** HELLO and START change shape, so the envelope goes to 0xA2. Every
+   - **The version:** HELLO and START change shape, so the envelope goes up one version (0xA3: 0xA2 was taken by build 182). Every
      player needs the new release; UPDATE REQUIRED shows anyone on 0.8.
    - **A badge or computer can still host as now** (slot 0, with a ship), so a game
      without a server is unchanged.

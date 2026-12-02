@@ -114,7 +114,7 @@ check("badge: the computer's packet comes from the computer", got[0] == PC and b
 radio.sent.clear()
 lan.sent.clear()
 radio.inbox.append((BADGE, b"AM\x02from before the envelope"))
-lan.inbox.append(bytes((0xA2,)) + PC + b"AM\x02newer")
+lan.inbox.append(bytes((0xA4,)) + PC + b"AM\x02newer")
 check("other versions: not played", r.recv() == (None, None))
 check("... not passed on", radio.sent == [] and lan.sent == [])
 check("... flagged: one older, one newer", r.version_issues() == (1, 1), r.version_issues())

@@ -68,6 +68,16 @@ def data_dir():
     return d
 
 
+def radio_maker(bridge, duel):
+    """What opens the multiplayer link for these flags, or None without one: a
+    links_pi.Links (BADGES with --bridge, NETWORK with --duel, both relayed), which
+    the MULTIPLAYER lobby can switch on and off."""
+    if not (bridge or duel):
+        return None
+    import links_pi
+    return links_pi.Links(bridge, duel)
+
+
 def load_game(d, debug=False):
     """Import the game (ace.py) with its files in data folder d: the save,
     options.json and debug.txt. The game reads where its files are and the
@@ -122,12 +132,13 @@ class Host:
     screen. The window can be any size: everything scales to fit."""
 
     def __init__(self, scale=2, full=None, save_dir=None, debug=False, log_keys=False, layout=None,
-                 sound=False, duel=None, wide=False, pad="auto", bridge=None):
+                 sound=False, duel=None, wide=False, pad="auto", bridge=None, hd=False):
         pygame.init()
         # --wide: in the Elite layout the badge's whole-frame screens (docked, the title,
         # the in-flight screens) are fitted to the window (fit_pygame): its width used,
         # the hints in one row along the bottom, the game's wide pages (config.wide)
         self.wide = wide
+        self.hd = hd                # --hd (build 192): thin anti-aliased lines, fine dots
         self.fitter = None
         if wide:
             import fit_pygame
@@ -173,17 +184,9 @@ class Host:
             p.set_volume = self.player.set_volume       # Options > VOLUME (build 145)
             p.sound_stop = self.player.stop
             self.app._apply_volume()        # options.json's, read before the player was there
-        if bridge and duel:                 # both: badges and the network, relayed (net_relay)
-            import net_bridge
-            import net_relay
-            import net_udp
-            self.app.platform.radio = lambda: net_relay.Link(net_bridge.Link(bridge), net_udp.Link(duel))
-        elif bridge:                        # --bridge DEVICE: with badges, through a link badge
-            import net_bridge
-            self.app.platform.radio = lambda: net_bridge.Link(bridge)
-        elif duel:                          # --duel: DUEL on the title screen, over UDP
-            import net_udp
-            self.app.platform.radio = lambda: net_udp.Link(duel)
+        radio = radio_maker(bridge, duel)
+        if radio is not None:
+            self.app.platform.radio = radio
         self.clock = pygame.time.Clock()
         self.running = True
         self.frames = 0
@@ -249,6 +252,10 @@ class Host:
             self.screen = pygame.Surface((size, size))
             self.ctx = Ctx(self.screen, s)
             self.mask = self._round_mask(size)
+        if self.hd:                 # HD: the screen's own pixels (ctx_pygame.Ctx.hd)
+            import spectate_view
+            self.ctx.hd = True
+            self.ctx.line_k = max(1.0 / 1.5, s * spectate_view.HD_LINE_K)
         self.flight.fit()
 
     def toggle_layout(self):
@@ -496,10 +503,41 @@ def main(argv=None):
     ap.add_argument("--duel", type=int, nargs="?", const=47001, default=None, metavar="PORT",
                     help="MULTIPLAYER on the title screen: up to four players over UDP broadcast (two windows "
                          "on one Pi, or two computers on one network); PORT default 47001")
+    ap.add_argument("--hd", action="store_true",
+                    help="HD drawing: thin anti-aliased lines and fine dots at the screen's own "
+                         "pixels (the game, the server and the spectator)")
+    ap.add_argument("--players", type=int, default=None, metavar="N",
+                    help="players a multiplayer game takes (default 4, as the badges); for tests "
+                         "with fakes.py: every computer in the game must use the same N")
+    ap.add_argument("--spectate", action="store_true",
+                    help="the server and spectator: host a game with no ship (setup and lobby, then "
+                         "the views), or watch others' games; with --duel and/or --bridge")
     args = ap.parse_args(argv)
+    if args.players:
+        CONFIG["max_players"] = args.players    # (set before the game is imported)
+    if args.spectate:
+        radio = radio_maker(args.bridge, args.duel)
+        if radio is None:
+            ap.error("--spectate needs --duel and/or --bridge (where to hear the game)")
+        import faulthandler
+        faulthandler.enable()       # a hard crash (in SDL, say) still prints where it was
+        ace = load_game(data_dir(), args.debug)
+        import server_view          # build 184: the spectator hosts (setup + lobby first)
+        import spectate_view
+        spectate_view.HD = args.hd
+        try:
+            link = radio()
+        except Exception as e:      # no link badge plugged in: the network only, if it was on
+            if not (radio.on[0] and radio.on[1]):
+                raise
+            print("spectator: no badge link (%s): network only" % e, flush=True)
+            radio.toggle(0)
+            link = radio()
+        server_view.run(link, ace, full=bool(args.full), frames=args.frames)
+        return
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,
-         pad=args.pad, bridge=args.bridge).run(args.frames)
+         pad=args.pad, bridge=args.bridge, hd=args.hd).run(args.frames)
 
 
 if __name__ == "__main__":

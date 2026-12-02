@@ -2072,3 +2072,197 @@ what is now `ace.py` (renamed in build 50).
    - Missiles: it flies its own copy of each with the game's homing. On the pretend radio
      the copy stays within ~50 units of the real one, at a still target and a turning one.
    - No views yet: hosts/pi/tests/test_pi_spectate.py.
+   **Build 179** (2026-11-28): the spectator's window, `hosts/pi/spectate_view.py`, opened by
+   `run.py --spectate` with `--duel` and/or `--bridge` (it needs one). Pi and PC only.
+   - FOLLOW: a camera behind and above a player, at the game's chase-view spot
+     (`cockpit.CHASE_BACK`, `CHASE_UP`). It's eased, so 15 poses a second don't jitter.
+     1-4 picks a player, left / right steps through them, F11 is full screen, Esc or F
+     leaves.
+   - Drawn with the game's own `cockpit._draw_world` on a Game of its own, whose anchor is
+     the camera. It shows the players in their paint or team colours with their names, the
+     pirates, the missiles, the rings, the convoy and the stations. Stardust is fixed in the
+     world so motion shows. Lasers (twin beams) and explosions are drawn here in the world.
+   - On screen: FOLLOWING <name>, the mode and match time, the kill feed (top right), each
+     player's key, name and score along the bottom, and a waiting screen listing the games
+     until one flies (and after it ends).
+   - A FOLLOW frame at 960x540 draws in ~3 ms on this Pi.
+   - `run.py`: `radio_maker()` (the link for --bridge / --duel) shared by the game and the
+     spectator.
+   - Tests: `hosts/pi/tests/test_pi_spectate_view.py` (headless); the pretend radio is
+     `spectate_rig.py`, shared with test_pi_spectate.
+   **Build 180a** (2026-12-01): the spectator's polish (smooth motion, game-style
+   explosions, twin beams meeting ahead, lower camera, 60 fps, the link's keepalive) and the
+   Esc guard: in full screen Esc goes back to a window; in a window Esc twice within 2 s
+   leaves ("PRESS ESC AGAIN TO LEAVE"); F no longer quits.
+   **Build 181** (2026-12-01, Brian: "a multiplayer menu with options for switch on/off badge
+   connections in the raspberry pi build"): the lobby has a line for each link a host offers.
+   On the Pi (`hosts/pi/links_pi.py`) these are BADGES (ESP-NOW Link, --bridge) and NETWORK
+   (UDP, --duel). C or left / right switches one, and the link is opened again (both: relayed).
+   The last one on stays on; a link that won't open switches back and says why. The flags set
+   the start. Nothing on the badge (its radio has no rows).
+   **Build 182** (2026-12-01, Brian: "time limits, number of lives, number of rounds, when a
+   game finishes it should return to the lobby", "a party mode ... asks for their name, and
+   ship and laser colours", "the colours ... the rainbow plus white"). **New message
+   version (envelope 0xA2): every badge needs this build; older ones show UPDATE REQUIRED.**
+   - TIME, LIVES and ROUNDS on the HOSTING page for every mode, kept per kind of mode
+     (`duel.mode_kind`: duel, fights, stations, convoys). TIME: OFF / 3 / 5 / 10 MIN for the
+     fights (most kills or flags wins, level = DRAW), the station's 2 / 3 / 5 MIN, the
+     convoy's trip 1:30 / 2:30 / 4:00 (the same way, faster or slower). LIVES: UNLIMITED / 1 /
+     2 / 3 / 5 in every mode: out of lives, out of that match; the last player or team left
+     wins; all the defenders out, the convoy or station is lost. ROUNDS: 1 / 3 / 5 /
+     UNLIMITED matches; after the last, GAME OVER with the game's score (FINAL_FOR 12 s),
+     then everyone back in the lobby, which says who won ("ANN WON 2-1").
+   - DUEL is scored by the host like the other modes (KILLED, STATE); LIVES 1 by default, so
+     one kill ends a match ("ROUND 2" after). No more C for the next round.
+   - HELLO and START carry ROUNDS and the sender's laser colour; STATE carries matches won and
+     FINAL. The spectator reads them (and counts a duel from KILLED / STATE now).
+   - PLAYER page: NAME, SHIP and LASER colour (the rainbow plus white; laser also STANDARD,
+     by laser type, others see enemy orange). The lobby's PLAYER line opens it any time.
+     (Party mode was first an Options switch; build 183 moved it to the HOSTING page.)
+     The laser colour is remembered (options.json).
+     Others' lasers are drawn in their colour (`Obj.beam_rgb`), yours too (`Game.laser_rgb`).
+   - Paint: PURPLE is now VIOLET, and INDIGO was added last (saved paint numbers keep their
+     colour); the Repair Shop has nine swatches.
+   - Tests: test_duel (links, PLAYER, party), test_duel_combat (rounds, game over, TIME,
+     DRAW), test_multiplayer (LIVES, TIME, convoy trip, ROUNDS 1), hosts/pi test_pi_links.
+     **PC only: not yet on a badge.**
+   **Build 183** (2026-12-01, Brian: "party mode should in the host menu", "the defenders in
+   the games should be blue"):
+   - PARTY: ON / OFF is the HOSTING page's last line (every mode), sent to the guests (team
+     set-up byte, `duel.PARTY` 32). Switched on, the host's PLAYER page opens, fresh. A guest
+     joining a party host gets the PLAYER page once, fresh (name blank, ship red, laser
+     STANDARD); START while on it flies with what they have. After a party game's GAME OVER
+     everyone gets the PLAYER page again (the next players). B on the JOINING page opens
+     PLAYER too. Options > PARTY MODE is gone.
+   - The raids' defenders are blue by default (`DEFEND_COLOUR` 1), raiders red; the host can
+     still switch it.
+   **Build 180** (2026-12-01, Brian: "finish phase 1"; plans/SPECTATOR.md): the rest of the
+   spectator's phase 1, Pi and PC only (`hosts/pi/spectate_panes.py`, `spectate_view.View`).
+   - OVERALL: an orbiting 3D camera (`Orbit`) round the players' middle, far enough out to
+     keep them all in frame (zooms out at once, in slowly), no stardust. M: the map instead
+     (`Map`): top-down arrows in each player's colour with 4 s trails, pirates grey, rings,
+     the convoy's route, the station, missiles, kills as growing rings; its box eases.
+   - Scoreboard (`score_lines`): mode, match / round of ROUNDS, time left (or HOLD), team
+     score, each player's score, lives, matches won, flag, DOWN / LOST; matches won by team;
+     convoy or station energy, shield, DOCKED; MATCH / GAME OVER; the feed under it.
+   - Layouts (L): MAIN (the main view, players along the bottom, feed), STRIP (the main view
+     plus each player's FOLLOW and the scores down the side), GRID (four FOLLOW panes, the
+     map, the scores). Small panes keep text readable (`TEXT_MIN`). A GRID frame ~8 ms here.
+   - Director (`Director`, on at the start; A toggles; 1-4, left / right and O turn it off):
+     a kill follows the victim 3 s, then a flag carrier, a fight (firing at someone within
+     3000), the convoy or station under attack (OVERALL), else OVERALL; holds 3 s at least,
+     10 s at most on a player (then OVERALL, that player rests 5 s).
+   - Keys O, M, L, A; a game pad: A director, B overall, X map, Y layout, d-pad / shoulders
+     players, START full screen, BACK / guide Esc.
+   - Tests: test_pi_spectate_view (orbit keeps all four in frame, map arrows, scoreboard,
+     layouts' panes drawn, director kill / fight / DIR_MAX, keys, pad map).
+   **Build 184** (2026-12-01, Brian: "start phase 2 build in badge support"; "The spectator
+   should host the game, server setup on first screen, on one, lobby on the other. When game
+   started switches to spectator mode. Server has option to end match and return to lobby.
+   Players have a count down for the start of the game across their screens").
+   **New message version (envelope 0xA3): every badge needs this build.**
+   - Badges (duel.py): a host with no ship. HELLO role SERVER (4) in the lobby; the team
+     set-up byte's SERVED (64) in every HELLO and START; guests field 4 ids (24 bytes). In a
+     server's game the guests are slots 0-3 and the server is SERVER_SLOT (4), heard but
+     with no ship (in by_id, not the roster). "Slot 0 is the host" became `hslot` /
+     `hosting()`; `seat()` (1, or 0 for a server) in the lobby's places, teams and party.
+     The server ending the game: "SERVER ENDED THE GAME" (or SERVER LOST after 10 s quiet).
+   - COUNTDOWN 3 s before every match (new game and each new match), every mode, host or
+     server: ships held at their starts (ace gives no controls, `Duel.frozen()`), "3", "2",
+     "1" then "GO!" on screen; the match clock and the host's pirates wait.
+   - Pi (`hosts/pi/server.py`): `Server` hosts with `duel.Duel(is_server=True)` and a Game
+     of its own (its ship parked at SERVER_PARK, invulnerable, no POSE sent; pirates go for
+     the players or the convoy). `Tee`: one link, two readers (server, spectator); the
+     server's own packets go to the spectator too.
+   - `hosts/pi/server_view.py` (run.py --spectate): SERVER SETUP (HOSTING, MODE and the
+     badges' host settings but their own team) | LOBBY (joined with teams, who is about,
+     other games, W watches one); Enter starts; then spectate_view.View with the countdown
+     over it; E twice ends the game. `--spectate --bridge` without a link badge falls back
+     to the network. Shortcut renamed "AC: Server / Watch" (now --bridge --duel).
+   - The spectator reads server games (slots 0-3, STATE / NPCS from the server's slot) and
+     no longer takes a JOIN sent before START as leaving.
+   - Tests: hosts/pi/tests/test_pi_server.py (four badges join, slots, no server pose,
+     scoring, pirates, GAME OVER, end game, countdown, the window); the other multiplayer
+     tests run with COUNTDOWN 0. **PC only: not yet on a badge.**
+   - Size on the badge: duel.mpy 34,614 -> 35,677 bytes, ace.mpy 55,702 -> 55,716 (~1 KB).
+   **Build 185** (2026-12-01, Brian: "Should [show] sides in the server lobby"; "Players should
+   start at 1, server at zero, so number of players could be increased"):
+   - The server is slot 0, as any host, with no ship (`Duel.served`); its players are 1-4
+     (`hslot` is always 0 again; SERVER_SLOT = 0). A server's game's players start where a
+     host's 0-3 would.
+   - Every per-slot table and packet field is `MAX_SLOTS` (= MAX_PLAYERS + 1) long: HELLO's
+     teams and guests (6 x MAX_PLAYERS bytes), STATE's scores and matches won (formats built
+     from the constants), scores, wins, lives. Raising MAX_PLAYERS raises them all.
+   - Shown numbers: a server's players 1-4 (`Spectator.number`); spectator keys 1-9 follow.
+   - The server lobby lists the joined players by side (RED / BLUE, or a raid's colour and
+     DEFEND / RAID) with how many each side has; drawn sides wait for the start.
+   - Fixes: the spectator found a server's game's host in roster[0] (now by id), and a
+     server's team game couldn't start (its teams were read from slot 0).
+   - Same envelope (0xA3: build 184 never went on a badge). duel.mpy 35844 bytes.
+   **Build 186** (2026-12-01, Brian asked how many players the Pi version could handle, then
+   "Yes" to a fake-player tool; no badge plugged in, so measured between programs on this Pi):
+   - `hosts/pi/fakes.py`: N fake players, each duel.Duel + a Game (the badges' own code)
+     flown by a pilot (the nearest enemy rolled to the top, nose pulled up, fire in a 0.06 rad
+     cone within 3000; each pilot its own touch 0.7-1.3 and slowing in hard turns, or two
+     fakes loop round each other for ever). UDP: a socket each; `--bridge`: one link badge
+     shared (Mux, an envelope id each). `--join NAME`, `--host MODE` (the first fake hosts and
+     starts at `--start-at`), `--seconds`, a report every 5 s (packets out / in, loop time,
+     states, the host's scores).
+   - The player count is a host setting: `config.max_players` (4; the badges keep it), read
+     by duel.py as MAX_PLAYERS; MODE_MAX follows it. run.py and fakes.py `--players N`:
+     every computer in one game must use the same N (the packets' sizes follow it).
+   - Start places for more players: free for all round the circle in max(4, N) places; a
+     team's side by side -500, 500, -1500, 1500, -2500...; co-op likewise. 4 players start
+     exactly where they did.
+   - Measured on this Pi 5 (UDP on the loopback/broadcast, one process): 8 players fly and
+     score (2 ms a frame for all eight fakes, each hears ~117 packets a second); 16 players
+     fly (~7 ms for all sixteen, ~243 packets a second each). HELLO with the envelope is 99
+     bytes at 8 players, 155 at 16; ESP-NOW's 250 is reached at 30. **The badges' own
+     limit is not measured** (frame time and radio loss at 8 or more need a badge).
+   - Tests: hosts/pi/tests/test_pi_fakes.py (the pilot aims and fires; four fakes join a
+     server, fight, GAME OVER, rejoin; a fake host starts its game).
+   - duel.mpy 35,894 bytes.
+   **Build 187** (2026-12-02, Brian: "i did not get any kills, want to make sure that not a
+   bug", then "both": freeze on MATCH OVER, and prove the link limit):
+   - MATCH OVER holds everyone, as the countdown does: `Duel.frozen()` covers the result
+     screen (ace gives no controls), speed 0, guns quiet; held ships come to no harm (HIT
+     ignored, the Game's god flag while held for pirates, missiles and ramming, the
+     cheat's own setting put back after, `_hold`).
+   - fakes.py `--verbose` (every hit a fake takes, every kill the host scores) and, over the
+     link badge, packets a second sent to the radio and heard from badges.
+   - Badge tests (Brian playing on 7c4fad, the link on 64e83372252c): the 4-player rerun
+     scored as it should (the badge "TEST" won match 1 with 10 kills; its own screen said
+     YOU DESTROYED x12, YOU WIN, YOUR KILLS 10). The 8-player run's 0 kills: the badge's
+     packets hardly reached the Pi (under one a second, even in the lobby), so the fakes never
+     heard its hits and the host dropped it after 10 s. Cause, from ESP-NOW Link's code: it
+     reads USB a byte at a time in Python until none are left, and the Pi's hex lines were
+     ~6,000-10,000 bytes a second, so the radio-to-USB side starved. 4 players (~4,000 bytes a
+     second) got through. Not the game's scoring.
+   ESP-NOW Link 0.1.2 (its own repo, branch usb-lines, 2026-12-02): reads whole USB lines
+   (readline, measured on a badge 7.2 us a byte against 27) and shares each pass (24 lines
+   from USB, 32 packets from the radio). Rerun of 8 players through it, on 64e83372252c: the
+   badge's packets at the Pi 12-16 a second (under 1 before), 143 hits and 12 kills by the
+   badge counted; the badge ran ~79 ms a frame. The next limit: the link sends ~73 packets a
+   second to the radio (7 fakes want ~105), so fakes updated ~10 times a second.
+   **Build 188** (2026-12-02, Brian: "in the server app the ships are visible through each
+   other"): `cockpit.SOLID_SHIPS` (off: the badge, which saves the fill) fills each ship black
+   under its lines, so a nearer ship hides a farther one (objects are drawn far to near); the
+   Pi's spectator and server turn it on. Test: a ship in front of another hides its lines.
+   **Build 189** (2026-12-02, Brian: "the star fields should cover the whole of their view, and
+   the strip the ship views should be 4:3 ratio like an old tv"): the spectator's views have a
+   sky: 1,500 distant stars all round (directions only: turning moves them, flying doesn't),
+   drawn as stardust, in FOLLOW, OVERALL and every pane, besides the nearby stardust. STRIP:
+   four 4:3 player views down the right, the scores over the main view's right side. FOLLOW
+   ~4 ms, GRID ~12 ms a frame here.
+   **Build 190** (2026-12-02, Brian: "in the matches with round the it should be round 1, round
+   2 .... not match 1, match 2"): every mode says ROUND on screen (ROUND 2 at the start,
+   "ROUND 1 OF 3: NEXT IN", "ROUND DRAWN", "... WIN THE ROUND", ROUND OVER), and so do
+   the spectator's feed and scoreboard. (Inside the code it is still `match`.)
+   **Build 191** (2026-12-02, Brian: "the round x of x: done does not need done"): the result
+   line reads "ROUND 1 OF 3: NEXT IN 10".
+   **Build 192** (2026-12-02, Brian: "the server screens can use HD gfxs", then "also for the
+   normal game as well"): `run.py --hd` (a flag, in all three shortcuts now): `Ctx.hd` draws at
+   the screen's own pixels: anti-aliased lines 1 px at 540p, 2 at 1080p (`HD_LINE_K` 0.3 per
+   canvas point), filled shapes with smooth edges, dots (stars, stardust, sparks) as fine
+   points; text was already smooth. For the game (both layouts), the server and the
+   spectator. Drawing cost about the same (FOLLOW ~5 ms, GRID ~12 ms).

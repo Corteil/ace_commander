@@ -12,6 +12,8 @@ import badge_stubs as bs
 bs.install()
 import ace_commander
 from ace_commander import cockpit, duel, game, rules
+COUNTDOWN = duel.COUNTDOWN
+duel.COUNTDOWN = 0.0             # (no 3, 2, 1 here: build 184; tested on its own)
 SHIPS = ace_commander.ace.SHIPS
 DT = 0.04
 fails = []
@@ -61,13 +63,15 @@ def flight(seed):
 class Match:
     """n players: the first hosts mode, the rest join in order; all flying."""
 
-    def __init__(self, mode, n, seed=1, teams=None, pirates=True):
+    def __init__(self, mode, n, seed=1, teams=None, pirates=True, setup=None):
         self.air = Air()
         self.d = [duel.Duel(Link(self.air, bytes([2, 0, 0, 0, seed, i + 1])), NAMES[i], i + 1)
                   for i in range(n)]
         h = self.d[0]
         h.host(mode)
         h.set_pirates(pirates)
+        if setup is not None:       # the host's settings, before START (TIME, LIVES, ROUNDS)
+            setup(h)
         self.lobby()
         for j in self.d[1:]:
             j.join(j.hosts()[0])
@@ -238,8 +242,8 @@ def through(i, z_from, z_to, x=0.0):
     g_.speed = g_.max_speed
     for _ in range(400):
         M.fly(1, {i: (0.0, 0.0, 1.0, False, False)})
-        if (wpos(g_)[2] - z_to) * nz > 0:
-            break
+        if (wpos(g_)[2] - z_to) * nz > 0 or M.d[0].result:
+            break               # (a match won: everyone held on MATCH OVER, build 187)
     g_.speed = 0.0
 
 
@@ -542,7 +546,7 @@ check("raid 1 v 1: the convoy's energy as usual", kind(M.g[0], "convoy")[0].max_
 check("raid 1 v 1: defender back in 3 s, raider in 5", M.d[0].respawn_time() == duel.DEFEND_RESPAWN
       and M.d[1].respawn_time() == duel.RESPAWN)
 M = Match(duel.RAID, 4, seed=12, teams=(0, 1, 1, 1))
-check("raid 1 v 3: everyone has the teams", all(d_.teams == [0, 1, 1, 1] for d_ in M.d))
+check("raid 1 v 3: everyone has the teams", all(d_.teams[:4] == [0, 1, 1, 1] for d_ in M.d))
 check("raid 1 v 3: the convoy three times as tough", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGY * 3)
 check("raid 1 v 3: raiders wait 5 + 2 x 2 s", M.d[2].respawn_time() == duel.RESPAWN + 2 * duel.RAID_EXTRA_RESPAWN)
 check("raid 1 v 3: the three raiders start apart, ahead", all(wpos(g_)[2] > duel.convoy_z(0) + 5000 for g_ in M.g[1:])
@@ -648,6 +652,7 @@ o.net_prey = "dock"
 M.fly(2)
 check("station: with the shield up a pirate at the slot can't dock", not o.dead and M.d[0].docked == 0
       and o.state == "attack")
+o.x, o.y, o.z = s_.x + 3000.0, s_.y, s_.z  # away from the slot (docked on purpose below)
 # hits take the shield first, not the station's energy
 s_.energy -= 300.0
 M.fly(int(0.4 / DT))
@@ -888,17 +893,18 @@ a._to_title()
 bs.tick(a)
 
 # ---- the raids' defenders' colour (builds 157-158: red or blue) ---------------------------
-check("colour: defenders red, raiders blue by default", duel.raid_rgb(duel.DEFEND_COLOUR, 0) == duel.TEAM_RGB[0]
-      and duel.raid_rgb(duel.DEFEND_COLOUR, 1) == duel.TEAM_RGB[1])
+check("colour: defenders blue, raiders red by default (build 183)",
+      duel.raid_rgb(duel.DEFEND_COLOUR, 0) == duel.TEAM_RGB[1]
+      and duel.raid_rgb(duel.DEFEND_COLOUR, 1) == duel.TEAM_RGB[0])
 check("colour: defenders blue, raiders red", duel.raid_rgb(1, 0) == duel.TEAM_RGB[1]
       and duel.raid_rgb(1, 1) == duel.TEAM_RGB[0])
 air = Air()
 ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 13, i + 1])), NAMES[i], 1) for i in range(3)]
 ds[0].host(duel.RAID)
+check("colour: a new host's raid has blue defenders", ds[0].defend_colour == 1)
 ds[0].step_defend_colour(1)
-check("colour: right switches to BLUE, again back to RED", ds[0].defend_colour == 1)
+check("colour: right switches to RED, again back to BLUE", ds[0].defend_colour == 0)
 ds[0].step_defend_colour(-1)
-ds[0].step_defend_colour(1)
 for _ in range(8):
     for d_ in ds:
         d_.lobby_step(DT)
@@ -979,7 +985,8 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has ten lines", len(a._host_rows(a.duel)) == 10, str(a._host_rows(a.duel)))
+check("app: station raid has twelve lines (PARTY last)", len(a._host_rows(a.duel)) == 12
+      and a._host_rows(a.duel)[-1] == "party", str(a._host_rows(a.duel)))
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
@@ -997,6 +1004,64 @@ import struct
 check("sizes: every packet fits ESP-NOW (250 bytes)",
       struct.calcsize(duel.NPCS_HEAD) + duel.NPC_SIZE * (duel.NPC_SLOTS) <= 250
       and struct.calcsize(duel.FMT) <= 250 and struct.calcsize(duel.STATE_FMT) <= 250)
+
+
+# ---- TIME, LIVES and ROUNDS in every mode (Brian, build 182) ------------------------------
+check("settings: every mode has TIME, LIVES and ROUNDS lines",
+      all({"time", "lives", "rounds"} <= set(ace_commander.AceCommander._host_rows(type("D", (), {
+          "mode": m, "random_teams": False})())) for m in range(len(duel.MODE_NAMES))))
+check("settings: kept per kind: a duel's LIVES 1, free for all's unlimited",
+      duel.KIND_LIVES[duel.mode_kind(duel.DUEL)] == 1 and duel.KIND_LIVES[duel.mode_kind(duel.FFA)] == 0)
+M = Match(duel.FFA, 3, seed=40, setup=lambda h: h.step_lives(1))      # LIVES 1
+M.fly(3)
+check("lives: the guests have the host's LIVES", M.d[1].lives == 1 and M.d[2].lives == 1)
+for i in (1, 2):                        # BEN then CAT destroyed: ANN is the last one left
+    M.d[i].last_by, M.d[i].last_by_t = 0, 0.0
+    M.g[i]._hurt(1000.0)
+    M.fly(4)
+check("lives: free for all, the last one left wins", M.d[0].result == 10 and M.d[1].result == 10,
+      "%d %d" % (M.d[0].result, M.d[1].result))
+check("lives: out, no coming back", M.g[1].over and M.d[1]._is_out(1))
+M = Match(duel.TEAMS, 2, seed=41)
+M.d[0].lives = 1
+M.fly(3)
+M.d[1].last_by, M.d[1].last_by_t = 0, 0.0
+M.g[1]._hurt(1000.0)
+M.fly(4)
+check("lives: teams, a team all out: the other wins", M.d[0].result == 1 and M.d[1].result == 1,
+      str(M.d[0].result))
+M = Match(duel.TEAMS, 2, seed=42, setup=lambda h: h.step_time(1))     # 3 min
+M.fly(3)
+check("time: the guest has the host's TIME", M.d[1].time_limit() == 180.0, str(M.d[1].time_limit()))
+M.d[0].mtime = 181.0
+M.fly(3)
+check("time: teams level at TIME: a DRAW", M.d[0].result == duel.DRAW and M.d[1].result == duel.DRAW)
+M = Match(duel.COOP, 1, seed=43)
+M.d[0].times[duel.mode_kind(duel.COOP)] = 0     # 1:30
+M.fly(3)
+check("time: a faster convoy for a shorter trip, the same way",
+      M.d[0].guard_time() == 90.0 and abs(duel.convoy_z(45.0, 90.0) - (duel.CONVOY_Z0 + duel.CONVOY_END) / 2) < 1
+      and abs(duel.convoy_z(90.0, 90.0) - duel.CONVOY_END) < 1)
+M.d[0].lives = 1
+M.d[0].last_by, M.d[0].last_by_t = duel.NPC_SRC, 0.0
+M.g[0]._hurt(1000.0)
+M.fly(3)
+check("lives: co-op, every defender out: the convoy is lost", M.d[0].result == 2, str(M.d[0].result))
+def one_round(h):
+    h.rounds = 1
+    h.lives = 1
+
+
+M = Match(duel.FFA, 2, seed=44, setup=one_round)
+M.fly(3)
+check("rounds 1: the first match is the last, both know", M.d[0].final and M.d[1].final)
+M.d[1].last_by, M.d[1].last_by_t = 0, 0.0
+M.g[1]._hurt(1000.0)
+M.fly(4)
+check("rounds 1: GAME OVER on the result screen", "GAME OVER" in [l[0] for l in M.d[1].over_lines()])
+M.fly(int(duel.FINAL_FOR / DT) + 5)
+check("rounds 1: then the game ends for both (the lobby)", M.d[0].ended == "YOU WON 1-0"
+      and M.d[1].ended == "ANN WON 1-0", "%s / %s" % (M.d[0].ended, M.d[1].ended))
 
 print()
 # ---- whole-number maths (build 163) ---------------------------------------------------------

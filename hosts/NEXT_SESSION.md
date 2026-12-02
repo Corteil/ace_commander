@@ -1,3 +1,30 @@
+# Spectator: where it stands (2026-11-29, end of the evening)
+
+**Committed 2026-12-01 on branch `spectator-views` (PR #80, open)**, all 49 test groups passing, tried by
+Brian with live badges through the link badge (`run.py --spectate --bridge --duel`):
+- Smoothness (`spectate.py`): turn rate from consecutive poses (gap from the pose seq at
+  `duel.SEND_HZ`, averaged), predicted between poses; a drawn copy (`dpos`, `dm`, `SMOOTH` 6)
+  that the camera follows; the window at 60 fps. Test: a hard turn with the radio in bursts.
+- Explosions as `game.Boom`: random dot clouds (20 ship, 16 pirate, 8 missile), 350/s, 1.3 s.
+- Lasers: the followed player's twin beams from the wingtips meet `BEAM_MEET` 700 ahead, then
+  one thicker beam to the target or 3000; others' one orange beam from the gun (as the game
+  draws an enemy's). The followed ship is drawn again solid, so it hides beams behind it.
+- Camera lower (Brian): `FOLLOW_BACK` 900, `FOLLOW_UP` 40 (was the chase view's 760 / 130).
+- `net_bridge.py`: INFO_ASK after 1 s quiet (`QUIET_S`), so the link shows COMPUTER: ONLINE for
+  a listener. `run.py --spectate`: faulthandler; the window prints why it ended.
+
+**Also uncommitted in `~/Code/espnow_link`:** `app.py` counts any line from the computer as
+ONLINE (plus 2 tests). Already copied to the link badge 64e8337211380000 (sha checked) with
+Brian's OK; needs a commit and an ESP-NOW Link release.
+
+**To sort out next (Brian):**
+- "It crashed" twice: the log showed it was the **Esc key** (a clean quit). **Built
+  2026-12-01 (Brian OK):** Esc in full screen goes back to a window; in a window Esc twice within
+  `ESC_AGAIN` 2 s to leave ("PRESS ESC AGAIN TO LEAVE"); F no longer quits. Committed with the
+  polish on PR #80.
+- Brian said ships "should be in colour": still unclear what was grey; asked, no answer yet.
+- Next: build 180 (overall view, map, scoreboard, layouts).
+
 # Plan for the next session (written 2026-11-19)
 
 Two strands, in this order: **A. the Tufty's first run on hardware (G1)**, since a Tufty 2350 is

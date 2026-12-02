@@ -88,6 +88,20 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   `tools/bridge/` is the same link for an ESP32 on stock MicroPython (the 2022 badge, since
   restored to its own firmware). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
   on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
+  **Builds 178-179 (spectator, Pi and PC only, plans/SPECTATOR.md):** `hosts/pi/spectate.py`
+  hears a game with no ship and never sends; it reads duel.py's packet formats (a packet change
+  there must follow here) and flies its own copy of each missile. `hosts/pi/spectate_view.py`
+  (`run.py --spectate`) draws FOLLOW with `cockpit._draw_world` on a Game of its own (the
+  camera is its anchor). Nothing of it goes on the badges (Brian: no badge payload).
+  **Builds 181-182 (2026-12-01):** the lobby's link lines (the Pi: BADGES / NETWORK,
+  `hosts/pi/links_pi.py`, found by ace through `platform.radio.rows()` / `toggle(i)`); TIME,
+  LIVES and ROUNDS for every mode (kept per `duel.mode_kind`), the host scores a duel too, a
+  game ends after ROUNDS matches and everyone goes back to the lobby; laser colours and the
+  PLAYER page; PARTY on the HOSTING page (build 183), defenders blue by default.
+  **Build 184:** a SERVER host with no ship (the Pi's spectator, `hosts/pi/server.py` and
+  `server_view.py`, run.py --spectate): slot 0 with no ship (`Duel.served`), its players 1-4; per-slot fields are `MAX_SLOTS` long;
+  duel.py asks `hosting()` / `hslot` / `seat()`, never "slot 0". A 3 s countdown before every
+  match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3.
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.
