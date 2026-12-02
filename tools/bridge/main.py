@@ -1,7 +1,9 @@
 """The ESP-NOW to USB dongle for Ace Commander (hosts/pi/net_bridge.py), for an ESP32
-running stock MicroPython 1.21 or later: Brian's 2022 EMF badge (TiDAL, an ESP32-S3)
-with the ESP32_GENERIC_S3 build. Copied on as main.py (with tidal_screen.py for the
-2022 badge's screen) it starts with the dongle and passes packets both ways: what the
+running stock MicroPython 1.21 or later (the ESP32_GENERIC_S3 build): Brian's 2022 EMF
+badge (TiDAL), or an M5Stack AtomS3 Lite (build 193). Copied on as main.py, with
+tidal_screen.py for the 2022 badge's screen or atoms3_led.py for the AtomS3 Lite's LED
+(copy only the one for the board: which is there says which board this is), it starts
+with the dongle and passes packets both ways: what the
 Pi sends is broadcast over ESP-NOW, and everything heard goes to the Pi with the
 sender's address. On USB each packet is a line: ">" (from the Pi) or "<" (to it), the
 6-byte address and the packet in hex (build 174; the address going out is ignored:
@@ -9,14 +11,16 @@ everything is broadcast). The 2024 badge's ESP-NOW Link app (Corteil/tildagon-es
 
 On the 2022 badge its screen shows the channel, its own address, packets each way,
 whether the Pi is talking, and the badges heard (Brian: "the 22 badge's screen should
-display info"). Without that screen it runs the same, blind.
+display info"). On the AtomS3 Lite its LED shows hunting (blue, blinking), badges found
+(green), packets (a white flicker) and refused sends (red): atoms3_led.py. With neither
+file it runs the same, blind.
 
 ESP-NOW only reaches radios on the same Wi-Fi channel. A badge off any network is on
 net_espnow.CHANNEL (1); one on a network is on that network's (Brian's: 6). So the
 dongle hunts: while it hears no badge it moves on every HOP_MS through HUNT, and it
 stays on a channel while badges are heard there.
 Ctrl-C works throughout (hex has no 0x03), so mpremote can always stop it; also:
-- hold any button (A, B, front, joystick centre) while it starts;
+- hold any button (A, B, front, joystick centre; the AtomS3's screen button) while it starts;
 - or send it STOP (net_bridge.Link.stop_dongle()).
 A screen that won't start leaves its error in screen_error.txt.
 
@@ -43,6 +47,11 @@ MAC_IS = b"MAC=!!"      # ... answered from this address
 INFO_ASK = b"INFO?!"    # the Pi asks the channel ...
 INFO_IS = b"INFO=!"     # ... answered: channel, found (0 / 1)
 BUTTONS = (2, 1, 6, 9)  # the 2022 badge's A, B, front and joystick centre
+try:
+    import atoms3_led       # the AtomS3 Lite: its LED, and its own button
+    BUTTONS = (atoms3_led.BUTTON,)
+except ImportError:
+    atoms3_led = None
 
 
 def bridge():
@@ -52,7 +61,19 @@ def bridge():
         print("bridge not started: a button held")
         return
 
+    led = None
+    if atoms3_led is not None:
+        try:
+            led = atoms3_led.Status()
+        except Exception as err:    # the bridge runs without its LED
+            try:
+                with open("screen_error.txt", "w") as f:
+                    sys.print_exception(err, f)
+            except Exception:
+                pass
     try:
+        if led is not None:
+            raise ImportError("an AtomS3 Lite: no screen")
         import tidal_screen
         screen = tidal_screen.Screen()
     except Exception as err:        # another ESP32, or no screen: run blind, but say why
@@ -140,6 +161,8 @@ def bridge():
                 heard[bytes(mac)] = now
                 last_badge = now
                 to_pi += 1
+                if led is not None:
+                    led.packet(now)
         # USB to the radio: ">" lines of hex, a byte at a time while there are any
         while poll.poll(0):
             c = inp.read(1)
@@ -156,7 +179,10 @@ def bridge():
             except ValueError:
                 continue
             addr, msg = raw[:6], raw[6:]
+            pi_t = now                      # the computer is there (a spectator only asks INFO)
             if addr == STOP_ADDR:           # the Pi says stop: back to the REPL
+                if led is not None:
+                    led.off()
                 print("bridge stopped by the Pi: to Pi %d, from Pi %d, send failures %d %s, channel %d"
                       % (to_pi, from_pi, fails, fail_why, CHANNEL))
                 return
@@ -172,11 +198,16 @@ def bridge():
                     if e.send(BROADCAST, msg, False) is False:
                         fails += 1
                         fail_why = "False"
+                        if led is not None:
+                            led.failed(now)
                     from_pi += 1
-                    pi_t = now
+                    if led is not None:
+                        led.packet(now)
                 except OSError as err:
                     fails += 1
                     fail_why = str(err)[:20]
+                    if led is not None:
+                        led.failed(now)
         # no badge here lately: try the next channel
         quiet = last_badge is None or time.ticks_diff(now, last_badge) >= STAY_MS
         if quiet and time.ticks_diff(now, on_ch) >= HOP_MS:
@@ -188,6 +219,12 @@ def bridge():
                 pass
             on_ch = now
             last_badge = None
+        if led is not None:
+            try:
+                led.show(now, last_badge is not None and time.ticks_diff(now, last_badge) < STAY_MS,
+                         pi_t is not None and time.ticks_diff(now, pi_t) < 3000)
+            except Exception:
+                led = None
         if time.ticks_diff(now, shown) >= SHOW_MS:
             shown = now
             for m in [m for m, t in heard.items() if time.ticks_diff(now, t) > 60000]:

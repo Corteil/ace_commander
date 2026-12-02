@@ -2266,3 +2266,12 @@ what is now `ace.py` (renamed in build 50).
    canvas point), filled shapes with smooth edges, dots (stars, stardust, sparks) as fine
    points; text was already smooth. For the game (both layouts), the server and the
    spectator. Drawing cost about the same (FOLLOW ~5 ms, GRID ~12 ms).
+   **Build 193** (2026-12-02, Brian: "I have a m5stack atoms3 lite to use as a usb serial to esp
+   now bridge"): `tools/bridge/main.py` runs on the AtomS3 Lite (ESP32_GENERIC_S3). Copied with
+   `atoms3_led.py` instead of `tidal_screen.py`, it uses the Atom's button (GPIO41) to not
+   start, and its RGB LED (GPIO35) for the state: blue blinking hunting, green badges heard
+   (brighter while the computer talks), a white flicker per packet, red after a refused send.
+   Any line from the computer (INFO_ASK too) now counts as it talking, on the 2022 badge's
+   screen as well. Setup steps in `atoms3_led.py`. The Pi's `--bridge` needs no change (the
+   Atom's USB is Espressif's, 0x303A). Checked on a PC only (stand-ins for the radio, LED and
+   USB; compiled with MicroPython 1.21's mpy-cross); not yet on an Atom.

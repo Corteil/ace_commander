@@ -1,6 +1,6 @@
 """The Pi's radio link through a badge or dongle on USB (run.py --bridge [DEVICE]): a
 2024 badge running the ESP-NOW Link app (Corteil/tildagon-espnow-link), or an ESP32 with MicroPython
-running tools/bridge/main.py (Brian's 2022 badge), passes the game's packets between
+running tools/bridge/main.py (the 2022 badge, an AtomS3 Lite), passes the game's packets between
 ESP-NOW and USB serial, so a Pi, a PC or the CardputerZero plays with badges
 (plans/MULTIPLAYER.md, "the Pi on ESP-NOW through a bridge").
 
