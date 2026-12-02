@@ -502,7 +502,7 @@ class Spectator:
             if self.state_seen and match < self.match and self.match - match < 128:
                 return                      # an old STATE
             if self.state_seen and match != self.match:
-                self.say("MATCH %d" % (match + 1))
+                self.say("ROUND %d" % (match + 1))
                 self.shots = {}
                 self.lives_lost = [0] * duel.MAX_SLOTS
             self.state_seen = True

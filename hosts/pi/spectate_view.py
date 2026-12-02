@@ -659,7 +659,7 @@ class View:
         if p is not None and p.dead:
             text(ctx, "DESTROYED", 0, -20, 18, cockpit.RED)
         if s.result:
-            text(ctx, "GAME OVER" if s.final else "MATCH OVER", 0, -hh + 50, 16, cockpit.YELLOW)
+            text(ctx, "GAME OVER" if s.final else "ROUND OVER", 0, -hh + 50, 16, cockpit.YELLOW)
 
     def _draw_tag(self, ctx, p, hw, hh):
         """A small pane's caption: key, name, score, lives; DESTROYED or OUT."""

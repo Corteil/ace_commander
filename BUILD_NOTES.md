@@ -2254,3 +2254,7 @@ what is now `ace.py` (renamed in build 50).
    drawn as stardust, in FOLLOW, OVERALL and every pane, besides the nearby stardust. STRIP:
    four 4:3 player views down the right, the scores over the main view's right side. FOLLOW
    ~4 ms, GRID ~12 ms a frame here.
+   **Build 190** (2026-12-02, Brian: "in the matches with round the it should be round 1, round
+   2 .... not match 1, match 2"): every mode says ROUND on screen (ROUND 2 at the start,
+   "ROUND 1 OF 3 DONE: NEXT IN", "ROUND DRAWN", "... WIN THE ROUND", ROUND OVER), and so do
+   the spectator's feed and scoreboard. (Inside the code it is still `match`.)

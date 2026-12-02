@@ -256,7 +256,7 @@ shot("spectate_map")
 v.key(pygame.K_m)
 lines = [t for t, _, _ in spectate_panes.score_lines(M.s)]
 check("score: mode, match of rounds, time, a line per player", lines[0] == "FREE FOR ALL"
-      and lines[1].startswith("MATCH 1") and sum(1 for t in lines if t.split()[0] in
+      and lines[1].startswith("ROUND 1") and sum(1 for t in lines if t.split()[0] in
                                                   ("ANN", "BEN", "CAT", "DAN")) == 4, lines)
 v.key(pygame.K_l)
 frame(v, 3, M)

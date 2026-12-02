@@ -246,7 +246,7 @@ def score_lines(spec):
     out = []
     mode = duel.MODE_NAMES[m] if 0 <= m < len(duel.MODE_NAMES) else "?"
     of = (" OF %d" % spec.rounds) if spec.rounds else ""
-    word = "ROUND" if m == duel.DUEL else "MATCH"
+    word = "ROUND"                  # (every mode, build 190)
     out.append((mode, cockpit.WHITE, 13))
     out.append(("%s %d%s" % (word, spec.match + 1, of), cockpit.GREY, 10))
     if spec.time_limit and not duel.GUARDED[m]:
@@ -291,7 +291,7 @@ def score_lines(spec):
                                                        duel.DOCK_LIMIT),
                         cockpit.RED if spec.docked >= duel.DOCK_LIMIT else cockpit.CYAN, 10))
     if spec.result:
-        out.append(("GAME OVER" if spec.final else "MATCH OVER", cockpit.YELLOW, 12))
+        out.append(("GAME OVER" if spec.final else "ROUND OVER", cockpit.YELLOW, 12))
     return out
 
 

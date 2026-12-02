@@ -1856,7 +1856,7 @@ class Duel:
         self.match = match
         self.death_no, self.claim_no = keep
         self._respawn(g, keep_npcs=False)
-        g.say(("ROUND %d" if self.mode == DUEL else "MATCH %d") % (match + 1), 2.0)
+        g.say("ROUND %d" % (match + 1), 2.0)    # (every mode: ROUND, Brian, build 190)
         self.count_t = COUNTDOWN    # each match starts with the countdown
         if self.count_t > 0:
             g.speed = 0.0
@@ -2109,7 +2109,7 @@ class Duel:
             return (head, ("GAME OVER", 14, ck.WHITE), (self.final_text(), 13, ck.YELLOW),
                     ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
         of = (" OF %d" % self.rounds) if self.rounds else ""
-        nxt = ("MATCH %d%s DONE: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
+        nxt = ("ROUND %d%s DONE: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
                11, ck.GREY)
         if r == DRAW:
             return (("DRAW", 22, ck.WHITE), ("TIME UP" if self.time_limit() and
@@ -2143,14 +2143,14 @@ class Duel:
         """The last match's result in one line (above the game's on the final screen)."""
         r = self.result
         if r == DRAW:
-            return ("MATCH DRAWN", 14, ck.WHITE)
+            return ("ROUND DRAWN", 14, ck.WHITE)
         if r >= 10:
             s = r - 10
-            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS") + " THE MATCH", 12,
+            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS") + " THE ROUND", 12,
                     self._rgb(s))
         k = r - 1
         return ((team_label(self.mode, k) if TEAMED[self.mode] else (
-            "DEFENDERS" if k == 0 else "PIRATES")) + " WIN THE MATCH", 12,
+            "DEFENDERS" if k == 0 else "PIRATES")) + " WIN THE ROUND", 12,
             self.team_rgb(k) if TEAMED[self.mode] else CONVOY_RGB)
 
     def _rgb(self, slot):
