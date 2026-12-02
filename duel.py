@@ -2109,7 +2109,7 @@ class Duel:
             return (head, ("GAME OVER", 14, ck.WHITE), (self.final_text(), 13, ck.YELLOW),
                     ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
         of = (" OF %d" % self.rounds) if self.rounds else ""
-        nxt = ("ROUND %d%s DONE: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
+        nxt = ("ROUND %d%s: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
                11, ck.GREY)
         if r == DRAW:
             return (("DRAW", 22, ck.WHITE), ("TIME UP" if self.time_limit() and

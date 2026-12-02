@@ -228,7 +228,7 @@ gb._hurt(1000.0)
 frames(3)
 lines = [l[0] for l in db.over_lines()]
 check("match won: B out of lives: ANN WINS, match 1 of 3", da.result == 10 and db.result == 10
-      and lines[0] == "ANN WINS" and any("ROUND 1 OF 3" in l for l in lines), str(lines))
+      and lines[0] == "ANN WINS" and any(l.startswith("ROUND 1 OF 3: NEXT IN") for l in lines), str(lines))
 check("match won: one win to ANN, both know", da.wins[0] == 1 and db.wins[0] == 1 and not db.final)
 # MATCH OVER (build 187): everyone held, guns quiet, no harm till the next match
 frames(5, a_ctl=(0.5, 0.3, 1.0, True, False))
