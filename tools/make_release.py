@@ -115,6 +115,9 @@ def build_badge(v):
     for need in ("app.py", "__init__.py", "tildagon.toml", "metadata.json", "ace.mpy", "game.mpy"):
         if need not in names:
             sys.exit("%s missing from the build" % need)
+    for need in ("__init__.py", "radio.mpy"):       # the radio (net_espnow, build 197)
+        if not os.path.exists(os.path.join(out, "espnow_bridge", need)):
+            sys.exit("espnow_bridge/%s missing from the build" % need)
     stray = [n for n in names if n.endswith(".py") and n not in build_mpy.KEEP_SOURCE]
     if stray:
         sys.exit("left as source: %s" % stray)

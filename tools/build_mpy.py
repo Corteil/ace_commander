@@ -42,7 +42,8 @@ PI_MPY_CROSS = os.path.expanduser(
     "~/Code/tildagon-firmware-builds/work/2026-v2.2.1-rc1-mirror/badge-2024-software/"
     "micropython/mpy-cross/build/mpy-cross")
 BADGE_VERSION = "v1.28"
-KEEP_SOURCE = ("app.py", "__init__.py")
+KEEP_SOURCE = ("app.py", "__init__.py")     # (by name: espnow_bridge/__init__.py too)
+LIB = "espnow_bridge/"      # the espnow-bridge library's copy (build 197): the one folder taken
 ELITE = ("ship_data.py", "game_data.py")
 ELITE_EXTRA = ("elite_sfx.py",)     # Elite's sounds (tools/import_sfx.py): with --elite if made
 DERIVED = ELITE + ELITE_EXTRA       # never in a release
@@ -58,7 +59,8 @@ def release_files():
     attrs = subprocess.run(["git", "-C", REPO, "check-attr", "export-ignore", "--"] + files,
                            capture_output=True, text=True, check=True).stdout.splitlines()
     ignored = set(line.split(":")[0] for line in attrs if line.endswith(": set"))
-    return [f for f in files if f not in ignored and f not in DERIVED and "/" not in f
+    return [f for f in files if f not in ignored and f not in DERIVED
+            and ("/" not in f or (f.startswith(LIB) and f.count("/") == 1))
             and f not in ("README.md", "LICENSE")]     # not needed on the badge
 
 
@@ -108,7 +110,9 @@ def build(args):
     for f in files:
         path = os.path.join(REPO, f)
         src += os.path.getsize(path)
-        if f.endswith(".py") and f not in KEEP_SOURCE:
+        if "/" in f:
+            os.makedirs(os.path.join(out, os.path.dirname(f)), exist_ok=True)
+        if f.endswith(".py") and os.path.basename(f) not in KEEP_SOURCE:
             target = os.path.join(out, f[:-3] + ".mpy")
             r = subprocess.run(cmd + ["-march=xtensawin", "-o", target, path],
                                capture_output=True, text=True)
@@ -118,7 +122,7 @@ def build(args):
             target = os.path.join(out, f)
             shutil.copy2(path, target)
         dst += os.path.getsize(target)
-        made.append(os.path.basename(target))
+        made.append(os.path.relpath(target, out).replace(os.sep, "/"))
     print("%d files in %s: %d KB as source, %d KB built" % (len(made), out, src // 1024, dst // 1024))
     return out, made
 
@@ -130,6 +134,8 @@ def mpremote(port, *words):
 def copy(port, out, made):
     """Copy the build to the badge, remove the .py each .mpy replaces, and
     check every file's size there."""
+    for d in sorted(set(os.path.dirname(n) for n in made if "/" in n)):
+        mpremote(port, "fs", "mkdir", BADGE_DIR + d)        # fine if it is there
     for name in made:
         r = mpremote(port, "fs", "cp", os.path.join(out, name), BADGE_DIR + name)
         if r.returncode != 0:
@@ -138,12 +144,13 @@ def copy(port, out, made):
     for name in made:
         if name.endswith(".mpy"):
             mpremote(port, "fs", "rm", BADGE_DIR + name[:-4] + ".py")    # fine if it isn't there
-    r = mpremote(port, "fs", "ls", BADGE_DIR)
     sizes = {}
-    for line in r.stdout.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[0].isdigit():
-            sizes[parts[1]] = int(parts[0])
+    for d in [""] + sorted(set(os.path.dirname(n) + "/" for n in made if "/" in n)):
+        r = mpremote(port, "fs", "ls", BADGE_DIR + d)
+        for line in r.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit():
+                sizes[d + parts[1]] = int(parts[0])
     wrong = [n for n in made if sizes.get(n) != os.path.getsize(os.path.join(out, n))]
     if wrong:
         sys.exit("on the badge with the wrong size or missing: %s" % ", ".join(wrong))

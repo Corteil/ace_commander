@@ -14,3 +14,6 @@ deploy.bat export-ignore
 .gitignore export-ignore
 .gitattributes export-ignore
 BUILD_NOTES.md export-ignore
+# the espnow-bridge library's copy (build 197): the badge uses only radio.py
+espnow_bridge/pump.py export-ignore
+espnow_bridge/protocol.py export-ignore

@@ -89,7 +89,10 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   dongle (Corteil/espnow-bridge, `~/Code/espnow-bridge`; `tools/bridge/` here until build 196,
   now a pointer). Since build 196 `net_bridge.py` is that library's `host.Link` plus the
   envelope and NETWORK INFO (`hosts/pi/espnow_bridge/`, a copy: update it with espnow-bridge's
-  `tools/vendor.py hosts/pi --host --no-device`; test_pi_bridge checks it). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
+  `tools/vendor.py hosts/pi --host --no-device`; test_pi_bridge checks it). Since build 197
+  the badge's `net_espnow.py` is that library's `radio.Link` plus the envelope (`espnow_bridge/`
+  at the top, a copy: `tools/vendor.py .`; test_net_espnow checks it; the build takes that
+  one folder). Measured first: the same garbage and time a recv() (BUILD_NOTES, build 197). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
   on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
   **Builds 178-179 (spectator, Pi and PC only, plans/SPECTATOR.md):** `hosts/pi/spectate.py`
   hears a game with no ship and never sends; it reads duel.py's packet formats (a packet change
