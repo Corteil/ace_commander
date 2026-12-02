@@ -40,11 +40,47 @@ for _ in range(120):
     g.step(DT, p, r, 0.0, f, False)
     o.speed = 0.0
     fired = fired or f
+    if math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z) < fakes.BREAK_R + 100:
+        break                   # (closer, it breaks off: below)
 off = math.atan2(math.hypot(o.x, o.y), o.z)
 check("pilot: turns the target onto the nose", off < 0.1 and off < off0, "%.2f -> %.2f" % (off0, off))
 check("pilot: and fires at it", fired)
 g.objs = []
 check("pilot: nobody about: a slow turn, no fire", fakes.pilot(g)[3] is False)
+
+# ---- the pilot breaks off from a ship too close (the fakes clumped: Brian) -----------------
+def dist(o):
+    return math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z)
+
+
+g.objs = [o]
+g.set_anchor(0.0, 0.0, 0.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+g.place(o, 0.0, 50.0, 300.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+o.speed = 0.0
+mem = {}
+p, r, t, f = fakes.pilot(g, 1.0, mem)
+check("pilot: an enemy 300 ahead: away flat out, no fire", t == 1.0 and not f and mem["away"] is o,
+      (p, r, t, f))
+far = 0.0
+for _ in range(int(20 / DT)):
+    p, r, t, f = fakes.pilot(g, 1.0, mem)
+    g.step(DT, p, r, t, f, False)
+    o.speed = 0.0
+    far = max(far, dist(o))
+    if mem["away"] is None:
+        break
+check("pilot: it turns away until BREAK_END off, then hunts again",
+      mem["away"] is None and far > fakes.BREAK_END, "%.0f" % far)
+g.set_anchor(0.0, 0.0, 0.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+g.place(o, 0.0, 0.0, 1000.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+check("pilot: 1000 off and not breaking off: it attacks", fakes.pilot(g, 1.0, {})[3] is True)
+check("pilot: 1000 off while breaking off: still away", fakes.pilot(g, 1.0, {"away": o})[2] == 1.0)
+o.friend = True
+g.set_anchor(0.0, 0.0, 0.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+g.place(o, 0.0, 0.0, 300.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+check("pilot: a friend 300 ahead: away too", fakes.pilot(g, 1.0, {})[2] == 1.0)
+o.friend = False
+g.objs = []
 
 # ---- six fakes join a server, fly and fight; ROUNDS 1: GAME OVER, back to the lobby, again --
 air = Air()
