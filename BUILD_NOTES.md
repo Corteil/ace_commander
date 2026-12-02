@@ -2376,3 +2376,8 @@ what is now `ace.py` (renamed in build 50).
    - Duels launch inside the range, so the warning replaces "INCOMING MISSILE" at once
      (test_duel_combat accepts either). test_hardcore: near missile warned + destroyed, far one
      kept, one beep, no warning without an ECM, automatic ECM range. run_all passes.
+   **Release 0.10.0 fix** (2026-12-02): `tools/make_release.py` copied `build_mpy.release_files()`
+   flat into the Pi zip, so `espnow_bridge/__init__.py` (build 197) wrote over the game's
+   `__init__.py` and the zip didn't start (pi_smoke caught it); and `commit_release` copied the
+   badge build's top level with `copy2`, which can't copy the `espnow_bridge/` folder. Both keep
+   folders now.

@@ -178,7 +178,11 @@ def build_pi(v):
     shutil.rmtree(os.path.dirname(stage), ignore_errors=True)
     os.makedirs(stage)
     for f in build_mpy.release_files() + list(EXTRA):
-        shutil.copy2(os.path.join(REPO, f), stage)
+        # keep folders (espnow_bridge/, build 197): copied flat, its __init__.py
+        # wrote over the game's and the Pi zip didn't start (caught making 0.10.0)
+        dst = os.path.join(stage, f)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(os.path.join(REPO, f), dst)
     os.makedirs(os.path.join(stage, "hosts"))
     for f in git("ls-files", "hosts/pi", "hosts/cardputerzero", "hosts/fit_core.py").split():
         if "/tests/" in f:              # what git keeps, less the tests
@@ -239,7 +243,11 @@ def commit_release(v, badge):
             shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
     git("rm", "-rq", "--cached", ".", cwd=WORKTREE, check=False)
     for n in os.listdir(badge):
-        shutil.copy2(os.path.join(badge, n), WORKTREE)
+        p = os.path.join(badge, n)
+        if os.path.isdir(p):            # espnow_bridge/ (build 197)
+            shutil.copytree(p, os.path.join(WORKTREE, n))
+        else:
+            shutil.copy2(p, WORKTREE)
     git("add", "-A", cwd=WORKTREE)
     git("commit", "-q", "-m", "Ace Commander %s (compiled from main %s)\n\n"
         "The badge app as the app store installs it: built by tools/make_release.py." % (v, src),
