@@ -62,7 +62,7 @@ def dongle():
     got = b""
     while nb.frame(nb.MAC_ASK, b"") not in got:
         got += os.read(master, 100)
-    os.write(master, nb.frame(MAC, E(MAC, b"early")) + nb.frame(nb.MAC_IS, DONGLE))
+    os.write(master, nb.frame(MAC, E(MAC, b"early"), nb.IN) + nb.frame(nb.MAC_IS, DONGLE, nb.IN))
 
 
 th = threading.Thread(target=dongle)
@@ -72,7 +72,7 @@ th.join()
 assert link.id == DONGLE, link.id
 who, msg = link.recv()
 assert who == MAC and bytes(msg) == b"AMearly", (who, msg)
-os.write(master, nb.frame(nb.INFO_IS, b"\x06\x01"))
+os.write(master, nb.frame(nb.INFO_IS, b"\x06\x01", nb.IN))
 time.sleep(0.05)
 assert link.recv() == (None, None) and link.channel == 6 and link.found
 print("id: the dongle's address; a packet meanwhile kept; INFO_IS gives channel 6: ok")
@@ -96,14 +96,14 @@ except BlockingIOError:
 os.set_blocking(master, True)
 assert more == b"", more
 print("quiet for QUIET_S: INFO_ASK to the link (it shows COMPUTER: ONLINE), only then: ok")
-os.write(master, nb.frame(MAC, E(MAC, b"from a badge"))[:7])     # half a frame
+os.write(master, nb.frame(MAC, E(MAC, b"from a badge"), nb.IN)[:7])     # half a frame
 time.sleep(0.05)
 assert link.recv() == (None, None), "not yet"
 PC = b"\x09" * 6
-os.write(master, nb.frame(MAC, E(MAC, b"from a badge"))[7:]
-         + nb.frame(MAC, E(PC, b"relayed"))                       # another id, the same radio address
-         + nb.frame(MAC, b"AM\x02old badge")                       # from before the envelope
-         + nb.frame(MAC, E(DONGLE, b"echo")))                      # our own
+os.write(master, nb.frame(MAC, E(MAC, b"from a badge"), nb.IN)[7:]
+         + nb.frame(MAC, E(PC, b"relayed"), nb.IN)                       # another id, the same radio address
+         + nb.frame(MAC, b"AM\x02old badge", nb.IN)                       # from before the envelope
+         + nb.frame(MAC, E(DONGLE, b"echo"), nb.IN))                      # our own
 time.sleep(0.05)
 who, msg = link.recv()
 assert who == MAC and bytes(msg) == b"AMfrom a badge", (who, msg)
@@ -111,7 +111,31 @@ who, msg = link.recv()
 assert who == PC and bytes(msg) == b"AMrelayed", (who, msg)
 assert link.recv() == (None, None), "the old one and our own skipped"
 assert link.version_issues() == (1, 0), link.version_issues()
+os.write(master, nb.frame(nb.MAC_ASK, b"") + b">>> \r\n" + nb.frame(MAC, E(MAC, b"after echo"), nb.IN))
+time.sleep(0.05)
+who, msg = link.recv()
+assert who == MAC and bytes(msg) == b"AMafter echo", (who, msg)
+print("build 196: a link at its REPL echoing our '>' lines: skipped: ok")
+lines = [t for t, k in link.net_info()]
+assert "CHANNEL: 6 (BADGES FOUND)" in lines and lines[0] == "LINK: BADGE LINK (USB)", lines
+ser = link.ser
+link.ser, link.lost_t = None, time.time()   # (the bridge restarted: being opened again)
+lines = [t for t, k in link.net_info()]
+assert "LINK RESTARTING: WAITING" in lines, lines
+link.ser = ser
+print("NETWORK INFO: the channel; LINK RESTARTING while the bridge is opened again: ok")
 link.close()
 os.close(master)
 print("recv: the envelope's id is the sender, half frames waited for, old flagged, own skipped: ok")
+# build 196: hosts/pi/espnow_bridge/ is espnow-bridge's own (tools/vendor.py --check)
+import subprocess   # noqa: E402
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+VENDOR = os.path.join(os.path.dirname(REPO), "espnow-bridge", "tools", "vendor.py")
+if os.path.exists(VENDOR):
+    r = subprocess.run([sys.executable, VENDOR, os.path.dirname(HERE), "--check", "--host",
+                        "--no-device"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    print("espnow_bridge/ is the library's own (vendor.py --check): ok")
+else:
+    print("skip: espnow_bridge/ against the library (no ../espnow-bridge checkout)")
 print("ALL PI BRIDGE TESTS PASSED")

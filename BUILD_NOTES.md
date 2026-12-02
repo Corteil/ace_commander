@@ -2301,3 +2301,19 @@ what is now `ace.py` (renamed in build 50).
    kills 46 -> 21 (before, many were close-range and ramming). Tests: an enemy 300 ahead
    (away, no fire), away until BREAK_END then hunting, a friend too; the nose test stops at
    BREAK_R. Not yet watched with a badge in the game.
+   **Build 196** (2026-12-02, Brian: "yes, start parts 1 and 2", espnow-bridge's step 3):
+   - `hosts/pi/net_bridge.py` is espnow-bridge's `host.Link` (library 0.1.1, a copy in
+     `hosts/pi/espnow_bridge/`: `tools/vendor.py hosts/pi --host --no-device`) plus the game's
+     parts: the envelope, the version check, NETWORK INFO. Same interface (id, send, send_raw,
+     recv, recv_raw, net_info, version_issues, stop_dongle, close). New from the library: a
+     bridge that restarts (a badge reset, ESP-NOW Link started again) is opened again by name
+     (NETWORK INFO says LINK RESTARTING: WAITING meanwhile), and a link at its REPL echoing our
+     ">" lines isn't read as packets (only "<" lines are taken).
+   - `tools/bridge/` is a pointer (README.md) to Corteil/espnow-bridge, whose `dongle/`
+     replaced it; run.py's and run_cz.py's `--bridge` help say so.
+   - Tests: test_pi_bridge's pretend dongle sends "<" lines (as real bridges do; the old
+     reader took both); new: an echoed ">" line skipped, NETWORK INFO while restarting, and
+     `vendor.py --check` against an espnow-bridge checkout beside this one. tests/run_all.py
+     passes. On devices (no game yet): `net_bridge.Link` on the AtomS3 and on ESP-NOW Link
+     0.2.0 (64e833721138) gives the address, protocol 1 and the NETWORK INFO lines; `auto`
+     finds the Atom first.
