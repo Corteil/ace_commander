@@ -2244,3 +2244,13 @@ what is now `ace.py` (renamed in build 50).
    badge's packets at the Pi 12-16 a second (under 1 before), 143 hits and 12 kills by the
    badge counted; the badge ran ~79 ms a frame. The next limit: the link sends ~73 packets a
    second to the radio (7 fakes want ~105), so fakes updated ~10 times a second.
+   **Build 188** (2026-12-02, Brian: "in the server app the ships are visible through each
+   other"): `cockpit.SOLID_SHIPS` (off: the badge, which saves the fill) fills each ship black
+   under its lines, so a nearer ship hides a farther one (objects are drawn far to near); the
+   Pi's spectator and server turn it on. Test: a ship in front of another hides its lines.
+   **Build 189** (2026-12-02, Brian: "the star fields should cover the whole of their view, and
+   the strip the ship views should be 4:3 ratio like an old tv"): the spectator's views have a
+   sky: 1,500 distant stars all round (directions only: turning moves them, flying doesn't),
+   drawn as stardust, in FOLLOW, OVERALL and every pane, besides the nearby stardust. STRIP:
+   four 4:3 player views down the right, the scores over the main view's right side. FOLLOW
+   ~4 ms, GRID ~12 ms a frame here.

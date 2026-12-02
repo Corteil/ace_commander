@@ -1145,11 +1145,14 @@ def _world(ctx, g):
 
 
 SHOW_NAMES = True   # Options > NAMES (build 164): HIDDEN leaves only a flag carrier's *FLAG*
+SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one hides a farther
+                        # one (the objects are drawn far to near); off on the badge (it costs
+                        # a fill a ship), on for the Pi's spectator and server (build 188)
 
 
 def _draw_obj(ctx, g, o):
     """One object, with another player's name under it and its laser if firing."""
-    drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb)
+    drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN, SOLID_SHIPS)
     label = o.label
     if label and not SHOW_NAMES:    # names hidden: only who has a flag
         label = "*FLAG*" if label.endswith("*FLAG*") else None

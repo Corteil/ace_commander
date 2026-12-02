@@ -34,12 +34,16 @@ from ctx_pygame import Ctx
 duel = spectate.duel
 game = spectate.game
 cockpit = spectate.importlib.import_module(spectate.PKG + ".cockpit")
+cockpit.SOLID_SHIPS = True  # (build 188: ships hide each other, Brian: "visible through each other")
 
 FOLLOW_BACK = 900.0         # the follow camera: this far behind the ship
 FOLLOW_UP = 40.0            # and this far above: nearly level (Brian), so a laser fired straight
                             # ahead looks it, not climbing to the horizon as from the game's
                             # higher chase view (cockpit.CHASE_UP)
 EASE = 6.0                  # the camera catches up at this rate (1/s): smooth at 15 poses a second
+STARS_N = 1500              # distant stars all round (directions only): every view has a sky
+                            # (build 189, Brian: "the star fields should cover the whole of their view")
+STAR_FAR = 50000            # drawn as stardust this far off (only their direction matters)
 DUST_N = 80                 # stardust round the camera, fixed in the world, so motion is seen
 DUST_R = 1600.0
 BEAM_LEN = 3000.0           # another player's laser, aimed at nobody: this far ahead
@@ -114,6 +118,12 @@ class Scene:
         rnd = self.rnd = random.Random(178)
         self.clouds = {}            # id(spectator's boom) -> (boom, dot velocities)
         self.dust = [[rnd.uniform(-DUST_R, DUST_R) for _ in range(3)] for _ in range(DUST_N)]
+        self.stars = []             # unit directions, even over the sphere
+        for _ in range(STARS_N):
+            z = rnd.uniform(-1.0, 1.0)
+            a = rnd.uniform(0.0, 2 * math.pi)
+            r = math.sqrt(1.0 - z * z)
+            self.stars.append((r * math.cos(a), r * math.sin(a), z))
 
     def _ship_bp(self):
         g = self.g
@@ -201,7 +211,7 @@ class Scene:
             objs.append(o)
         objs.sort(key=lambda o: -o.z)       # far ones first
         g.objs = objs
-        g.dust = self._dust(cam) if dust else []
+        g.dust = (self._dust(cam) if dust else []) + self._stars(cam, hw, hh)
         cockpit.VIEW_HW, cockpit.VIEW_HH = int(hw), int(hh)
         cockpit._draw_world(ctx, g)
         self._draw_beams(ctx, cam_p)
@@ -229,6 +239,24 @@ class Scene:
             out.append([int(a.x + x * w[0] + y * w[3] + z * w[6]),
                         int(a.y + x * w[1] + y * w[4] + z * w[7]),
                         int(a.z + x * w[2] + y * w[5] + z * w[8])])
+        return out
+
+    def _stars(self, cam, hw, hh):
+        """The distant stars in view, in the camera's frame (as stardust, far off): turning
+        moves them, flying doesn't."""
+        m = cam.m
+        kx = (hw + 4) / cockpit.FOCAL
+        ky = (hh + 4) / cockpit.FOCAL
+        out = []
+        f = STAR_FAR
+        for dx, dy, dz in self.stars:
+            z = dx * m[6] + dy * m[7] + dz * m[8]
+            if z <= 0.05:
+                continue
+            x = dx * m[0] + dy * m[1] + dz * m[2]
+            y = dx * m[3] + dy * m[4] + dz * m[5]
+            if -kx * z < x < kx * z and -ky * z < y < ky * z:
+                out.append([int(x * f), int(y * f), int(z * f)])
         return out
 
     def _cam_point(self, x, y, z):
@@ -376,8 +404,9 @@ def pad_key(button):
 
 LAYOUTS = ("MAIN", "STRIP", "GRID")  # L cycles: the main view alone; with each player down
                                     # the side and the scores; four FOLLOW panes, map, scores
-STRIP_W = 0.28              # the strip's share of the width (MAIN + STRIP)
-STRIP_PANES = 0.62          # its players' share of the height, the scores under them
+STRIP_ASPECT = 4.0 / 3.0    # the strip's player views: 4:3, like an old TV (Brian, build 189),
+                            # four down the right; the scores over the main view's right side
+SCORE_W = 0.36              # (that share of the main view)
 GRID_W = 0.74               # the grid's share of the width, the map and scores beside it
 TEXT_MIN = 1.1              # small panes: text no smaller than at this scale
 HINT = "1-4 FOLLOW  O OVERALL  M MAP  L LAYOUT  A DIRECTOR"
@@ -513,13 +542,11 @@ class View:
             return [("main", None, R(0, 0, w, h))]
         slots = sorted(self.spec.roster)[:4]
         if self.layout == "STRIP":
-            sw = int(w * STRIP_W)
-            out = [("main", None, R(0, 0, w - sw, h))]
-            ph = int(h * STRIP_PANES / 4)
+            ph = h // 4
+            pw = int(ph * STRIP_ASPECT)
+            out = [("main", None, R(0, 0, w - pw, h))]
             for i, s in enumerate(slots):
-                out.append(("follow", s, R(w - sw, i * ph, sw, ph)))
-            top = ph * 4
-            out.append(("score", None, R(w - sw, top, sw, h - top)))
+                out.append(("follow", s, R(w - pw, i * ph, pw, ph)))
             return out
         gw = int(w * GRID_W)            # GRID
         out = []
@@ -572,6 +599,12 @@ class View:
                 self._draw_tag(ctx, p, hw, hh)
         else:
             self._draw_main(ctx, hw, hh)
+            if self.layout == "STRIP":      # the scores over the main view's right side
+                w, h = surf.get_size()
+                sw = int(w * SCORE_W)
+                sub = surf.subsurface(pygame.Rect(w - sw, 0, sw, h))
+                sctx, shw, shh = self._ctx(sub)
+                spectate_panes.draw_score(sctx, s, shw, shh, hint=HINT if shw > 120 else None)
 
     def _draw_main(self, ctx, hw, hh):
         s = self.spec

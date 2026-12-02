@@ -174,6 +174,51 @@ ms = (time.perf_counter() - t0) * 1000 / 30
 print("     (a FOLLOW frame, 960x540: %.1f ms)" % ms)
 check("frame time: under 20 ms (30 a second with room for the other panes later)", ms < 20, ms)
 
+# ---- build 188: ships hide each other (Brian: "visible through each other") ----------------
+check("solid: the spectator turns SOLID_SHIPS on", cockpit.SOLID_SHIPS)
+sc = sv.Scene(M.s, pkg.ace.SHIPS)
+cam_ = sv.Camera()
+cam_.pos = (0.0, 0.0, 0.0)
+st = sc._stars(cam_, (W / 2) / (H / sv.VIEW), sv.VIEW / 2.0)
+xs = [p[0] * cockpit.FOCAL / p[2] for p in st]
+ys = [p[1] * cockpit.FOCAL / p[2] for p in st]
+hw_ = (W / 2) / (H / sv.VIEW)
+check("stars: a sky in every direction, across the whole view",
+      len(st) > 60 and min(xs) < -hw_ * 0.8 and max(xs) > hw_ * 0.8
+      and min(ys) < -sv.VIEW * 0.4 and max(ys) > sv.VIEW * 0.4, (len(st), min(xs), max(xs)))
+from ctx_pygame import Ctx as _Ctx  # noqa: E402
+g2 = game.Game(pkg.ace.SHIPS)
+g2.set_anchor(0.0, 0.0, 0.0, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+bp = g2.types["COBRA MK III"]
+near = game.Obj(bp, "player", 0.0, 0.0, 0.0)
+far = game.Obj(bp, "player", 0.0, 0.0, 0.0)
+side = [0.0, 0, -1.0, 0, 1.0, 0, 1.0, 0, 0]     # seen side on: its whole length shows
+g2.place(near, 0.0, 0.0, 700.0, side)
+g2.place(far, 0.0, 0.0, 1100.0, side)
+near.rgb, far.rgb = (1, 0.25, 0.2), (0.3, 0.55, 1)
+g2.objs = [far, near]                           # far first, as the views sort them
+g2.dust, g2.booms, g2.beam, g2.lock, g2.space = [], [], 0, None, None
+
+
+def blue_inside():
+    surf.fill((0, 0, 0))
+    cockpit._draw_world(_Ctx(surf, H / float(sv.VIEW)), g2)
+    n = 0
+    for x in range(W // 2 - 60, W // 2 + 60, 2):
+        for y in range(H // 2 - 8, H // 2 + 8, 2):
+            c = surf.get_at((x, y))
+            if c.b > 150 and c.r < 120:         # the far (blue) ship's lines
+                n += 1
+    return n
+
+
+cockpit.SOLID_SHIPS = False
+see_through = blue_inside()
+cockpit.SOLID_SHIPS = True
+hidden = blue_inside()
+check("solid: the far ship's lines hidden behind the near one", hidden < see_through / 3,
+      (see_through, hidden))
+
 # ---- build 180: OVERALL, the map, the scoreboard, the layouts, the director ----------------
 M = Match(duel.FFA, 4, seed=11)
 v = sv.View(M.s, pkg.ace.SHIPS, surf)
@@ -216,8 +261,14 @@ check("score: mode, match of rounds, time, a line per player", lines[0] == "FREE
 v.key(pygame.K_l)
 frame(v, 3, M)
 kinds = [k for k, _, _ in v.panes()]
-check("layout: L to STRIP: the main view, four players, the scores", v.layout == "STRIP"
-      and kinds == ["main", "follow", "follow", "follow", "follow", "score"], kinds)
+check("layout: L to STRIP: the main view and four players down the side", v.layout == "STRIP"
+      and kinds == ["main", "follow", "follow", "follow", "follow"], kinds)
+r4 = v.panes()[1][2]
+check("strip: each player's view 4:3, like an old TV", abs(r4.w / float(r4.h) - 4.0 / 3) < 0.03,
+      (r4.w, r4.h))
+mr = v.panes()[0][2]
+check("strip: the scores drawn over the main view's right side",
+      lit(mr.right - int(mr.w * sv.SCORE_W) + 4, 4, mr.right - 4, 120) > 40)
 r = v.panes()[1][2]
 check("strip: a player's pane drawn", lit(r.x + 2, r.y + 2, r.right - 2, r.bottom - 2) > 50)
 shot("spectate_strip")
