@@ -489,8 +489,9 @@ def main(argv=None):
     ap.add_argument("--log-keys", action="store_true", help="print every key and the button it becomes")
     ap.add_argument("--frames", type=int, default=None, help="stop after this many frames")
     ap.add_argument("--bridge", metavar="DEVICE", nargs="?", const="auto", default=None,
-                    help="MULTIPLAYER with badges, over ESP-NOW through a USB dongle running "
-                         "tools/bridge/main.py; found by itself, or name it (e.g. /dev/ttyACM1; Windows COM3). "
+                    help="MULTIPLAYER with badges, over ESP-NOW through a badge running ESP-NOW Link "
+                         "or espnow-bridge's USB dongle (Corteil/espnow-bridge); found by itself, "
+                         "or name it (e.g. /dev/ttyACM1; Windows COM3). "
                          "With --duel too: badges and the network in one game, this Pi relaying")
     ap.add_argument("--wide", dest="wide", action="store_true", default=True,
                     help="in the Elite layout, the badge's screens use the window's width, hints in one row "

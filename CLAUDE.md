@@ -85,8 +85,11 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   through a 2024 badge running ESP-NOW Link (its own repo, `~/Code/espnow_link`,
   Corteil/tildagon-espnow-link; `hosts/pi/net_bridge.py`, hex lines on USB), and `--bridge --duel`
   relays badges and computers into one game (`hosts/pi/net_relay.py`, one relay a game).
-  `tools/bridge/` is the same link for an ESP32 on stock MicroPython (the 2022 badge, since
-  restored to its own firmware; an M5Stack AtomS3 Lite since build 193, `atoms3_led.py`). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
+  The same link for an ESP32 on stock MicroPython (an M5Stack AtomS3 Lite) is espnow-bridge's
+  dongle (Corteil/espnow-bridge, `~/Code/espnow-bridge`; `tools/bridge/` here until build 196,
+  now a pointer). Since build 196 `net_bridge.py` is that library's `host.Link` plus the
+  envelope and NETWORK INFO (`hosts/pi/espnow_bridge/`, a copy: update it with espnow-bridge's
+  `tools/vendor.py hosts/pi --host --no-device`; test_pi_bridge checks it). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
   on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
   **Builds 178-179 (spectator, Pi and PC only, plans/SPECTATOR.md):** `hosts/pi/spectate.py`
   hears a game with no ship and never sends; it reads duel.py's packet formats (a packet change
