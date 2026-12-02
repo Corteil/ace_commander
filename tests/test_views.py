@@ -170,6 +170,13 @@ for view in range(4):
     assert ((game.VIEW_NAMES[view] + " VIEW") in ctx.texts) == (view != 0), (view, ctx.texts)
 print("drawing: ok")
 
+# no yellow message on a view change (build 199): only the grey label
+g = flight()
+g.msg = ""
+g.set_view(2)
+assert "VIEW" not in str(getattr(g, "msg", "")), g.msg
+print("no view message: ok")
+
 # the stardust: rushes away from the rear, streams past the sides
 g = flight()
 g.dust = [[100, 0, 400]]

@@ -84,6 +84,33 @@ g2 = flight(True)
 assert not g2.fire_ecm() and g2.msg == "NO ECM", g2.msg
 print("hardcore manual ECM: ok")
 
+# ---- the ECM's range (build 200, Brian): a pulse reaches only missiles within ECM_RANGE,
+# by hand or by itself; a missile coming into range warns (by hand) with one beep
+g = flight(True)
+g.ecm = True
+near = put(g, "MISSILE", "missile", 0, 0, game.ECM_RANGE - 300)
+far = put(g, "MISSILE", "missile", 0, 0, game.ECM_RANGE + 2000)
+near.t = far.t = 8.0
+g.sounds[:] = []
+run(g, DT * 2)
+assert g.msg == "MISSILE IN ECM RANGE" and g.sounds.count("beep") == 1, (g.msg, g.sounds)
+assert near.ecm_warned and not far.ecm_warned
+run(g, DT * 4)
+assert g.sounds.count("beep") == 1, "one beep per missile, not every frame"
+assert g.fire_ecm() and near.dead and not far.dead, "the pulse stops at ECM_RANGE"
+g = flight(True)        # no ECM fitted: no warning
+put(g, "MISSILE", "missile", 0, 0, 1000).t = 8.0
+run(g, DT * 2)
+assert g.msg != "MISSILE IN ECM RANGE", g.msg
+g = flight(False)       # by itself: fires when one comes in, the far one survives
+g.ecm = True
+near = put(g, "MISSILE", "missile", 0, 0, game.ECM_RANGE - 300)
+far = put(g, "MISSILE", "missile", 0, 0, game.ECM_RANGE + 2000)
+near.t = far.t = 8.0
+run(g, DT * 2)
+assert near.dead and not far.dead and g.msg == "ECM", g.msg
+print("ECM range + warning: ok")
+
 # ---- hardcore missiles: arm, lock, fire; unarm; not armed = no launch
 g = flight(True)
 t = target(g)

@@ -374,7 +374,7 @@ per assist; `Game.rules` is standard by default and `ace.py` gives a flight `Gam
 starts. **Build 74 (Brian): HARDCORE and LEVEL are picked on the NEW COMMANDER page and then fixed;
 only DEBUG > COMMANDER (LEVEL, HARDCORE; in flight at once) changes them.** `Commander.hardcore` is in
 the save (`ace._hardcore()`); a save from before has None and takes options.json's old "hardcore"
-(`old_hardcore`). No HARDCORE line in Options/Settings any more. Practice's own is `p_hardcore`. Built so far: manual ECM (`Game.fire_ecm`; E key, or both speed buttons together) and armed
+(`old_hardcore`). No HARDCORE line in Options/Settings any more. Practice's own is `p_hardcore`. Built so far: manual ECM (`Game.fire_ecm`; E key, or both speed buttons together; a pulse reaches only missiles within `ECM_RANGE`, as the automatic one does, and an enemy missile inside it shows "MISSILE IN ECM RANGE" with one beep: build 200) and armed
 missiles (`Game.arm_missile` / `unarm_missile`; T / U keys, D arms then fires; lock builds only while
 armed). Tests: `tests/test_hardcore.py` (needs no Elite files). Mass lock (all modes, `Game._massed`, `MASS_LOCK_K` 2 radii): the local jump drive drops out near the
 planet or sun, "MASS LOCKED"; the station's mass is its safe zone, which is kept (the planet's sphere
@@ -393,8 +393,8 @@ in Elite; lock follows the view's crosshair). Whole-number exact. Stardust is a 
 view (`Game.lasers`, `set_laser(kind, view)`; `Game.laser` is the current view's, None if none: "NO LASER", no
 crosshair); `Commander.lasers` (save key "lasers", old saves load) with `laser` still the front one. The shop
 (`equipment.buy(..., mount)`): D on Equip ship picks the view, a new laser refunds only that view's old one.
-SHIP CONFIG has a LASER line for each view (none is possible except at the front). A view change shows
-"REAR VIEW" etc. and a grey label while not looking ahead. Change it: top in-flight menu `VIEW: FRONT`
+SHIP CONFIG has a LASER line for each view (none is possible except at the front). While not looking ahead a grey label
+shows "REAR VIEW" etc. (no yellow message on a change: build 199). Change it: top in-flight menu `VIEW: FRONT`
 (second line; C or right the next view, left back, and the menu stays open: Brian, 2026-11-16), number
 keys 1-4 (the keyboard plan's f0-f3: front, rear, left, right), V for the next. Docking computer forces the
 front view. Tests: `tests/test_views.py`. Tufty: `DUST_X` (the wider view) isn't used by `view_dust` yet.
