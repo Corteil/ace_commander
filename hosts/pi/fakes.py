@@ -12,7 +12,8 @@ simple pilot, to try bigger games without that many badges or computers.
 
 The pilot: the nearest enemy (a player, or one of the host's pirates) rolled to the top of
 the view, the nose pulled up to it, the laser fired when it is in the sights; cruise at
-half speed. Destroyed, it comes back as any player does. After a game it goes back to the
+half speed. Any ship (a friend too) nearer than BREAK_R: it turns away from it at full
+throttle, not firing, until it is BREAK_END off, so the fakes don't clump (Brian). Destroyed, it comes back as any player does. After a game it goes back to the
 lobby and joins again. Every REPORT_EVERY seconds it prints what it sees: packets a second
 out and in, the loop's time, each fake's state.
 
@@ -42,6 +43,8 @@ FIRE_RANGE = 3000.0
 STEER = 2.5                 # control per radian off
 CRUISE = 0.5                # throttle while hunting
 TURN_SLOW = 0.7             # further off the nose than this: slow down to turn tighter
+BREAK_R = 600.0             # a ship nearer than this: turn away from it (ramming: ~200)
+BREAK_END = 1500.0          # ... until it is this far off
 NAMES = ("ALFA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT", "GOLF", "HOTEL",
          "INDIA", "JULIETT", "KILO", "LIMA", "MIKE", "NOVEMBER", "OSCAR", "PAPA")
 
@@ -68,26 +71,50 @@ def _clamp(v):
     return -1.0 if v < -1.0 else (1.0 if v > 1.0 else v)
 
 
-def pilot(g, k=1.0):
-    """(pitch, roll, throttle, fire) for Game g: at the nearest enemy, as described above.
-    k: this pilot's own touch (0.7-1.3): how hard it turns and how fast it cruises, so two
-    fakes don't chase each other round the same circle for ever; it slows in a hard turn
-    (a tighter circle) to get inside the other's."""
-    best, t = None, None
-    for o in g.objs:
-        if o.dead or o.kind not in ("player", "ship", "npc") or getattr(o, "friend", False):
-            continue
-        d = o.x * o.x + o.y * o.y + o.z * o.z
-        if best is None or d < best:
-            best, t = d, o
-    if t is None:
-        return 0.0, 0.3, CRUISE, False          # nobody about: a slow turn
-    x, y, z = t.x, t.y, t.z
-    roll = _clamp(STEER * k * math.atan2(x, y if (y or x) else 1.0))   # the target to the top
+def _aim(x, y, z, k):
+    """(pitch, roll, off) to bring the point (x, y, z), in our view, onto the nose: rolled
+    to the top, then the nose pulled up to it; off = how far off the nose (radians)."""
+    roll = _clamp(STEER * k * math.atan2(x, y if (y or x) else 1.0))   # the point to the top
     off = math.atan2(math.hypot(x, y), z)       # how far off the nose
     pitch = _clamp(STEER * k * off) if abs(math.atan2(x, y)) < 0.6 or off > 1.2 else 0.0
     pitch *= min(1.0, k)                        # (some pull less hard)
-    fire = off < FIRE_CONE and z < FIRE_RANGE and z > 0
+    return pitch, roll, off
+
+
+def pilot(g, k=1.0, mem=None):
+    """(pitch, roll, throttle, fire) for Game g: at the nearest enemy, as described above.
+    k: this pilot's own touch (0.7-1.3): how hard it turns and how fast it cruises, so two
+    fakes don't chase each other round the same circle for ever; it slows in a hard turn
+    (a tighter circle) to get inside the other's. mem: a dict kept between calls (a Fake's
+    own) for the ship it is turning away from; without it, it breaks off only inside BREAK_R."""
+    best, t = None, None
+    near, n = None, None
+    for o in g.objs:
+        if o.dead or o.kind not in ("player", "ship", "npc"):
+            continue
+        d = o.x * o.x + o.y * o.y + o.z * o.z
+        if near is None or d < near:
+            near, n = d, o
+        if getattr(o, "friend", False):
+            continue
+        if best is None or d < best:
+            best, t = d, o
+    away = mem.get("away") if mem is not None else None
+    if away is not None and (away.dead or away not in g.objs
+                             or away.x * away.x + away.y * away.y + away.z * away.z
+                             > BREAK_END * BREAK_END):
+        away = None
+    if away is None and n is not None and near < BREAK_R * BREAK_R:
+        away = n
+    if mem is not None:
+        mem["away"] = away
+    if away is not None:                        # too close: the opposite way, flat out
+        pitch, roll, off = _aim(-away.x, -away.y, -away.z, k)
+        return pitch, roll, 1.0, False
+    if t is None:
+        return 0.0, 0.3, CRUISE, False          # nobody about: a slow turn
+    pitch, roll, off = _aim(t.x, t.y, t.z, k)
+    fire = off < FIRE_CONE and t.z < FIRE_RANGE and t.z > 0
     throttle = -1.0 if off > TURN_SLOW else min(1.0, CRUISE * k)
     return pitch, roll, throttle, fire
 
@@ -169,6 +196,7 @@ class Fake:
         self.start_at = start_at        # hosting: start when this many players are in
         self.g = None
         self.touch = random.uniform(0.7, 1.3)   # this pilot's own (pilot's k)
+        self.mem = {}           # the pilot's own (the ship it is turning away from)
         if host_mode is not None:
             self.d.host(host_mode)
 
@@ -227,7 +255,7 @@ class Fake:
                 d.leave()               # the host went: look again
             return
         g = self.g
-        pitch, roll, throttle, fire = (0.0, 0.0, 0.0, False) if d.frozen() else pilot(g, self.touch)
+        pitch, roll, throttle, fire = (0.0, 0.0, 0.0, False) if d.frozen() else pilot(g, self.touch, self.mem)
         g.step(dt, pitch, roll, throttle, fire, False)
         d.flight_step(g, dt)
         if d.ended is not None:         # the game is over for us: the lobby again

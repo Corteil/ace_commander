@@ -2293,3 +2293,11 @@ what is now `ace.py` (renamed in build 50).
    Pi 14 a second (0.1.2: 12-16); the badge's 10 kills. Once, the Pi's write to the Atom
    timed out (`net_bridge.py`'s 50 ms `write_timeout`, warned once): nothing lost.
    Details: espnow-bridge's CLAUDE.md, "Confirmed on devices".
+   **Build 195** (2026-12-02, Brian: "the ai ships are clumping, they don't avoid each other"):
+   fakes.py's pilot breaks off: any ship (a friend too) nearer than `BREAK_R` (600; ramming is
+   ~200) and it turns away from it flat out, not firing, until it is `BREAK_END` (1500) off
+   (the Fake's `mem` keeps which ship). Measured here (4 fakes on a server, 3 x 60 s, pretend
+   radio): each fake's nearest ship median 235 -> 1734, under 300 in 54% -> 7% of frames;
+   kills 46 -> 21 (before, many were close-range and ramming). Tests: an enemy 300 ahead
+   (away, no fire), away until BREAK_END then hunting, a friend too; the nose test stops at
+   BREAK_R. Not yet watched with a badge in the game.
