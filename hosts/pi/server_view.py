@@ -192,12 +192,12 @@ class ServerApp:
         for x0, fn in ((0, self._draw_setup), (half, self._draw_lobby)):
             sub = surf.subsurface(pygame.Rect(x0, 0, w - half if x0 else half, h))
             scale = h / float(VIEW)
-            ctx = Ctx(sub, scale)
+            ctx = spectate_view.hd_ctx(sub, scale)
             ctx.text_k = max(1.0, spectate_view.TEXT_MIN / scale)
             fn(ctx, sub.get_width() / 2.0 / scale, h / 2.0 / scale)
         pygame.draw.line(surf, spectate_view.EDGE, (half, 8), (half, h - 8))
         if self.view.esc_waiting():
-            cockpit.text(Ctx(surf, h / float(VIEW)), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
+            cockpit.text(spectate_view.hd_ctx(surf, h / float(VIEW)), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
                          cockpit.YELLOW)
 
     def _draw_setup(self, ctx, hw, hh):
@@ -291,7 +291,7 @@ class ServerApp:
         """Over the views: the countdown, the E prompt, the hint."""
         surf = self.view.window
         w, h = surf.get_size()
-        ctx = Ctx(surf, h / float(VIEW))
+        ctx = spectate_view.hd_ctx(surf, h / float(VIEW))
         d = self.srv.duel
         if self.srv.flying and d.count_t > 0:
             cockpit.text(ctx, str(int(d.count_t + 0.999)), 0, -10, 48, cockpit.YELLOW)

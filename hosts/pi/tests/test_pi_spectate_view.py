@@ -18,6 +18,7 @@ import pygame               # noqa: E402
 
 import spectate_view as sv  # noqa: E402
 import spectate_panes      # noqa: E402
+sv.HD = True                # (the views as the shortcuts run them, --hd)
 netplay = spectate.netplay
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None

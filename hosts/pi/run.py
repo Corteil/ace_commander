@@ -132,12 +132,13 @@ class Host:
     screen. The window can be any size: everything scales to fit."""
 
     def __init__(self, scale=2, full=None, save_dir=None, debug=False, log_keys=False, layout=None,
-                 sound=False, duel=None, wide=False, pad="auto", bridge=None):
+                 sound=False, duel=None, wide=False, pad="auto", bridge=None, hd=False):
         pygame.init()
         # --wide: in the Elite layout the badge's whole-frame screens (docked, the title,
         # the in-flight screens) are fitted to the window (fit_pygame): its width used,
         # the hints in one row along the bottom, the game's wide pages (config.wide)
         self.wide = wide
+        self.hd = hd                # --hd (build 192): thin anti-aliased lines, fine dots
         self.fitter = None
         if wide:
             import fit_pygame
@@ -251,6 +252,10 @@ class Host:
             self.screen = pygame.Surface((size, size))
             self.ctx = Ctx(self.screen, s)
             self.mask = self._round_mask(size)
+        if self.hd:                 # HD: the screen's own pixels (ctx_pygame.Ctx.hd)
+            import spectate_view
+            self.ctx.hd = True
+            self.ctx.line_k = max(1.0 / 1.5, s * spectate_view.HD_LINE_K)
         self.flight.fit()
 
     def toggle_layout(self):
@@ -498,6 +503,9 @@ def main(argv=None):
     ap.add_argument("--duel", type=int, nargs="?", const=47001, default=None, metavar="PORT",
                     help="MULTIPLAYER on the title screen: up to four players over UDP broadcast (two windows "
                          "on one Pi, or two computers on one network); PORT default 47001")
+    ap.add_argument("--hd", action="store_true",
+                    help="HD drawing: thin anti-aliased lines and fine dots at the screen's own "
+                         "pixels (the game, the server and the spectator)")
     ap.add_argument("--players", type=int, default=None, metavar="N",
                     help="players a multiplayer game takes (default 4, as the badges); for tests "
                          "with fakes.py: every computer in the game must use the same N")
@@ -515,6 +523,8 @@ def main(argv=None):
         faulthandler.enable()       # a hard crash (in SDL, say) still prints where it was
         ace = load_game(data_dir(), args.debug)
         import server_view          # build 184: the spectator hosts (setup + lobby first)
+        import spectate_view
+        spectate_view.HD = args.hd
         try:
             link = radio()
         except Exception as e:      # no link badge plugged in: the network only, if it was on
@@ -527,7 +537,7 @@ def main(argv=None):
         return
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,
-         pad=args.pad, bridge=args.bridge).run(args.frames)
+         pad=args.pad, bridge=args.bridge, hd=args.hd).run(args.frames)
 
 
 if __name__ == "__main__":

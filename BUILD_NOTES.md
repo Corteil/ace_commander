@@ -2260,3 +2260,9 @@ what is now `ace.py` (renamed in build 50).
    the spectator's feed and scoreboard. (Inside the code it is still `match`.)
    **Build 191** (2026-12-02, Brian: "the round x of x: done does not need done"): the result
    line reads "ROUND 1 OF 3: NEXT IN 10".
+   **Build 192** (2026-12-02, Brian: "the server screens can use HD gfxs", then "also for the
+   normal game as well"): `run.py --hd` (a flag, in all three shortcuts now): `Ctx.hd` draws at
+   the screen's own pixels: anti-aliased lines 1 px at 540p, 2 at 1080p (`HD_LINE_K` 0.3 per
+   canvas point), filled shapes with smooth edges, dots (stars, stardust, sparks) as fine
+   points; text was already smooth. For the game (both layouts), the server and the
+   spectator. Drawing cost about the same (FOLLOW ~5 ms, GRID ~12 ms).

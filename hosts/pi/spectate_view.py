@@ -409,6 +409,20 @@ STRIP_ASPECT = 4.0 / 3.0    # the strip's player views: 4:3, like an old TV (Bri
 SCORE_W = 0.36              # (that share of the main view)
 GRID_W = 0.74               # the grid's share of the width, the map and scores beside it
 TEXT_MIN = 1.1              # small panes: text no smaller than at this scale
+HD_LINE_K = 0.3             # HD (build 192, Brian: "the server screens can use HD gfxs"): lines this
+                            # many screen pixels per canvas point (1 px at 540p, 2 px at 1080p)
+
+
+HD = False                  # run.py --hd turns it on (a flag in the shortcut, not a default)
+
+
+def hd_ctx(surf, scale):
+    """A Ctx for the views: in HD (HD) thin anti-aliased lines, smooth shapes, fine dots."""
+    ctx = Ctx(surf, scale)
+    if HD:
+        ctx.hd = True
+        ctx.line_k = max(1.0 / 1.5, scale * HD_LINE_K)
+    return ctx
 HINT = "1-4 FOLLOW  O OVERALL  M MAP  L LAYOUT  A DIRECTOR"
 EDGE = (60, 60, 70)
 
@@ -569,13 +583,13 @@ class View:
         if self.esc_waiting():
             w, h = self.window.get_size()
             scale = h / float(VIEW)
-            cockpit.text(Ctx(self.window, scale), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
+            cockpit.text(hd_ctx(self.window, scale), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
                          cockpit.YELLOW)
 
     def _ctx(self, surf):
         w, h = surf.get_size()
         scale = h / float(VIEW)
-        ctx = Ctx(surf, scale)
+        ctx = hd_ctx(surf, scale)
         ctx.text_k = max(1.0, TEXT_MIN / scale)     # small panes: readable text
         return ctx, w / 2.0 / scale, h / 2.0 / scale
 

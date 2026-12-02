@@ -47,6 +47,8 @@ class Ctx:
         self.labels = None      # {"C": "A", ...}: the hints name a pad's buttons (relabel)
         self.line_k = scale     # line widths: times this (the Elite layout draws thinner lines)
         self.text_k = 1.0       # text sizes: times this too (a small screen's host makes it bigger)
+        self.hd = False         # HD (the spectator and server, build 192): thin anti-aliased lines,
+                                # smooth-edged shapes, fine dots, at the screen's own pixels
 
     # ---- state ------------------------------------------------------------
     def save(self):
@@ -140,6 +142,11 @@ class Ctx:
         if sh and sh[0] == "rect":
             _, x, y, w, h = sh
             (ax, ay), (bx, by) = self._p(x, y), self._p(x + w, y + h)
+            rw, rh = abs(bx - ax), abs(by - ay)
+            if self.hd and rw < 4 and rh < 4:   # a dot (stars, dust, sparks): a fine point
+                cx, cy = (ax + bx) / 2, (ay + by) / 2
+                rw, rh = max(1.0, rw * 0.5), max(1.0, rh * 0.5)
+                ax, ay, bx, by = cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2
             r = pygame.Rect(round(min(ax, bx)), round(min(ay, by)),
                             max(1, round(abs(bx - ax))), max(1, round(abs(by - ay))))
             t.fill(col, r)
@@ -152,6 +159,8 @@ class Ctx:
         for pts in self.paths:
             if len(pts) > 2:
                 pygame.draw.polygon(t, col, pts)
+                if self.hd:
+                    pygame.draw.aalines(t, col, True, pts)  # smooth edges
         return self._done(t)
 
     def stroke(self):
@@ -172,7 +181,12 @@ class Ctx:
                 pygame.draw.circle(t, col, self._p(x, y), max(1, r * self.s), w)
         for pts in self.paths:
             if len(pts) > 1:
-                pygame.draw.lines(t, col, False, pts, w)
+                if self.hd and w <= 2:      # anti-aliased: one line, or two side by side
+                    pygame.draw.aalines(t, col, False, pts)
+                    if w == 2:
+                        pygame.draw.aalines(t, col, False, [(x + 0.7, y + 0.7) for x, y in pts])
+                else:
+                    pygame.draw.lines(t, col, False, pts, w)
         return self._done(t)
 
     # ---- text -------------------------------------------------------------

@@ -180,5 +180,12 @@ pygame.quit()
 # the next start comes up as it was left
 h = run.Host(scale=2, save_dir=save)
 assert h.layout == "elite" and not h.full
+assert not h.ctx.hd, "no HD without --hd"
+# --hd (build 192): thin anti-aliased lines in either layout, and a frame still draws
+for lay in ("elite", "badge"):
+    h = run.Host(scale=2, save_dir=save, layout=lay, hd=True)
+    assert h.ctx.hd and h.ctx.line_k < h.scale, (lay, h.ctx.line_k, h.scale)
+    h.run(3)
+print("ok   --hd: the game in HD, both layouts")
 pygame.quit()
 print("ALL PI ELITE TESTS PASSED")
