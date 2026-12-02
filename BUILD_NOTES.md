@@ -2275,3 +2275,11 @@ what is now `ace.py` (renamed in build 50).
    screen as well. Setup steps in `atoms3_led.py`. The Pi's `--bridge` needs no change (the
    Atom's USB is Espressif's, 0x303A). Checked on a PC only (stand-ins for the radio, LED and
    USB; compiled with MicroPython 1.21's mpy-cross); not yet on an Atom.
+   **Build 194** (2026-12-02, Brian: "apply the 0.1.2 fix to the bridge"): `tools/bridge/main.py`
+   takes ESP-NOW Link 0.1.2's fix (Corteil/tildagon-espnow-link, branch usb-lines): USB read a
+   whole line at a time (`readline`, not a byte at a time until empty), and each pass shares
+   the loop: at most `RADIO_MAX` (32) packets from the radio to USB and `USB_LINES` (24) lines
+   from USB to the radio; lines over `LINE_MAX` (600) are skipped. So the 8-player load
+   (~10 KB/s of lines from the Pi) can't starve the badges' packets on the 2022 badge or the
+   AtomS3 Lite. Checked on a PC only (stand-ins: 40 packets and 30 lines queued went 32 / 24,
+   then 8 / 8; compiled with MicroPython 1.21's mpy-cross); not yet measured on a device.

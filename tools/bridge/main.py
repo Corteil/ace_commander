@@ -46,6 +46,11 @@ MAC_ASK = b"MAC?!!"     # the Pi asks our radio address (its id in the game) ...
 MAC_IS = b"MAC=!!"      # ... answered from this address
 INFO_ASK = b"INFO?!"    # the Pi asks the channel ...
 INFO_IS = b"INFO=!"     # ... answered: channel, found (0 / 1)
+LINE_MAX = 600          # a longer line from the Pi is junk
+RADIO_MAX = 32          # each pass: at most this many packets from the radio to USB,
+USB_LINES = 24          # and this many lines from USB to the radio, so neither side starves
+                        # the other (build 194, as ESP-NOW Link 0.1.2: reading USB a byte at a
+                        # time until it was empty, ~10 KB/s of lines left the radio unread)
 BUTTONS = (2, 1, 6, 9)  # the 2022 badge's A, B, front and joystick centre
 try:
     import atoms3_led       # the AtomS3 Lite: its LED, and its own button
@@ -107,7 +112,6 @@ def bridge():
     inp = sys.stdin.buffer
     poll = select.poll()
     poll.register(inp, select.POLLIN)
-    buf = bytearray()
     heard = {}              # badge address -> when last heard (ms)
     to_pi = from_pi = 0     # packets passed each way
     fails = 0               # sends the radio refused
@@ -153,8 +157,10 @@ def bridge():
 
     while True:
         now = time.ticks_ms()
-        # the radio to USB: every packet heard, with who sent it, as a "<" line of hex
-        while e.any():
+        # the radio to USB: each packet heard, with who sent it, as a "<" line of hex
+        for _ in range(RADIO_MAX):
+            if not e.any():
+                break
             mac, msg = e.recv(0)
             if msg:
                 out.write(b"<" + hexlify(bytes(mac) + msg) + b"\n")
@@ -163,16 +169,13 @@ def bridge():
                 to_pi += 1
                 if led is not None:
                     led.packet(now)
-        # USB to the radio: ">" lines of hex, a byte at a time while there are any
-        while poll.poll(0):
-            c = inp.read(1)
-            if c != b"\n":
-                if len(buf) < 600:
-                    buf += c
-                continue
-            line = bytes(buf).strip()
-            buf = bytearray()
-            if len(line) < 13 or line[:1] != b">":
+        # USB to the radio: ">" lines of hex. Whole lines (the Pi writes each at once):
+        # readline is ~4x cheaper than a byte at a time (measured on a badge, ESP-NOW Link 0.1.2)
+        n = USB_LINES
+        while n and poll.poll(0):
+            n -= 1
+            line = inp.readline().strip()
+            if len(line) < 13 or len(line) > LINE_MAX or line[:1] != b">":
                 continue
             try:
                 raw = unhexlify(line[1:])
