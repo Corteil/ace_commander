@@ -2361,3 +2361,7 @@ what is now `ace.py` (renamed in build 50).
      the same view; the pair is reused; another buffer gets its own view. run_all passes.
    - Played on 7c4fad against the Pi through the AtomS3 (`run.py --bridge`): a duel, "seems
      fine" (Brian).
+   **Build 199** (2026-12-02, Brian: "when changing view, the yellow messages saying left
+   view, right view are not required"): `Game.set_view` no longer calls `say()`, so a view
+   change flashes no yellow message; the grey "LEFT VIEW" etc. label at the top while not
+   looking ahead stays. test_views checks no message is set. run_all passes.

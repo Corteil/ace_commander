@@ -797,7 +797,8 @@ class Game:
         self.lock = None
         self.lock_t = 0.0
         self.locked = False
-        self.say(VIEW_NAMES[view] + " VIEW", 1.0)
+        # no yellow "LEFT VIEW" message (build 199, Brian: "not required"):
+        # the grey label at the top says which view while not looking ahead
         return True
 
     def next_view(self):
