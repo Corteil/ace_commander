@@ -266,6 +266,16 @@ for k, v in SAVED.items():
         sys.modules.pop(k, None)
     else:
         sys.modules[k] = v
+# build 197: espnow_bridge/ is espnow-bridge's own (its tools/vendor.py --check)
+import subprocess   # noqa: E402
+VENDOR = os.path.join(os.path.dirname(os.path.dirname(HERE)), "espnow-bridge", "tools", "vendor.py")
+if os.path.exists(VENDOR):
+    r = subprocess.run([sys.executable, VENDOR, os.path.dirname(HERE), "--check"],
+                       capture_output=True, text=True)
+    check("espnow_bridge/ is the library's own (vendor.py --check)", r.returncode == 0,
+          (r.stdout + r.stderr).strip())
+else:
+    print("skip: espnow_bridge/ against the library (no ../espnow-bridge checkout)")
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))
     sys.exit(1)

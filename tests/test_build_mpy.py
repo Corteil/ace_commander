@@ -29,6 +29,9 @@ code = [n for n in os.listdir(REPO) if n.endswith(".py") and n not in ("ship_dat
 for n in code:
     want = n if n in ("app.py", "__init__.py") else n[:-3] + ".mpy"
     assert want in names, ("missing", want)
+assert os.path.exists(os.path.join(out, "espnow_bridge", "radio.mpy")), "the radio (build 197)"
+assert os.path.exists(os.path.join(out, "espnow_bridge", "__init__.py"))
+assert not os.path.exists(os.path.join(out, "espnow_bridge", "pump.mpy")), "the badge needs only radio"
 src = sum(os.path.getsize(os.path.join(REPO, n)) for n in code)
 built = sum(os.path.getsize(os.path.join(out, n)) for n in names if n.endswith((".mpy", ".py")))
 assert built < src * 0.5, (built, src)

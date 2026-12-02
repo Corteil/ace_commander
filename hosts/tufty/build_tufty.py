@@ -41,7 +41,8 @@ BADGE_ONLY = ("app.py", "platform_tildagon.py", "bench.py", "i2s_sound.py")
 def game_files(elite):
     sys.path.insert(0, os.path.join(REPO, "tools"))
     import build_mpy
-    files = [f for f in build_mpy.release_files() if f.endswith(".py") and f not in BADGE_ONLY]
+    files = [f for f in build_mpy.release_files() if f.endswith(".py") and f not in BADGE_ONLY
+             and not f.startswith(build_mpy.LIB)]          # (the radio: the badge's only)
     if elite:
         files += [f for f in ELITE if os.path.exists(os.path.join(REPO, f))]
     return sorted(set(files))

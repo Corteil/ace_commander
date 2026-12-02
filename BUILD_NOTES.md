@@ -2317,3 +2317,23 @@ what is now `ace.py` (renamed in build 50).
      passes. On devices (no game yet): `net_bridge.Link` on the AtomS3 and on ESP-NOW Link
      0.2.0 (64e833721138) gives the address, protocol 1 and the NETWORK INFO lines; `auto`
      finds the Atom first.
+   **Build 197** (2026-12-02, Brian: "carry on", espnow-bridge's step 3, the last part):
+   `net_espnow.py`'s Link is espnow-bridge's `radio.Link` (a copy in `espnow_bridge/`:
+   espnow-bridge's `tools/vendor.py .`; tests/test_net_espnow.py checks it) plus the game's
+   parts: the envelope made once for send, the player id from it in recv (a loop, not the
+   recursion), other versions noted, NETWORK INFO. The radio code was the same already
+   (radio.py came from this file), so nothing about the radio changes.
+   - Measured first, as this file says (garbage, build 108): on badge 7c4fad, from the REPL,
+     both compiled with the badge's mpy-cross, 10,000 recv() calls each with game-shaped
+     packets arriving at 100 a second (the Pi through espnow-bridge's AtomS3), ~3,800 read:
+     old 332 us a call, 39.8 bytes of garbage a call (104.8 a packet read); new 341 us,
+     39.9 bytes (104.5). The same garbage; +9 us a call is within the noise (the warm-up
+     runs went the other way). (The ~105 bytes a packet is the envelope's, in both: one
+     to look at another day.)
+   - The build takes the one folder: `build_mpy.py` (LIB: files under espnow_bridge/, its
+     __init__.py kept as source; --copy makes the folder and checks sizes there),
+     make_release.py checks espnow_bridge/radio.mpy is in the badge build, build_tufty.py
+     leaves it out (no ESP-NOW there). `.gitattributes`: pump.py and protocol.py stay in
+     the repo (for vendor.py --check) but out of releases (the badge uses only radio).
+   - test_pi_relay loads net_espnow.py in a package rooted at the repo (its relative import).
+     tests/run_all.py passes.

@@ -22,7 +22,11 @@ import net_relay    # noqa: E402
 if not hasattr(time, "ticks_ms"):       # MicroPython's, for net_espnow
     time.ticks_ms = lambda: int(time.monotonic() * 1000)
     time.ticks_diff = lambda a, b: a - b
-_spec = importlib.util.spec_from_file_location("net_espnow", os.path.join(ROOT, "net_espnow.py"))
+import types         # noqa: E402
+_pkg = types.ModuleType("ace_badge")    # (net_espnow imports .espnow_bridge since build 197:
+_pkg.__path__ = [ROOT]                  # a package rooted at the repo, as on the badge)
+sys.modules["ace_badge"] = _pkg
+_spec = importlib.util.spec_from_file_location("ace_badge.net_espnow", os.path.join(ROOT, "net_espnow.py"))
 net_espnow = importlib.util.module_from_spec(_spec)     # the badge's (its envelope rules only)
 _spec.loader.exec_module(net_espnow)
 
