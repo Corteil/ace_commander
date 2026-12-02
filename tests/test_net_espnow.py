@@ -46,6 +46,7 @@ class Radio:
         self.peers = set()
         self.starts = 0
         self.sent = []
+        self.stats_calls = 0
 
 
 RADIO = Radio()
@@ -77,7 +78,11 @@ class ESPNow:
         RADIO.sent.append(bytes(msg))
 
     def stats(self):
+        RADIO.stats_calls += 1
         return (len(RADIO.sent), 0, 0, RADIO.rx, 0)
+
+    def any(self):
+        return bool(RADIO.buf)
 
     def irecv(self, timeout=None):
         if not RADIO.buf:
@@ -85,6 +90,10 @@ class ESPNow:
         p = RADIO.buf.pop(0)
         if p == "half":
             raise ValueError("ESPNow.recv(): buffer error")
+        if p[0] == "static":    # as the badge's irecv: the same buffer every time, written into
+            mac, data, buf = p[1], p[2], p[3]
+            buf[:] = data       # (same length here: CPython won't resize a buffer with views)
+            return [mac, buf]
         return p
 
 
@@ -236,6 +245,25 @@ async def main():
     check("version_issues: one older, one newer", link.version_issues() == (1, 1), str(link.version_issues()))
     arrive_raw(b"J" * 6, b"not the game's")
     check("junk skipped, not counted", link.recv() == (None, None) and link.version_issues() == (1, 1))
+
+    # build 198: no garbage. An empty read doesn't ask stats() (a new tuple each time);
+    # a packet in the radio's one buffer gets a view made once per length; the pair is reused
+    n0 = RADIO.stats_calls
+    for _ in range(5):
+        link.recv()
+    check("empty reads: no stats() call", RADIO.stats_calls == n0, str(RADIO.stats_calls - n0))
+    BUF = bytearray(len(env(b"S" * 6, b"pose-1")[1]))
+    for word in (b"pose-1", b"pose-2"):
+        RADIO.buf.append(("static", b"S" * 6, env(b"S" * 6, word)[1], BUF))
+        RADIO.rx += 1
+    first = link.recv()
+    v1, who1, text1 = first[1], first[0], bytes(first[1])
+    second = link.recv()
+    check("the same buffer, the same length: the same view, made once", second[1] is v1
+          and text1 == b"AMpose-1" and bytes(second[1]) == b"AMpose-2" and who1 == b"S" * 6)
+    check("the pair is reused (read it before the next recv)", second is first)
+    arrive(b"T" * 6, b"other buffer")
+    check("another buffer: a view of it", rcv(link) == (b"T" * 6, b"other buffer") and link.buf is not BUF)
 
     link.close()
     await asyncio.sleep(0)
