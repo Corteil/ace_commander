@@ -2238,3 +2238,9 @@ what is now `ace.py` (renamed in build 50).
      reads USB a byte at a time in Python until none are left, and the Pi's hex lines were
      ~6,000-10,000 bytes a second, so the radio-to-USB side starved. 4 players (~4,000 bytes a
      second) got through. Not the game's scoring.
+   ESP-NOW Link 0.1.2 (its own repo, branch usb-lines, 2026-12-02): reads whole USB lines
+   (readline, measured on a badge 7.2 us a byte against 27) and shares each pass (24 lines
+   from USB, 32 packets from the radio). Rerun of 8 players through it, on 64e83372252c: the
+   badge's packets at the Pi 12-16 a second (under 1 before), 143 hits and 12 kills by the
+   badge counted; the badge ran ~79 ms a frame. The next limit: the link sends ~73 packets a
+   second to the radio (7 fakes want ~105), so fakes updated ~10 times a second.
