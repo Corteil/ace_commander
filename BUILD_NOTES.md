@@ -2283,3 +2283,13 @@ what is now `ace.py` (renamed in build 50).
    (~10 KB/s of lines from the Pi) can't starve the badges' packets on the 2022 badge or the
    AtomS3 Lite. Checked on a PC only (stand-ins: 40 packets and 30 lines queued went 32 / 24,
    then 8 / 8; compiled with MicroPython 1.21's mpy-cross); not yet measured on a device.
+   **Builds 193 / 194: the dongle moved** (2026-12-02) to Corteil/espnow-bridge (`dongle/`,
+   on that repo's library: `radio`, `pump`, protocol 1), which supersedes `tools/bridge/` here.
+   Its first run on Brian's AtomS3 Lite (MicroPython v1.29.0), with badge 7c4fad: the duel with
+   `hosts/pi/run.py --bridge` worked (both saw each other, hits counted, NETWORK INFO showed
+   the channel), the LED as described above. 8 players (7 fakes, `fakes.py -n 7 --players 8`,
+   the badge hosting FREE FOR ALL with `config.max_players = 8`, 300 s): 111 sends a second
+   to the radio (0.1.2: ~73, its limit), 0 refused, no lines lost; the badge's packets at the
+   Pi 14 a second (0.1.2: 12-16); the badge's 10 kills. Once, the Pi's write to the Atom
+   timed out (`net_bridge.py`'s 50 ms `write_timeout`, warned once): nothing lost.
+   Details: espnow-bridge's CLAUDE.md, "Confirmed on devices".
