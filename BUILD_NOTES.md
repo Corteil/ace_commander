@@ -2337,3 +2337,27 @@ what is now `ace.py` (renamed in build 50).
      the repo (for vendor.py --check) but out of releases (the badge uses only radio).
    - test_pi_relay loads net_espnow.py in a package rooted at the repo (its relative import).
      tests/run_all.py passes.
+   **Build 198** (2026-12-02, Brian: "trim the envelope garbage"): `net_espnow.recv()` makes
+   no garbage. Where it came from (read in the firmware's modespnow.c and espnow.py, then
+   measured): `stats()` makes a 5-item tuple (32 bytes) and was called on every empty read
+   (each frame ends with one); `open_env` made a memoryview and a slice of it (16 + 16) and
+   the result a tuple (16) for every packet. `irecv()` itself makes none (its buffer and the
+   peer table's addresses are reused).
+   - espnow-bridge 0.1.2 `radio.recv`: `any()` first (no allocation); `stats()` only when
+     something is in the buffer, still reading only whole packets (build 161).
+   - `net_espnow.recv`: the view past the envelope is made once per packet length and kept
+     (the radio's buffer is `espnow.ESPNow._data[1]`, the same bytearray every time, its
+     memory never moving; another buffer clears the views); the pair is one reused list
+     (duel._hear reads each packet at once and copies what it keeps). `open_env` stays for
+     the version notes (and test_pi_relay).
+   - Measured on badge 7c4fad (old = build 197, both compiled, alternating in one script):
+     garbage per empty read 32 bytes -> 0; with packets at 100 a second ~33 bytes a call ->
+     ~2-10 bytes a packet (a `stats()` when packets wait). Time: new faster in every pair
+     (idle 44-493 against 1720-1865 us a call): on that badge's big heap (~1.9 MB after the
+     game) each allocation is slow, a `stats()` ~1.2 ms. The times wander from run to run
+     (not understood); `gc.disable()` for long loops made every allocation slower still,
+     so timings there were taken with gc on.
+   - Tests: test_net_espnow: empty reads ask no `stats()`; the same buffer and length give
+     the same view; the pair is reused; another buffer gets its own view. run_all passes.
+   - Played on 7c4fad against the Pi through the AtomS3 (`run.py --bridge`): a duel, "seems
+     fine" (Brian).

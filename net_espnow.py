@@ -62,6 +62,9 @@ class Link(radio.Link):
     def __init__(self, channel=CHANNEL):
         self.mismatch = {}      # address -> (ms, newer): players on another version
         self.ids = {}           # radio address -> the player id last heard from it
+        self.got = [None, None] # what recv() returns, reused: no tuple per packet
+        self.views = {}         # packet length -> its view of the radio's buffer (below)
+        self.buf = None         # ... which buffer they are of
         radio.Link.__init__(self, channel)
         self.out = bytearray(HEAD + 250)    # the envelope, made once
         self.out[0] = VERSION
@@ -107,15 +110,42 @@ class Link(radio.Link):
             self.fails += 1     # a full send queue: the next pose will do
 
     def recv(self):
-        """(sender's player id, packet) or (None, None). The packet is a buffer the
-        radio reuses: copy what you keep. Another version, or not the game's: skipped."""
+        """(sender's player id, packet) or (None, None). The packet is a view of a buffer
+        the radio reuses, and the pair itself is reused: read it (or copy what you keep)
+        before the next recv(). Another version, or not the game's: skipped.
+
+        No garbage per packet (build 198; it was ~50 bytes, and an empty read 32): the
+        radio's irecv() gives the same buffer every time (espnow.ESPNow._data[1], whose
+        length is set for each packet; its memory never moves), so the view past the
+        envelope is made once for each packet length and kept (the game has a few); the
+        id is kept by radio address (open_env); the pair is one list."""
         while True:
             r = radio.Link.recv(self)
             if r[0] is None:
                 return r
-            got = open_env(r, self.mismatch, self.ids)
-            if got is not None:
-                return got
+            msg = r[1]
+            n = len(msg)
+            if not (n >= HEAD + 2 and msg[0] == VERSION and msg[HEAD] == 0x41
+                    and msg[HEAD + 1] == 0x4D):
+                open_env(r, self.mismatch, self.ids)    # another version is noted
+                continue
+            mac = r[0]
+            ident = self.ids.get(mac)
+            if ident is None or not _same(ident, msg):
+                ident = bytes(memoryview(msg)[1:HEAD])
+                self.ids[mac] = ident
+            if msg is not self.buf:     # (another buffer: views of the old one are no use)
+                self.buf = msg
+                self.views = {}
+            v = self.views.get(n)
+            if v is None:
+                v = memoryview(msg)[HEAD:]
+                if len(self.views) < 32:
+                    self.views[n] = v
+            got = self.got
+            got[0] = ident
+            got[1] = v
+            return got
 
     def version_issues(self):
         """(older, newer): players heard lately on another version of the game."""
