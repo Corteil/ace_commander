@@ -230,9 +230,23 @@ lines = [l[0] for l in db.over_lines()]
 check("match won: B out of lives: ANN WINS, match 1 of 3", da.result == 10 and db.result == 10
       and lines[0] == "ANN WINS" and any("MATCH 1 OF 3" in l for l in lines), str(lines))
 check("match won: one win to ANN, both know", da.wins[0] == 1 and db.wins[0] == 1 and not db.final)
+# MATCH OVER (build 187): everyone held, guns quiet, no harm till the next match
+frames(5, a_ctl=(0.5, 0.3, 1.0, True, False))
+check("match over: both held (no controls), stopped", da.frozen() and db.frozen()
+      and ga.speed == 0.0 and gb.speed == 0.0 and ga.beam == 0)
+import struct as _st        # noqa: E402
+e0 = ga.shield + ga.hull
+da.link.inbox.append((db.link.id, _st.pack(duel.HIT_FMT, netplay.MAGIC, duel.HIT_PKT, da.slot,
+                                           db.slot, 16 * 40)))
+ga._hurt(30.0)              # (a pirate's laser or a missile in its own game)
+frames(2)
+check("match over: a hit, a laser or a missile does no harm", ga.shield + ga.hull == e0,
+      "%.1f -> %.1f" % (e0, ga.shield + ga.hull))
 a_moved = math.dist(ga.world_pose()[:3], (0, 0, -1000))
-frames(int(duel.RESULT_FOR / DT) + 5)
+frames(int(duel.RESULT_FOR / DT) - 2)   # (7 frames of it used above)
 check("round 2: B at its end", math.dist(gb.world_pose()[:3], (0, 0, 1000)) < 80 and not gb.over)
+check("round 2: not held any more, harm again (the cheat's god as it was)", not da.frozen()
+      and not ga.god and not gb.god)
 check("round 2: A back at its end too", a_moved > 200 and math.dist(ga.world_pose()[:3], (0, 0, -1000)) < 80,
       "A had moved %.0f; now %.0f off" % (a_moved, math.dist(ga.world_pose()[:3], (0, 0, -1000))))
 check("round 2: A's loadout fresh (shields, energy, missiles, ECM)",

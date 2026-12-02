@@ -2222,3 +2222,19 @@ what is now `ace.py` (renamed in build 50).
    - Tests: hosts/pi/tests/test_pi_fakes.py (the pilot aims and fires; four fakes join a
      server, fight, GAME OVER, rejoin; a fake host starts its game).
    - duel.mpy 35,894 bytes.
+   **Build 187** (2026-12-02, Brian: "i did not get any kills, want to make sure that not a
+   bug", then "both": freeze on MATCH OVER, and prove the link limit):
+   - MATCH OVER holds everyone, as the countdown does: `Duel.frozen()` covers the result
+     screen (ace gives no controls), speed 0, guns quiet; held ships come to no harm (HIT
+     ignored, the Game's god flag while held for pirates, missiles and ramming, the
+     cheat's own setting put back after, `_hold`).
+   - fakes.py `--verbose` (every hit a fake takes, every kill the host scores) and, over the
+     link badge, packets a second sent to the radio and heard from badges.
+   - Badge tests (Brian playing on 7c4fad, the link on 64e83372252c): the 4-player rerun
+     scored as it should (the badge "TEST" won match 1 with 10 kills; its own screen said
+     YOU DESTROYED x12, YOU WIN, YOUR KILLS 10). The 8-player run's 0 kills: the badge's
+     packets hardly reached the Pi (under one a second, even in the lobby), so the fakes never
+     heard its hits and the host dropped it after 10 s. Cause, from ESP-NOW Link's code: it
+     reads USB a byte at a time in Python until none are left, and the Pi's hex lines were
+     ~6,000-10,000 bytes a second, so the radio-to-USB side starved. 4 players (~4,000 bytes a
+     second) got through. Not the game's scoring.

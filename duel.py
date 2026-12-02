@@ -498,6 +498,8 @@ class Duel:
         self.hslot = 0          # the host's slot in a game: always 0
         self.served = False     # a server's game (we are its server or a guest): its slot 0 has no ship
         self.count_t = 0.0      # the countdown before a match (COUNTDOWN), while > 0
+        self.held = False       # our ship held (frozen()): harmless meanwhile (_hold)
+        self.god_was = False
         self.teams = [0, 1, 0, 1, 0]    # in a game: each slot's team (MAX_SLOTS)
         self.roster = {}        # in a game: slot -> Player, everyone but us
         self.by_id = {}         # and id -> Player
@@ -1228,7 +1230,7 @@ class Duel:
         p.t = 0.0
         if kind == HIT_PKT and len(msg) >= struct.calcsize(HIT_FMT):
             _, _, to, src, d = struct.unpack_from(HIT_FMT, msg, 0)
-            if to == self.slot and not g.over:
+            if to == self.slot and not g.over and not self.frozen():   # (held: no harm)
                 g._hurt(d / 16.0)
                 self.last_by = p.slot if src != NPC_SRC else NPC_SRC
                 self.last_by_t = 0.0
@@ -2250,6 +2252,9 @@ class Duel:
             self.notice_t = NOTICE_FOR
         self.ended = None
         if g is not None:
+            if self.held:
+                g.god = self.god_was
+            self.held = False
             g.quiet = False
             g.anchor = None
             g.net = None
@@ -2286,6 +2291,7 @@ class Duel:
         self._hear()
         if self.ended is not None or g.anchor is None:
             return
+        self._hold(g)
         host = self.hosting()
         if self.count_t <= 0:           # (the match's clock waits for the countdown)
             self.mtime += dt
@@ -2362,6 +2368,9 @@ class Duel:
                 self.match = (self.match + 1) & 0xFF
                 self._new_match(g)
                 self.state_t = 0.0
+            elif self.result_t > 0:     # MATCH OVER: held where we are, guns quiet
+                g.speed = 0.0
+                g.beam = 0
         if host:
             self._host_step(g, dt)
         else:
@@ -2386,8 +2395,21 @@ class Duel:
             g.say(str(now), 1.0)
 
     def frozen(self):
-        """True while the countdown holds every ship (ace gives the flight no controls)."""
-        return self.count_t > 0
+        """True while every ship is held (ace gives the flight no controls): the countdown,
+        and a match's result screen (build 187, Brian: no fighting on MATCH OVER)."""
+        return self.count_t > 0 or (self.result != 0 and self.result_t > 0)
+
+    def _hold(self, g):
+        """Held ships come to no harm: the game's own god flag while held (pirates' lasers,
+        missiles, ramming), the cheat's own setting put back after."""
+        held = self.frozen()
+        if held != self.held:
+            self.held = held
+            if held:
+                self.god_was = g.god
+                g.god = True
+            else:
+                g.god = self.god_was
 
     def _host_step(self, g, dt):
         m = self.mode

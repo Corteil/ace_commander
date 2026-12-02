@@ -242,8 +242,8 @@ def through(i, z_from, z_to, x=0.0):
     g_.speed = g_.max_speed
     for _ in range(400):
         M.fly(1, {i: (0.0, 0.0, 1.0, False, False)})
-        if (wpos(g_)[2] - z_to) * nz > 0:
-            break
+        if (wpos(g_)[2] - z_to) * nz > 0 or M.d[0].result:
+            break               # (a match won: everyone held on MATCH OVER, build 187)
     g_.speed = 0.0
 
 

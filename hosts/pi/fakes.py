@@ -100,6 +100,8 @@ class Mux:
         self.link = link
         self.envelope = envelope
         self.subs = []
+        self.outside = 0            # packets heard from radios that aren't ours (badges)
+        self.sent = 0
 
     def sub(self):
         s = _Sub(self, os.urandom(self.envelope.ID_LEN))
@@ -111,11 +113,14 @@ class Mux:
             who, msg = self.link.recv()
             if msg is None:
                 return
+            if not any(bytes(who) == s.id for s in self.subs):
+                self.outside += 1
             for s in self.subs:
                 if bytes(who) != s.id:
                     s.inbox.append((bytes(who), bytes(msg)))
 
     def send(self, sub, msg):
+        self.sent += 1
         self.link.send_raw(self.envelope.wrap(sub.id, msg))
         for s in self.subs:
             if s is not sub:
@@ -167,6 +172,32 @@ class Fake:
         if host_mode is not None:
             self.d.host(host_mode)
 
+    def watch(self):
+        """--verbose: print every laser hit this fake takes (and from whom) and every kill
+        its game hears of, with names, to check scoring."""
+        d, duel = self.d, self.duel_m
+        import struct
+        hear, killed = d._hear_game, d._killed
+
+        def _hear_game(host, kind, msg):
+            if kind == duel.HIT_PKT and d.flying and len(msg) >= struct.calcsize(duel.HIT_FMT):
+                _, _, to, src, dmg = struct.unpack_from(duel.HIT_FMT, msg, 0)
+                p = d.by_id.get(bytes(host))
+                if to == d.slot:
+                    print("  HIT  %s took %.1f from %s (slot %s, says src %d)" % (
+                        d.name, dmg / 16.0, p.name if p else "?", p.slot if p else "?", src), flush=True)
+            return hear(host, kind, msg)
+
+        def _killed(victim, by):
+            if d.hosting():
+                print("  KILL %s (slot %d) by %s (slot %s)  scores before %s" % (
+                    d._name(victim), victim, d._name(by) if by < duel.MAX_SLOTS else
+                    ("PIRATES" if by == duel.NPC_SRC else "NOBODY"), by,
+                    d.scores[:1 + len(d.roster)]), flush=True)
+            return killed(victim, by)
+
+        d._hear_game, d._killed = _hear_game, _killed
+
     def state(self):
         d = self.d
         if d.flying:
@@ -210,7 +241,7 @@ def make_links(args, n, envelope):
     if args.bridge:
         import net_bridge
         mux = Mux(net_bridge.Link(args.bridge), envelope)
-        return [mux.sub() for _ in range(n)], mux.link
+        return [mux.sub() for _ in range(n)], mux
     import net_udp
     return [net_udp.Link(args.duel) for _ in range(n)], None
 
@@ -232,6 +263,8 @@ def main(argv=None):
                     help="players a game takes (default 4, as the badges); every computer in the "
                          "game must use the same (run.py --players)")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this long (0: Ctrl-C)")
+    ap.add_argument("--verbose", action="store_true",
+                    help="print every hit a fake takes and every kill the host scores")
     args = ap.parse_args(argv)
     mods = load(args.players)
     duel = mods[1]
@@ -250,6 +283,9 @@ def main(argv=None):
         hm = host_mode if i == 0 else None
         fakes.append(Fake(mods, link, name, colour, join=args.join if i else args.join,
                           host_mode=hm, start_at=args.start_at or args.n))
+    if args.verbose:
+        for f in fakes:
+            f.watch()
     if host_mode is not None:           # the others join the first fake's game
         for f in fakes[1:]:
             f.join_name = fakes[0].d.name
@@ -276,6 +312,10 @@ def main(argv=None):
                 print("%5.0fs  out %4.0f/s  in %5.0f/s (all fakes)  loop %4.1f ms  %s" % (
                     b - t0, out / span, inn / span, 1000.0 * busy / max(1, frames),
                     "  ".join("%s:%s" % (f.d.name, f.state()) for f in fakes)), flush=True)
+                if real is not None:        # over the link badge: what it carries
+                    print("        link badge: sent %.0f/s to the radio, heard %.0f/s from badges" % (
+                        real.sent / span, real.outside / span), flush=True)
+                    real.sent = real.outside = 0
                 h = fakes[0].d
                 if h.flying and h.hosting():     # the host's score
                     print("        scores %s  match %d" % (
@@ -298,7 +338,7 @@ def main(argv=None):
         if close is not None:
             close()
     if real is not None:
-        real.close()
+        real.link.close()
 
 
 if __name__ == "__main__":
