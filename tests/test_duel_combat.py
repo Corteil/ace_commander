@@ -141,7 +141,9 @@ mb = [o for o in gb.objs if o.kind == "missile"]
 ma = [o for o in ga.objs if o.kind == "pmissile"]
 check("missile: B has an incoming missile, A a copy", len(mb) == 1 and len(ma) == 1 and ma[0].ghost,
       "%d %d" % (len(mb), len(ma)))
-check("missile: INCOMING MISSILE on B", gb.msg == "INCOMING MISSILE", gb.msg)
+# (build 200: launched this close it is already in ECM range, so the by-hand warning shows)
+check("missile: B is warned (INCOMING MISSILE, or in ECM range)",
+      gb.msg in ("INCOMING MISSILE", "MISSILE IN ECM RANGE"), gb.msg)
 check("missile: one missile used", ga.missiles == 3)
 frames(int(3.0 / DT))
 check("missile: it hit B (the ECM didn't fire by itself)", energy(gb) < before - 20 and not mb[0].ecmed,

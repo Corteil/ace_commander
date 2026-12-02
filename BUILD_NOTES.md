@@ -2365,3 +2365,14 @@ what is now `ace.py` (renamed in build 50).
    view, right view are not required"): `Game.set_view` no longer calls `say()`, so a view
    change flashes no yellow message; the grey "LEFT VIEW" etc. label at the top while not
    looking ahead stays. test_views checks no message is set. run_all passes.
+   **Build 200** (2026-12-02, Brian: "does ecm have a set range? if not it should, also when
+   a missile is in range for the ecm there should be a warning"): the automatic ECM fired at
+   `ECM_RANGE` (2500) but then destroyed every enemy missile in space, and the ECM key
+   (Hardcore, duels) had no range at all. Now both reach only missiles within `ECM_RANGE`
+   (`Game._in_ecm_range`). With the ECM by hand and one fitted, an enemy missile inside the
+   range shows "MISSILE IN ECM RANGE" (kept up while it's there) and beeps once as it comes in
+   (`Obj.ecm_warned`). The automatic ECM needs no warning (it fires at once: "ECM").
+   - At 1100 units a second a missile is ~2 s from the edge of the range to a hit.
+   - Duels launch inside the range, so the warning replaces "INCOMING MISSILE" at once
+     (test_duel_combat accepts either). test_hardcore: near missile warned + destroyed, far one
+     kept, one beep, no warning without an ECM, automatic ECM range. run_all passes.

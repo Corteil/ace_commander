@@ -50,7 +50,8 @@ CONTINUOUS = ("beam", "military")
 ENERGY_UNIT = 2.0      # an energy unit makes the shields and hull recharge this much faster
 NAVY_UNIT = 3.0        # and the naval one, mission 2's reward, this much (the original's 3 against 2)
 # The rest of the equipment (phase 4). The ECM fires by itself when an enemy
-# missile comes within ECM_RANGE, destroys every enemy missile about, and
+# missile comes within ECM_RANGE, destroys every enemy missile within ECM_RANGE
+# (build 200: it reached every missile about, and the key's pulse had no range), and
 # costs ECM_COST of the shields. The energy bomb, once, destroys every ship,
 # missile and rock within BOMB_RANGE. The escape pod saves you (see
 # Game.ejected). The docking computer flies you in from the safe zone (see
@@ -594,6 +595,7 @@ class Obj:
         self.ghost = False      # a missile at another player: shown only, their game decides
         self.net_id = 0         # a missile to or from another player: its number (duel.py)
         self.ecmed = False      # an enemy missile destroyed by your ECM
+        self.ecm_warned = False  # an enemy missile: its beep came as it reached ECM range
         # multiplayer (duel.py): on your side (no lock, your lasers pass by it), the
         # player slot a ship is, a host's pirate's type and its target, who hit it last
         self.friend = False
@@ -1623,11 +1625,16 @@ class Game:
         self.auto_yaw = yaw
         return pitch, roll, throttle
 
+    def _in_ecm_range(self, o):
+        """An enemy missile the ECM reaches (ECM_RANGE from your ship)."""
+        return (o.kind == "missile" and not o.dead
+                and o.x * o.x + o.y * o.y + o.z * o.z < ECM_RANGE * ECM_RANGE)
+
     def _ecm(self):
-        """The ECM: every enemy missile about is destroyed."""
+        """The ECM: every enemy missile within ECM_RANGE is destroyed."""
         n = 0
         for o in self.objs:
-            if o.kind == "missile" and not o.dead:
+            if self._in_ecm_range(o):
                 o.dead = True
                 o.ecmed = True
                 self._boom(o.x, o.y, o.z, 8)
@@ -1640,7 +1647,7 @@ class Game:
 
     def fire_ecm(self):
         """The ECM key (Hardcore: the only way the ECM fires). A pulse destroys every enemy
-        missile about and costs ECM_COST shield whether or not there was one. Returns True if
+        missile within ECM_RANGE and costs ECM_COST shield whether or not there was one. Returns True if
         it pulsed."""
         if self.over:
             return False
@@ -1650,7 +1657,7 @@ class Game:
         if self.ecm_t > 0:      # still pulsing
             return False
         for o in self.objs:
-            if o.kind == "missile" and not o.dead:
+            if self._in_ecm_range(o):
                 o.dead = True
                 o.ecmed = True
                 self._boom(o.x, o.y, o.z, 8)
@@ -2209,9 +2216,16 @@ class Game:
             o.speed += (want - o.speed) * min(1.0, 2.0 * dt)
             v = o.speed * SPEED_K * dt / THINK_EVERY    # this frame's share
         elif kind == "missile":
-            if self.ecm and d < ECM_RANGE and not self.over and not self.rules.manual_ecm:
-                self._ecm()
-                return
+            if self.ecm and d < ECM_RANGE and not self.over:
+                if not self.rules.manual_ecm:
+                    self._ecm()
+                    return
+                # the ECM by hand (build 200, Brian): a warning while it would reach this
+                # missile, with a beep as each one comes into range
+                if not o.ecm_warned:
+                    o.ecm_warned = True
+                    self.sfx("beep")
+                self.say("MISSILE IN ECM RANGE", 0.3)
             o.t -= dt
             if o.t <= 0 or (d < 150 and not self.over):
                 if o.t > 0:
