@@ -2359,3 +2359,5 @@ what is now `ace.py` (renamed in build 50).
      so timings there were taken with gc on.
    - Tests: test_net_espnow: empty reads ask no `stats()`; the same buffer and length give
      the same view; the pair is reused; another buffer gets its own view. run_all passes.
+   - Played on 7c4fad against the Pi through the AtomS3 (`run.py --bridge`): a duel, "seems
+     fine" (Brian).
