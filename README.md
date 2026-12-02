@@ -271,10 +271,20 @@ report other names), `--pad standard` none. `tools/make_pad_guide.py` draws both
 Saves go in `~/.local/share/ace_commander/`.
 With `--duel`, MULTIPLAYER is on the title screen: windows on one Pi, or computers on one
 network, play over UDP. With `--bridge` a Pi plays badges, through a 2024 badge plugged in by
-USB running [ESP-NOW Link](https://github.com/Corteil/espnow_link) (start the app on it; the Pi
+USB running [ESP-NOW Link](https://github.com/Corteil/tildagon-espnow-link) (start the app on it; the Pi
 finds it). With both, `--bridge --duel`, badges and computers are in one game: this Pi passes
 packets between the radio and the network (only one Pi in a game should do this). The
-CardputerZero takes the same options.
+CardputerZero takes the same options. `--spectate` (with `--duel` and/or `--bridge`) is the
+server and spectator: it hosts a game with no ship of its own (setup on the left, the lobby on
+the right; Enter starts once players have joined; badges and computers see SERVER in their
+lobby and four can play), then shows the game; E twice ends it and takes everyone back to the
+lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown.
+Watching a game it has no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
+a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
+player down the side; four player views with the map and scores). F11 full screen; Esc leaves
+full screen, and in a window Esc twice within 2 s leaves. A game pad works too (A director,
+B overall, X map, Y layout, d-pad players). It
+sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 
 ## For developers
