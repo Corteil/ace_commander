@@ -348,6 +348,30 @@ check("app: round 2 by itself for both", not a.game.over and a.duel.match == 1 a
 da.stop(ga)
 check("stop: the ECM back to practice's own, no duel hooked in",
       not ga.rules.manual_ecm and ga.net is None)
+check("stop: weapons on again for practice", not ga.weapons_off)
+
+# ---- the countdown (build 203, Brian): no weapons or targeting before the match starts
+duel.COUNTDOWN = COUNTDOWN
+air, da, ga, db, gb = pair()
+gb.bombs = 1
+frames(2)
+check("countdown: running, weapons off in both games", da.count_t > 0 and ga.weapons_off
+      and gb.weapons_off, "%.2f" % da.count_t)
+frames(int(game.LOCK_TIME / DT) + 5, a_ctl=(0.0, 0.0, -1.0, True, True))
+check("countdown: B dead ahead, held in the sights: no target, no lock", ga.lock is None
+      and not ga.locked and ga.lock_t == 0.0)
+check("countdown: fire and missile do nothing", ga.beam <= 0 and ga.missiles == 4)
+check("countdown: no ECM, no arming, no energy bomb", not ga.fire_ecm() and not ga.arm_missile()
+      and not gb.energy_bomb() and gb.bombs == 1 and not ga.armed)
+frames(int(da.count_t / DT) + 3)
+check("GO: weapons on again", da.count_t == 0 and not ga.weapons_off and not gb.weapons_off)
+frames(int(game.LOCK_TIME / DT) - 5)
+check("GO: B in the sights builds a lock, not yet green", ga.lock is not None and not ga.locked)
+frames(10)
+check("GO: green after LOCK_TIME, as usual", ga.locked)
+da.stop(ga)
+db.stop(gb)
+duel.COUNTDOWN = 0.0
 
 print()
 if fails:

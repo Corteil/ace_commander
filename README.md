@@ -37,7 +37,8 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   that commander; the name can be changed in Options. Your
   commander is saved each time you dock, and only then. Being destroyed takes you back to
   your last save, unless you have an escape pod.
-- **Combat practice**: endless waves of ships, with nothing kept. Pick the level
+- **Combat practice**: endless waves of ships, with nothing kept. When a wave is cleared
+  its pirates still about leave, and the next wave comes after a 5 second countdown. Pick the level
   (EASY, NORMAL, HARD) and HARDCORE on its page before you fly; practice's HARDCORE is
   its own, apart from your commander's. The practice ship has an E.C.M.
 - **Multiplayer**: up to four badges play over the badge's own radio (ESP-NOW: no Wi-Fi
@@ -109,7 +110,7 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
 |---|---|
 | Joystick | pitch and roll |
 | C, or press the joystick (hold) | lasers (pulse and mining fire shots; beam and military a steady beam) |
-| D | fire a missile at the boxed target (it locks after two seconds in the sights) |
+| D | fire a missile at the boxed target (it locks after two seconds in the sights, in range) |
 | B | energy bomb, if fitted |
 | F / E | speed up / slow down |
 | A | the in-flight menu, which pauses the game |
@@ -156,7 +157,9 @@ station's safe zone.
   A stolen ship keeps you an offender while you fly it, and the police in law-abiding
   systems may recognise it; the galactic hyperdrive leaves both behind.
 - **Weapons** reach as far as Elite's: your lasers hit anything in your sights, enemy
-  lasers only fire from close by, missiles fly any distance.
+  lasers only fire from close by. Your missile locks (the box turns green) only after two
+  seconds in the sights with the target within 10,000 (on the scanner); out of range it stays
+  red ("OUT OF RANGE").
 - **Docking**: three styles, in Options > Commander. Automatic takes you in when you reach
   the station. Assisted: line up with the slot, slow down, and a tractor beam pulls you in.
   Authentic: fly into the slot yourself, level with it and slowly. A docking computer can
@@ -313,7 +316,7 @@ CardputerZero takes the same options. `--spectate` (with `--duel` and/or `--brid
 server and spectator: it hosts a game with no ship of its own (setup on the left, the lobby on
 the right; Enter starts once players have joined; badges and computers see SERVER in their
 lobby and four can play), then shows the game; E twice ends it and takes everyone back to the
-lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown.
+lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown, with no weapons or targeting until GO.
 Watching a game it has no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
 a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
 player down the side; four player views with the map and scores). F11 full screen; Esc leaves

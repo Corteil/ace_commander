@@ -2412,3 +2412,26 @@ what is now `ace.py` (renamed in build 50).
    screens (fit_core.screen_key) key OPTIONS by page. New test: test_options (own content); updated
    test_hardcore, test_views, test_keys, test_bench, the Pi's, the Tufty's; test_app, test_commander,
    test_find, test_leds, test_missions and render.py updated by reading only (they need Elite's files).
+   **Build 203** (2026-12-03, Brian: spectator lasers, "the missile lock should only change green
+   when the target is in range and after the set lock time", practice waves, "in the multiplayer
+   games before the round/match starts all weapons and targeting should be disabled"):
+   - Spectator (`hosts/pi/spectate_view.py`): the followed player's laser is one beam from the
+     centre of the ship's front (`bp.front`), not twin beams from the wings meeting ahead
+     (BEAM_MEET / BEAM_WING gone). The pose packet has only FIRING, not the view, so it is always
+     the front. Others' beams as before (from the gun vertex).
+   - Laser ranges (asked, unchanged): yours `LASER_RANGE` 14,000 (= DESPAWN: anything about, as
+     Elite's HITCH); an enemy's only within `ENEMY_REACH` 8,192 along each of x, y, z.
+   - Missile lock: the time in the sights counts as before, but `locked` (green) needs it and the
+     target within `MISSILE_RANGE` 10,000 (= RADAR_RANGE; the missile flies 1,700 a second for
+     8 s), worked out each frame: green at once on coming into range, red again on leaving it.
+     A missile out of range says "OUT OF RANGE" (not yet LOCK_TIME: "NO LOCK"); auto_missile
+     waits too.
+   - Combat practice (`Game._clear_wave`, practice only: `net` None): a wave cleared removes the
+     pirates still about and their missiles (no score, no explosion; canisters stay), and the
+     next wave comes after the `WAVE_WAIT` (5 s) countdown with or without upgrades (without, it
+     used to carry straight on).
+   - Multiplayer: `Game.weapons_off`, set each frame by `duel._hold` while `frozen()` (the
+     countdown and MATCH OVER): no lock or targeting, no laser or missile, no ECM, arming or
+     energy bomb, and the pirates don't fire. From GO the usual rules (LOCK_TIME, range).
+   - Tests: test_lock_waves (new, own content), test_duel_combat (the countdown). PC only: not
+     yet on a badge.

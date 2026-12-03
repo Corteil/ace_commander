@@ -2255,6 +2255,7 @@ class Duel:
             if self.held:
                 g.god = self.god_was
             self.held = False
+            g.weapons_off = False
             g.quiet = False
             g.anchor = None
             g.net = None
@@ -2403,6 +2404,8 @@ class Duel:
         """Held ships come to no harm: the game's own god flag while held (pirates' lasers,
         missiles, ramming), the cheat's own setting put back after."""
         held = self.frozen()
+        g.weapons_off = held    # every frame (Game.reset doesn't keep it): no weapons or targeting,
+                                # ours or the pirates', until GO (build 203)
         if held != self.held:
             self.held = held
             if held:
