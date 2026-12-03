@@ -232,7 +232,7 @@ OPTIONS
 
 ### 3.5 Tufty 2350 without the Pad (`config.practice_only`)
 
-Only COMBAT PRACTICE; the title gains **OPTIONS** (Brian, Q6). With four buttons the OPTIONS here is
+Only COMBAT PRACTICE; the title gains **OPTIONS** (Brian, Q6). With only five buttons the OPTIONS here is
 **one page**, no sub-pages (it fits):
 ```
 TITLE: COMBAT PRACTICE · OPTIONS
