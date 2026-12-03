@@ -37,7 +37,8 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   that commander; the name can be changed in Options. Your
   commander is saved each time you dock, and only then. Being destroyed takes you back to
   your last save, unless you have an escape pod.
-- **Combat practice**: endless waves of ships, with nothing kept. Pick the level
+- **Combat practice**: endless waves of ships, with nothing kept. When a wave is cleared
+  its pirates still about leave, and the next wave comes after a 5 second countdown. Pick the level
   (EASY, NORMAL, HARD) and HARDCORE on its page before you fly; practice's HARDCORE is
   its own, apart from your commander's. The practice ship has an E.C.M.
 - **Multiplayer**: up to four badges play over the badge's own radio (ESP-NOW: no Wi-Fi
@@ -93,9 +94,15 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   its own ring in Capture Flag); a won match shows the result for 10 seconds, then the next
   starts. The host leaving ends the game; a guest leaving drops out of it.
 - **Ship viewer**: every ship in the game, turning, and the convoy's freighter.
-- **Options**: steering (joystick or tilt), CONTROLS (flip the flight controls up / down,
-  left / right or both), your commander's name, the docking style, how soon mission 1's
-  target turns up, and the badge's LEDs.
+- **Options**: every setting in one menu, the same from the title screen, docked and the
+  in-flight menu, in pages: **Game** (combat practice's level and Hardcore; your commander's
+  level and Hardcore are shown but fixed once the commander is made), **Commander** (name,
+  docking style, how soon mission 1's target turns up), **Controls** (joystick or tilt,
+  CONTROLS to flip the flight controls, tilt setup), **Sound & lights**, **Display** (the
+  frame time; on a Raspberry Pi also the layout, full screen and HD drawing) and
+  **Multiplayer** (your player's name and colours). A line that can't change where you are
+  is shown dimmed, with the reason. Joystick up / down picks, C or left / right changes,
+  C opens a page, F goes back.
 
 ## Flying
 
@@ -103,13 +110,13 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
 |---|---|
 | Joystick | pitch and roll |
 | C, or press the joystick (hold) | lasers (pulse and mining fire shots; beam and military a steady beam) |
-| D | fire a missile at the boxed target (it locks after two seconds in the sights) |
+| D | fire a missile at the boxed target (it locks after two seconds in the sights, in range) |
 | B | energy bomb, if fitted |
 | F / E | speed up / slow down |
 | A | the in-flight menu, which pauses the game |
 
 The in-flight menu: **Hyperspace** (to your target, or open the local chart to pick one),
-**Local chart**, **Status**, **Settings** and **Quit to title**, plus **Docking computer**
+**Local chart**, **Status**, **Options** and **Quit to title**, plus **Docking computer**
 or **Galactic jump** when you have them. Joystick up / down picks, C chooses, F goes back,
 A resumes. **Status** and the charts don't pause: as in Elite they replace the view of space
 while the game runs on, so you can still be shot. The joystick and buttons work the screen,
@@ -150,8 +157,10 @@ station's safe zone.
   A stolen ship keeps you an offender while you fly it, and the police in law-abiding
   systems may recognise it; the galactic hyperdrive leaves both behind.
 - **Weapons** reach as far as Elite's: your lasers hit anything in your sights, enemy
-  lasers only fire from close by, missiles fly any distance.
-- **Docking**: three styles, in Settings or Options. Automatic takes you in when you reach
+  lasers only fire from close by. Your missile locks (the box turns green) only after two
+  seconds in the sights with the target within 10,000 (on the scanner); out of range it stays
+  red ("OUT OF RANGE").
+- **Docking**: three styles, in Options > Commander. Automatic takes you in when you reach
   the station. Assisted: line up with the slot, slow down, and a tractor beam pulls you in.
   Authentic: fly into the slot yourself, level with it and slowly. A docking computer can
   fly you in from the safe zone.
@@ -223,17 +232,55 @@ python3 tools/import_galaxy.py path/to/elite-source-code-bbc-micro-disc
 
 for example from [Mark Moxon's annotated source](https://github.com/markmoxon/elite-source-code-bbc-micro-disc).
 Copy the resulting `ship_data.py` and `game_data.py` to the badge with the rest, and choose
-**Options > DATA: ELITE** (it applies from the next start). Each data set keeps its own
+**Options > Game > DATA: ELITE** on the title screen (it applies from the next start). Each data set keeps its own
 commander (`commander.json` for the game's own, `commander_elite.json` for Elite's). These
 two files are derived from Elite (c) Acornsoft 1984, whose source has no licence: they are
 git-ignored and must not be published or put in the app store.
 
 ## On a Raspberry Pi (or any computer)
 
-`hosts/pi/` runs the same game in a window with pygame (`sudo apt install python3-pygame`):
+`hosts/pi/` runs the same game in a window with pygame.
+
+**Install on a Raspberry Pi** (Raspberry Pi OS with the desktop), in one go: installs git and
+pygame, clones the newest build into `~/ace_commander` (or updates it) and adds "AC: Play" and
+"AC: Server / Watch" to the desktop and the menu (options: `--elite DIR`, `--bridge`, `--debug`;
+see the script). Run it again on every Pi to update them all to the same version.
 
 ```
-python3 hosts/pi/run.py           # as last time; --layout badge|elite, --full / --window
+curl -sSL https://raw.githubusercontent.com/Corteil/ace_commander/main/hosts/pi/setup_pi.sh | bash
+```
+
+Or by hand:
+
+```
+sudo apt update
+sudo apt install -y git python3-pygame python3-serial   # python3-serial only for --bridge
+```
+
+Then either the latest release: download `ace_commander-pi-<version>.zip` from the
+[latest release](https://github.com/Corteil/ace_commander/releases/latest)'s Assets (it has the
+key and game pad guides too) and
+
+```
+cd ~
+unzip ace_commander-pi-<version>.zip
+python3 ace_commander/hosts/pi/run.py --sound
+```
+
+or the newest build, which may not be released yet:
+
+```
+cd ~
+git clone https://github.com/Corteil/ace_commander.git
+python3 ace_commander/hosts/pi/run.py --sound
+```
+
+(`cd ~/ace_commander && git pull` updates it later.) Keep the folder's name, `ace_commander`.
+Options when starting it:
+
+```
+python3 ace_commander/hosts/pi/run.py   # as last time; --layout badge|elite, --full / --window,
+                                        # --sound, --hd, --duel, --bridge
 ```
 
 **On Windows** (tested on Windows 11 by Brian): install Python 3 from python.org (tick "Add
@@ -278,13 +325,23 @@ CardputerZero takes the same options. `--spectate` (with `--duel` and/or `--brid
 server and spectator: it hosts a game with no ship of its own (setup on the left, the lobby on
 the right; Enter starts once players have joined; badges and computers see SERVER in their
 lobby and four can play), then shows the game; E twice ends it and takes everyone back to the
-lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown.
-Watching a game it has no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
+lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown, with no weapons or targeting until GO.
+Watching a game it has no ship. A director picks what to show (A turns it off); 1-8 or left / right follow
 a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
 player down the side; four player views with the map and scores). F11 full screen; Esc leaves
 full screen, and in a window Esc twice within 2 s leaves. A game pad works too (A director,
-B overall, X map, Y layout, d-pad players). It
-sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
+B overall, X map, Y layout, d-pad players, D-pad up / down 1st or 3rd person). V switches the
+player views between behind the ship and the cockpit.
+
+**Replays:** R in the server or spectator starts recording the match, R again saves it (about
+3 KB a second) in `~/Videos/Ace Commander/`; closing the window saves one under way.
+`python3 hosts/pi/run.py --replay` plays the newest back (or `--replay FILE`) with every view as
+live: Space pauses, `-` / `=` slower / faster (0.25x-8x), `,` / `.` back / on 10 s, Home from the
+start, E saves it as a video (MP4, next to the replay). `--replay FILE --export [OUT.mp4]` makes
+the video with no window. Video needs ffmpeg (`sudo apt install ffmpeg`). Missiles and explosions
+are worked out again as it plays, so small details can differ from the live match.
+
+The spectator sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 
 ## For developers
@@ -298,7 +355,7 @@ Work in progress: see `hosts/pi/PLAN.md`.
 - `original_data.py` holds the game's own galaxy, goods, equipment, words and missions;
   `content.py` picks it or Elite's at start-up.
 - A file called `debug.txt` in the app's folder on the badge shows a **Debug** page of
-  cheats (at the end of Settings and Options, and on the in-flight menu). It is always shown
+  cheats (the last page of Options, wherever it is opened). It is always shown
   on a PC.
 - Release tarballs leave out tests, tools and notes (`.gitattributes`), so only the app goes
   onto the badge.
