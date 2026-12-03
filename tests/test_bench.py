@@ -21,7 +21,7 @@ for s, (x, y), size in c.texts:
 assert "SPEED TEST" not in a.choices(), "not on the title screen: DEBUG > DISPLAY"
 mod.DEBUG_MENU = True
 bs.choose(a, "OPTIONS"); assert a.mode == "options"
-a.omenu = a._settings(True).index("DEBUG")
+a.om.sel = [l[0] for l in a._opt_lines(None)].index("DEBUG")     # OPTIONS' top page
 tick(a, fresh=["CONFIRM"]); assert a.mode == "odebug" and a.od_page is None
 a.od_sel = a._od_items().index("DISPLAY")
 tick(a, fresh=["CONFIRM"]); assert a.od_page == "DISPLAY"

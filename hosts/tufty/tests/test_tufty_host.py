@@ -112,7 +112,24 @@ def lit(x0, y0, x1, y1):
 # and fires
 h, a, data = make(None)
 frames(5)
-assert a.choices() == ["COMBAT PRACTICE"], a.choices()
+assert a.choices() == ["COMBAT PRACTICE", "OPTIONS"], a.choices()
+# OPTIONS (build 202): one page, no sub-pages: practice's level and HARDCORE, the pitch, sound, lights
+lines = [l for l, why in a._opt_lines(None)]
+assert lines[:2] == ["PRACTICE LEVEL: NORMAL", "PRACTICE HARDCORE: OFF"] and "PITCH: NORMAL" in lines, lines
+assert not any(l in ("GAME", "CONTROLS") or l.startswith("NAME") for l in lines), lines
+a.menu = 1
+press("B")                          # B: the badge's C, OPTIONS
+assert a.mode == "options" and a.om.page is None, a.mode
+press("C")                          # C: right, the next level
+assert a.p_level == 2, a.p_level
+press("A")                          # A: left, back again
+assert a.p_level == 1
+badge.down.add(buttons["A"]); badge.down.add(buttons["C"])     # A + C: back to the title
+frames(3)
+badge.down.discard(buttons["A"]); badge.down.discard(buttons["C"])
+frames(2)
+assert a.mode == "menu", a.mode
+a.menu = 0
 assert not any(l.startswith("GAMEPAD") for l in a._cheats("DISPLAY", False)), "no Pad found: no line"
 cfg = sys.modules["ace_commander.config"]
 assert cfg.auto_missiles and cfg.practice_missile == 1.0, "missiles by themselves, in every canister"
@@ -196,17 +213,19 @@ assert a.mode == "menu" and lit(0, 0, 320, 240) > 200, "the title draws"
 shot("tufty_title")
 assert "NEW COMMANDER" in a.choices() and not a.ctx_labels if hasattr(a, "ctx_labels") else True
 assert h.ctx.labels is not None, "with the Pad too the hints name the Tufty's buttons"
-# DEBUG > DISPLAY > GAMEPAD: the Pad off plays as without it, on again as with it
-assert any(l.startswith("GAMEPAD: ON") for l in a._cheats("DISPLAY", False)), a._cheats("DISPLAY", False)
-a._odebug("GAMEPAD: ON")
+# OPTIONS > CONTROLS > GAMEPAD (was DEBUG's, build 202): the Pad off plays as without it,
+# on again as with it
+assert "GAMEPAD: ON" in [l for l, why in a._opt_lines("CONTROLS")], a._opt_lines("CONTROLS")
+assert not any(l.startswith("GAMEPAD") for l in a._cheats("DISPLAY", False)), "not DEBUG's now"
+a._change("GAMEPAD: ON", False)
 cfg = sys.modules["ace_commander.config"]
 assert h.pad_off and cfg.auto_missiles and not cfg.practice_only and "NEW COMMANDER" in a.choices(), \
     "GAMEPAD OFF: practice as without the Pad; the Pad and the whole game still off the flight"
-assert any(l.startswith("GAMEPAD: OFF") for l in a._cheats("DISPLAY", False))
+assert "GAMEPAD: OFF" in [l for l, why in a._opt_lines("CONTROLS")]
 pad.down.add("D"); frames(3); pad.down.discard("D"); frames(2)
 assert a.menu == 1, ("the Pad still works on the title screen", a.menu)
 a.menu = 0
-a._odebug("GAMEPAD: OFF")
+a._change("GAMEPAD: OFF", False)
 assert not h.pad_off and not cfg.auto_missiles and "NEW COMMANDER" in a.choices()
 # text entry (build 122): the letter picker on the Tufty's buttons, for the name
 got = []

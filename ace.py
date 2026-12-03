@@ -49,7 +49,7 @@ import math
 import random
 import time
 
-from . import briefing, cockpit, commander, controls, docked, game, missions, rules, ships, title, viewer
+from . import briefing, cockpit, commander, controls, docked, game, missions, optmenu, rules, ships, title, viewer
 
 from . import config      # where the files are, and a host's switches (config.py)
 # what only the device can do (LEDs, tilt, text entry, the frame loop; platform
@@ -205,15 +205,14 @@ DEBUG_GROUPS = (
     ("TRAVEL", ("TO THE STATION", "TO THE SUN", "DOCK NOW", "MIS-JUMP NEXT",
                 "TO MISSION SYSTEM")),
     ("COMMANDER", ("+10 KILLS", "+1000 CR", "LEVEL", "HARDCORE", "LEGAL", "ANGER STATION", "MISSION")),
-    ("DISPLAY", ("FRAME TIME", "SPEED TEST", "GAMEPAD")),
+    ("DISPLAY", ("SPEED TEST",)),     # FRAME TIME and GAMEPAD are OPTIONS lines (build 202)
 )
 CAREER_ONLY = ("+1000 CR", "HARDCORE", "ADD A TRADER", "ADD POLICE", "ADD A HUNTER", "ANGER STATION",
                "MIS-JUMP NEXT", "LEGAL", "FUEL TO 1/4", "TO MISSION SYSTEM", "MISSION")
 # the cheats that work away from a flight (title screen Options, docked Options);
-# all but the last two need a commander, as does SHIP (the equipment) there
-OFF_FLIGHT = ("+10 KILLS", "+1000 CR", "LEVEL", "HARDCORE", "LEGAL", "MISSION",
-              "FRAME TIME", "SPEED TEST", "GAMEPAD")
-NO_COMMANDER = ("FRAME TIME", "SPEED TEST", "GAMEPAD")
+# all but SPEED TEST need a commander, as does SHIP (the equipment) there
+OFF_FLIGHT = ("+10 KILLS", "+1000 CR", "LEVEL", "HARDCORE", "LEGAL", "MISSION", "SPEED TEST")
+NO_COMMANDER = ("SPEED TEST",)
 MSG_TIME = 1.5          # seconds a DEBUG message stays on the Options' DEBUG page
 
 
@@ -393,7 +392,7 @@ class AceCommander(PLATFORM.App):
         self.banked_cash = 0    # and its bounties (tenths of a credit)
         self.saved_over = False
         self.fmenu = 0          # which in-flight menu line is highlighted
-        self.fsub = None        # a menu page ("settings", "debug", ...) or a screen (SCREENS)
+        self.fsub = None        # a menu page ("options", "debug", ...) or a screen (SCREENS)
         self.top = 0            # the first row shown on Market Prices or Inventory
         self.fmarket = None     # Market Prices' market, while it is up
         self.galaxy = None      # made the first time a commander flies
@@ -426,7 +425,7 @@ class AceCommander(PLATFORM.App):
         self.dock_t = 0.0       # how far into the docking tunnel
         self.dock_hold = 0.0    # how long the view of the bay stays at the end of it
         self.held_t = {}        # how long each market button has been held (see _repeat)
-        self.show_ms = SHOW_FRAME_TIME  # the frame time counter (a DEBUG switch)
+        self.show_ms = SHOW_FRAME_TIME  # the frame time counter (OPTIONS > DISPLAY, saved: build 202)
         self.tunnel = None      # this station's tunnel (cockpit.Tunnel), for launching and docking
         self.d_t = None         # how long D has been down, when steering by tilt
         self.viewer = None
@@ -472,11 +471,15 @@ class AceCommander(PLATFORM.App):
                                          # the badge's own dialog (build 124, an option)
         self.old_hardcore = False        # options.json's HARDCORE from before build 74
         self.own_ships = ORIGINAL_SHIPS  # DATA: OWN / ELITE, from the next start
-        self.omenu = 0                   # the chosen line on the Options page
+        self.om = optmenu.Menu()         # where we are in OPTIONS (optmenu.py, build 202):
+                                         # the same menu from the title, docked and in flight
+        self.om_msg = None               # why the line just tried can't change here
+        self.om_msg_t = 0.0
+        self.pl_from = None              # the PLAYER page opened from OPTIONS: the mode to go back to
         self.egg = 0                     # letters of EGG_WORD docked at so far
         self.egg_miss = 0                # and dockings elsewhere since the last
         self.dgroup = None               # the DEBUG group open in flight (fsub "dgroup")
-        self.debug_from = None           # where DEBUG was opened from in flight: None (the menu) or "settings"
+        self.debug_from = None           # where DEBUG was opened from in flight: None (the menu) or "options"
         self.od_from = None              # Options' DEBUG away from a flight (mode "odebug"):
         self.od_page = None              # the mode to go back to, the group open,
         self.od_sel = 0                  # the chosen line,
@@ -747,8 +750,8 @@ class AceCommander(PLATFORM.App):
         elif self.mode == "player":
             if self.duel is not None:
                 self.duel.lobby_step(dt)    # still heard in the lobby meanwhile
-            if self.duel is not None and self.duel.go:  # the host started: with what we have
-                self.duel.set_me(*self._mp_details())
+            if self.duel is not None and self.duel.go and self.pl_from is None:
+                self.duel.set_me(*self._mp_details())   # the host started: with what we have
                 self.mode = "duel"
             else:
                 self._update_player(cancel, confirm)
@@ -872,7 +875,7 @@ class AceCommander(PLATFORM.App):
     def choices(self):
         """The title screen's choices, in order."""
         if config.practice_only:        # too few buttons for the rest (config.py)
-            items = ["COMBAT PRACTICE"]
+            items = ["COMBAT PRACTICE", "OPTIONS"]     # (OPTIONS: Brian, build 202)
             if TITLE_QUIT:
                 items.append("QUIT")
             return items
@@ -914,7 +917,7 @@ class AceCommander(PLATFORM.App):
                 self.duel.set_me(*self._mp_details())
                 self.duel.leave()           # into the lobby
         elif item == "OPTIONS":
-            self.omenu = 0
+            self._open_omenu()
             self.mode = "options"
         elif item == "QUIT":           # a host's (the Pi's): leave, as F does on the badge
             self.pad.clear()
@@ -1090,7 +1093,8 @@ class AceCommander(PLATFORM.App):
             if self.duel is not None:
                 self.duel.set_me(*self._mp_details())
             self._save_options()            # (the laser colour is remembered)
-            self.mode = "duel"
+            self.mode = self.pl_from or "duel"  # OPTIONS > MULTIPLAYER > PLAYER: back there
+            self.pl_from = None
         elif hit("up"):
             self.pl_sel = (self.pl_sel - 1) % n
         elif hit("down"):
@@ -1535,7 +1539,7 @@ class AceCommander(PLATFORM.App):
         self.dock_msg = 0       # its messages are counted afresh (a beep for each)
         self.dock = docked.Docked(self.cmdr, self.galaxy, self.target, GOODS, EQUIP,
                                   self._ship_bp(),
-                                  (lambda: self._settings(True), self._change),
+                                  self._draw_omenu,     # OPTIONS, drawn here (build 202)
                                   self._bp if SHIPS else None)
         self.dock.who = lambda: cmdr_name(self.cmdr).upper()   # Status's title, as in flight
     def _mission_flags(self):
@@ -1649,6 +1653,14 @@ class AceCommander(PLATFORM.App):
         self.dock_msg = d.msg_n
         if not d.in_options:
             self.just_saved = False     # "SAVED" shows until Options is left
+        elif not (hit(BTN_MENU) or hit(BTN_SPEED_DOWN) or hit(BTN_BOMB)
+                  or any(hit(k) for k, _ in DOCK_KEYS)):
+            # OPTIONS over Status (build 202): its own pages (left / right change a line);
+            # A launches, E / B change tab and the number row's keys work as on any tab;
+            # F on its top page goes back to Status
+            if self._update_omenu(cancel, confirm):
+                d.back()
+            return
         if self._update_find(cancel, confirm):
             return
         if (d.view is not None and d.cursor and hasattr(d.view, "number")
@@ -1676,6 +1688,8 @@ class AceCommander(PLATFORM.App):
                     if have:            # Elite's Sell Cargo: start on what you carry
                         d.pick_good(have[0] - d.sel)
                 elif tab in d.tabs or tab == "OPTIONS":
+                    if tab == "OPTIONS":
+                        self._open_omenu()
                     d.open(tab)
                 return
         if hit(BTN_SPEED_DOWN):
@@ -1746,13 +1760,6 @@ class AceCommander(PLATFORM.App):
                 d.fly_owned()
             elif hit(BTN_MISSILE) or hit("k_D"):
                 d.sell_owned()
-        elif d.name() == "OPTIONS":
-            if hit("j_up"):
-                d.pick_option(-1)
-            elif hit("j_down"):
-                d.pick_option(1)
-            elif hit("C"):
-                d.change_option()
         elif d.name() == "SYSTEM DATA" and ((hit(BTN_MISSILE)) or hit("k_D")):
             d.back_to_chart()       # D: back to the chart you came from
         elif d.name() == "INVENTORY":
@@ -1775,6 +1782,7 @@ class AceCommander(PLATFORM.App):
                 d.trade(False)
         elif confirm and d.name() == "STATUS":
             if d.options:
+                self._open_omenu()
                 d.open("OPTIONS")   # A launches (Brian), so C is Options
             else:
                 self._launch()
@@ -2444,41 +2452,116 @@ class AceCommander(PLATFORM.App):
 
     # ---- in-flight menu ---------------------------------------------------
 
-    def _settings(self, cmdr):
-        """The settings, shared by the in-flight Settings page and the title
-        screen's Options page. cmdr: include the commander's own (docking
-        style and the Constrictor)."""
-        if self.tilt_ok:
-            items = ["STEER: " + ("TILT" if self.use_tilt else "JOYSTICK"),
-                     "CONTROLS: " + TILT_FLIPS[self.tilt_flip]]
-            if self.mode != "flight":   # its test and setup page (Brian)
-                items.append("TILT SETUP")
-        else:   # no tilt sensor (the Pi, the Tufty): nothing to choose but the pitch (build 136)
-            items = ["PITCH: " + ("SWAPPED" if self.tilt_flip & 1 else "NORMAL")]
-        if cmdr and self.mode == "docked" and self._hardcore():   # no saving by itself (build 133)
-            # once saved it says so (Brian, build 135), until Options is left
-            items.insert(0, "COMMANDER SAVED" if self.just_saved else "SAVE COMMANDER")
-        if cmdr and self.cmdr is not None and self.mode != "flight":
-            items.append("NAME: " + cmdr_name(self.cmdr).upper())     # build 89
-        if cmdr and self.cmdr is not None:
-            items.append("DOCKING: " + DOCK_NAMES["A" if self._manual_docking() else self.cmdr.docking])
-            items.append("CONSTRICTOR: " + ("2 MIN" if self.cmdr.quick_con else "ORIGINAL"))
-        if self.platform.leds:
-            items.append("LEDS: " + ("ON" if self.use_leds else "OFF"))
-        if self._sound_ok():        # the Pi, or the badge's I2S (builds 140, 145)
-            items.append("SOUND: " + ("ON" if self.use_sound else "MUTED"))
-            if self.use_sound and hasattr(self.platform, "set_volume"):    # (build 145)
-                items.append("VOLUME: %d" % self.volume)
-            port = getattr(self.platform, "sound_port", None)
-            if port is not None and self.use_sound:     # where the I2S amp is (build 145)
-                items.append("SOUND PORT: %d" % port)
-        if getattr(self.platform, "radio", None) is not None:   # multiplayer's (build 164)
-            items.append("NAMES: " + ("SHOWN" if self.use_names else "HIDDEN"))
-        if getattr(self.platform, "picker_choice", False):    # the badge: its own or the picker
-            items.append("TEXT ENTRY: " + ("PICKER" if self.use_picker else "BADGE"))
-        if HAVE_ELITE_SHIPS and self.mode != "flight":     # whose data, from the next start
-            items.append("DATA: " + ("OWN" if self.own_ships else "ELITE")
-                         + ("" if self.own_ships == ORIGINAL_SHIPS else " (RESTART)"))
+    def _where(self):
+        """Where OPTIONS is open: "title", "docked", or a flight's kind: "career",
+        "practice" or "multi" (the pause menu)."""
+        if self.mode == "flight":
+            return "multi" if self.dueling else ("career" if self.career else "practice")
+        if self.mode == "docked":
+            return "docked"
+        return "title"
+
+    def _opt_lines(self, page):
+        """The lines on one page of OPTIONS (optmenu.py), as (label, why): why
+        None if the line can change here, else why not (drawn faded). A line
+        the device lacks (no tilt sensor, LEDs, sound or radio) isn't there at
+        all; one that can't change here is there, faded, so every page has the
+        same lines wherever OPTIONS is opened from (plans/MENUS.md)."""
+        w = self._where()
+        flying = w in ("career", "practice", "multi")
+        c = self.cmdr
+        p = self.platform
+        out = []
+        add = out.append
+        if page is None:
+            if config.practice_only:    # too few buttons for pages (the Tufty without its Pad)
+                for name in ("GAME", "CONTROLS", "SOUND & LIGHTS"):
+                    out += [l for l in self._opt_lines(name) if not l[0].startswith("DATA")]
+            else:
+                out += [(name, None) for name in optmenu.PAGES[:-1] if self._opt_lines(name)]
+            if DEBUG_MENU:
+                add(("DEBUG", None))
+            return out
+        if page == "GAME":
+            if c is not None and not config.practice_only:  # chosen with the commander, then fixed
+                add(("LEVEL: " + commander.LEVELS[c.level], "SET BY NEW COMMANDER"))
+                add(("HARDCORE: " + ("ON" if self._hardcore() else "OFF"), "FIXED"))
+            add(("PRACTICE LEVEL: " + commander.LEVELS[self.p_level], None))
+            add(("PRACTICE HARDCORE: " + ("ON" if self.p_hardcore else "OFF"),
+                 "NOT IN FLIGHT" if flying else None))
+            if HAVE_ELITE_SHIPS:        # whose data, from the next start
+                add(("DATA: " + ("OWN" if self.own_ships else "ELITE")
+                     + ("" if self.own_ships == ORIGINAL_SHIPS else " (RESTART)"),
+                     None if w == "title" else "ON THE TITLE SCREEN"))
+        elif page == "COMMANDER":
+            if c is None:
+                return out
+            why = None if w in ("title", "docked", "career") else "NOT IN THIS GAME"
+            if self._hardcore():        # no saving by itself (build 133); "SAVED" once done (135)
+                add(("COMMANDER SAVED" if self.just_saved else "SAVE COMMANDER",
+                     None if w == "docked" else "WHEN DOCKED"))
+            add(("NAME: " + cmdr_name(c).upper(), why))
+            add(("DOCKING: " + DOCK_NAMES["A" if self._manual_docking() else c.docking],
+                 why or ("HARDCORE" if self._manual_docking() else None)))
+            add(("CONSTRICTOR: " + ("2 MIN" if c.quick_con else "ORIGINAL"), why))
+        elif page == "CONTROLS":
+            if self.tilt_ok:
+                add(("STEER: " + ("TILT" if self.use_tilt else "JOYSTICK"), None))
+                add(("CONTROLS: " + TILT_FLIPS[self.tilt_flip], None))
+                add(("TILT SETUP", "NOT IN MULTIPLAYER" if w == "multi" else None))
+            else:   # no tilt sensor (the Pi, the Tufty): nothing to choose but the pitch (build 136)
+                add(("PITCH: " + ("SWAPPED" if self.tilt_flip & 1 else "NORMAL"), None))
+            if getattr(p, "picker_choice", False):  # the badge: its own or the picker
+                add(("TEXT ENTRY: " + ("PICKER" if self.use_picker else "BADGE"), None))
+            if getattr(p, "gamepad", None) is not None:     # the Tufty's Pad (was DEBUG's)
+                add(("GAMEPAD: " + ("ON" if p.gamepad else "OFF"), None))
+        elif page == "SOUND & LIGHTS":
+            if self._sound_ok():        # the Pi, or the badge's I2S (builds 140, 145)
+                add(("SOUND: " + ("ON" if self.use_sound else "MUTED"), None))
+                if self.use_sound and hasattr(p, "set_volume"):     # (build 145)
+                    add(("VOLUME: %d" % self.volume, None))
+                port = getattr(p, "sound_port", None)
+                if port is not None and self.use_sound:     # where the I2S amp is (build 145)
+                    add(("SOUND PORT: %d" % port, None))
+            if p.leds:
+                add(("LEDS: " + ("ON" if self.use_leds else "OFF"), None))
+        elif page == "DISPLAY":
+            for label, _ in self._host_lines():     # a host's own (the Pi: LAYOUT, FULL SCREEN, HD)
+                add((label, None))
+            add(("FRAME TIME: " + ("ON" if self.show_ms else "OFF"), None))
+        elif page == "MULTIPLAYER":
+            if getattr(p, "radio", None) is not None:
+                add(("PLAYER", "IN THE LOBBY" if flying else None))
+                add(("NAMES: " + ("SHOWN" if self.use_names else "HIDDEN"), None))
+        return out
+
+    def _host_lines(self):
+        """A host's own OPTIONS lines (platform.settings(): (label, change) pairs; the
+        Pi's LAYOUT, FULL SCREEN and HD), or none."""
+        f = getattr(self.platform, "settings", None)
+        if f is None:
+            return ()
+        try:
+            return f() or ()
+        except Exception:
+            return ()
+
+    def _opt_why(self, label):
+        """Why the OPTIONS line with this label can't change here (None: it can, or
+        there is no such line)."""
+        for page in optmenu.PAGES[:-1]:
+            for l, why in self._opt_lines(page):
+                if l == label:
+                    return why
+        return None
+
+    def _settings(self, cmdr=None):
+        """Every line OPTIONS shows here, page after page, as labels (faded ones
+        too: _opt_why says which), then DEBUG if it's on. The tests' view of the
+        menu; cmdr is no longer used (each line says itself where it can change)."""
+        items = []
+        for page in optmenu.PAGES[:-1]:
+            items += [label for label, why in self._opt_lines(page)]
         if DEBUG_MENU:
             items.append("DEBUG")
         return items
@@ -2486,19 +2569,50 @@ class AceCommander(PLATFORM.App):
     def _change(self, item, left):
         """Change one setting: left goes back a choice, anything else on.
         DEBUG opens the cheats: in flight its page of the in-flight menu,
-        elsewhere a page of its own that comes back here."""
+        elsewhere a page of its own that comes back here. TILT SETUP and
+        PLAYER open their pages, which come back here too."""
+        for label, change in self._host_lines():    # a host's own (the Pi's LAYOUT, FULL SCREEN, HD)
+            if item == label:
+                change()
+                return
         if item == "TILT SETUP":
-            if not left:
+            if not left and not self.dueling:   # in flight too, but not multiplayer's (it runs on)
                 self.ts_from = self.mode
                 self.ts_sel = 0
                 self.mode = "tiltset"
+            return
+        if item == "PLAYER":                # multiplayer's name and colours (the lobby's page)
+            if not left and self.mode != "flight":
+                self.pl_from = self.mode
+                self.pl_sel = 0
+                self.mode = "player"
+            return
+        if item.startswith("PRACTICE LEVEL"):   # changes at once, a practice flight's too (Brian)
+            n = len(commander.LEVELS)
+            self.p_level = (self.p_level + (-1 if left else 1)) % n
+            g = self.game
+            if self.mode == "flight" and not self.career and not self.dueling and g is not None:
+                g.set_level(self.p_level)
+            self._save_options()
+            return
+        if item.startswith("PRACTICE HARDCORE"):    # not during a flight (the menu greys it)
+            if self.mode != "flight":
+                self.p_hardcore = not self.p_hardcore
+                self._save_options()
+            return
+        if item.startswith("FRAME TIME"):   # was DEBUG's (build 202: an option, saved)
+            self.show_ms = not self.show_ms
+            self._save_options()
+            return
+        if item.startswith("GAMEPAD"):      # the Tufty's Pad (was DEBUG's)
+            self.platform.set_gamepad(not self.platform.gamepad)
             return
         if item == "DEBUG":
             if left:
                 return
             if self.mode == "flight":
                 self.fsub = "debug"
-                self.debug_from = "settings"
+                self.debug_from = "options"
                 self.fmenu = 0
             else:
                 self.od_from = self.mode
@@ -2624,6 +2738,8 @@ class AceCommander(PLATFORM.App):
             own = d.get("own", d.get("own_ships"))
             if isinstance(own, bool):
                 self.own_ships = own
+            if isinstance(d.get("frame_time"), bool):     # OPTIONS > DISPLAY (build 202)
+                self.show_ms = d["frame_time"]
 
     def _save_options(self):
         try:
@@ -2637,6 +2753,7 @@ class AceCommander(PLATFORM.App):
                                     "volume": self.volume,
                                     "sound_port": getattr(self.platform, "sound_port", None),
                                     "practice_level": self.p_level,
+                                    "frame_time": self.show_ms,
                                     "practice_hardcore": self.p_hardcore,
                                     "own": self.own_ships, "egg": self.egg,
                                     "egg_miss": self.egg_miss, "debug": DEBUG_MENU}))
@@ -2644,38 +2761,71 @@ class AceCommander(PLATFORM.App):
             pass
 
     def _update_options(self, cancel, confirm):
-        """The title screen's Options page: joystick up / down picks, left /
-        right or C changes, F goes back to the title screen."""
-        hit = self.pad.hit
-        items = self._settings(True)
-        self.omenu %= len(items)
-        if cancel:
+        """The title screen's OPTIONS: F on its top page goes back to the title screen."""
+        if self._update_omenu(cancel, confirm):
             self.mode = "menu"
-        elif hit("j_up"):
-            self.omenu = (self.omenu - 1) % len(items)
-        elif hit("j_down"):
-            self.omenu = (self.omenu + 1) % len(items)
-        else:
-            left = hit("j_left")
-            if confirm or left or hit("j_right"):
-                self._change(items[self.omenu], left)
+
+    def _update_omenu(self, cancel, confirm):
+        """OPTIONS (optmenu.py), wherever it is open: joystick up / down picks a line,
+        left / right or C changes it, C (or right) on a page's name opens it, F goes
+        back a page. True when F is pressed on the top page (the caller closes it)."""
+        hit = self.pad.hit
+        if self.om_msg_t > 0:
+            self.om_msg_t -= self.dt
+            if self.om_msg_t <= 0:
+                self.om_msg = None
+        m = self.om
+        act = m.step(self._opt_lines(m.page), hit("j_up"), hit("j_down"), hit("j_left"),
+                     hit("j_right"), confirm, cancel)
+        if act is None:
+            return False
+        self.om_msg = None
+        if act[0] == "close":
+            self.just_saved = False     # "SAVED" shows until OPTIONS is left
+            return True
+        if act[0] == "refused":         # a faded line: say why
+            self.om_msg = act[1]
+            self.om_msg_t = MSG_TIME
+        elif act[0] == "change":
+            self._change(act[1], act[2])
+        return False
+
+    def _open_omenu(self):
+        """OPTIONS opens on its top page."""
+        self.om.reset()
+        self.om_msg = None
+        self.just_saved = False
 
     def _draw_options(self, ctx):
+        self._draw_omenu(ctx)
+
+    def _draw_omenu(self, ctx, top=-84):
+        """A page of OPTIONS: its name, the lines (faded where they can't change
+        here, the chosen one saying why), and the hints."""
         text = cockpit.text
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
-        text(ctx, "OPTIONS", 0, -80, 20, cockpit.WHITE)
-        items = self._settings(True)
-        # eight lines fit above the hints; more scroll (build 131)
-        y = cockpit.menu_lines(ctx, items, self.omenu % len(items), -50, 16, 8)
-        if self.cmdr is None:
-            text(ctx, "more with a commander", 0, y + 4, 11, cockpit.GREY)
-        text(ctx, "< > or C: change", 0, 82, 11, cockpit.GREY)     # below six lines
-        text(ctx, "F: back", 0, 96, 11, cockpit.GREY)
+        m = self.om
+        lines = self._opt_lines(m.page)
+        text(ctx, m.title(), 0, top, 16 if m.page is None else 15, cockpit.WHITE)
+        n = len(lines)
+        if n:
+            m.sel %= n
+            faded = [i for i in range(n) if lines[i][1] is not None]
+            cockpit.menu_lines(ctx, [l[0] for l in lines], m.sel, top + 28, 16, 7, faded)
+            why = lines[m.sel][1]
+            if why is not None:
+                text(ctx, why, 0, 60, 11, cockpit.YELLOW)
+            elif self.om_msg:
+                text(ctx, self.om_msg, 0, 60, 11, cockpit.YELLOW)
+        if m.page is None and self.cmdr is None and not config.practice_only:
+            text(ctx, "more with a commander", 0, 46, 10, cockpit.GREY)
+        text(ctx, "C: open / change   < >", 0, 74, 11, cockpit.GREY)
+        text(ctx, "F: back", 0, 88, 11, cockpit.GREY)
 
     def _fitems(self):
         """The lines on the current page of the in-flight menu."""
-        if self.fsub == "settings":
-            return self._settings(self.career)
+        if self.fsub == "options":      # OPTIONS' current page (build 202)
+            return [l[0] for l in self._opt_lines(self.om.page)]
         if self.fsub == "debug":
             return self._cheat_groups(True)
         if self.fsub == "dgroup":
@@ -3342,6 +3492,11 @@ class AceCommander(PLATFORM.App):
         if menu:        # A closes the menu from any page
             self._resume()
             return
+        if self.fsub == "options":      # OPTIONS, as from the title and docked (build 202)
+            if self._update_omenu(cancel, confirm):
+                self.fsub = None        # F on its top page: back to the pause menu
+                self.fmenu = self._fitems_top().index("OPTIONS")
+            return
         items = self._fitems()
         if hit("j_up"):
             self.fmenu = (self.fmenu - 1) % len(items)
@@ -3354,20 +3509,11 @@ class AceCommander(PLATFORM.App):
                 self.fsub = "debug"
                 self.fmenu = max(0, self._fitems().index(self.dgroup)
                                  if self.dgroup in self._fitems() else 0)
-            elif self.fsub == "debug" and self.debug_from == "settings":   # back to Settings
-                self.fsub = "settings"
-                self.fmenu = self._fitems().index("DEBUG")
-            elif self.fsub == "debug":      # back to the menu
+            elif self.fsub == "debug" and self.debug_from == "options":   # back to OPTIONS
+                self.fsub = "options"   # (its top page, on DEBUG: kept in self.om)
+            else:                       # back to the menu
                 self.fsub = None
-                self.fmenu = self._fitems_top().index("DEBUG")
-            else:
-                self.fmenu = self._fitems_top().index("SETTINGS")
-                self.fsub = None
-        elif self.fsub == "settings":
-            left = hit("j_left")
-            side = left or hit("j_right")
-            if confirm or side:
-                self._change(items[self.fmenu], left)
+                self.fmenu = 0
         elif self.fsub is None and items[self.fmenu].startswith("VIEW: ") and (
                 confirm or hit("j_left") or hit("j_right")):
             # the camera changes and the menu stays open (Brian): C or right
@@ -3553,9 +3699,9 @@ class AceCommander(PLATFORM.App):
             self.fsub = "debug"
             self.debug_from = None
             self.fmenu = 0
-        else:
-            self.fsub = "settings"
-            self.fmenu = 0
+        elif item == "OPTIONS":         # (was SETTINGS: one menu, build 202)
+            self._open_omenu()
+            self.fsub = "options"
 
     # ---- finding a system by name (build 88) -----------------------------
 
@@ -3830,12 +3976,10 @@ class AceCommander(PLATFORM.App):
                     and g.jump_t <= 0 and self.galaxy is not None):
                 items.append("GALACTIC JUMP")
             items.append("STATUS")
-        items.append("SETTINGS")
+        items.append("OPTIONS")     # (was SETTINGS; DEBUG is in it now: build 202)
         if self.dueling:            # (Brian, build 177) out of the game, to the lobby
             items.append("RETURN TO LOBBY")
         items.append("QUIT TO TITLE")
-        if DEBUG_MENU:
-            items.append("DEBUG")
         return items
 
     # ---- draw -------------------------------------------------------------
@@ -3854,6 +3998,7 @@ class AceCommander(PLATFORM.App):
             if self.paused:     # the pause menu, Settings and DEBUG on black (Brian: the
                 ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()  # flight behind
                 self._draw_fmenu(ctx)                                    # was too busy)
+                self._draw_name(ctx)    # OPTIONS > COMMANDER > NAME, in flight (build 202)
                 ctx.restore()
                 return
             t0 = _us()
@@ -3940,12 +4085,14 @@ class AceCommander(PLATFORM.App):
 
     def _draw_fmenu(self, ctx):
         text = cockpit.text
+        if self.fsub == "options":
+            self._draw_omenu(ctx)
+            return
         if self.fsub in ("debug", "dgroup"):
             self._draw_list(ctx, self._debug_title(self.fsub, self.dgroup), self._fitems(),
                             self.fmenu, None)
             return
-        pause = self.fsub == "settings"
-        text(ctx, "SETTINGS" if pause else "PAUSED", 0, -60, 18, cockpit.WHITE)
+        text(ctx, "PAUSED", 0, -60, 18, cockpit.WHITE)
         items = self._fitems()
         if cockpit.MENU_K != 1:     # bigger text (the CardputerZero): fewer lines, scrolling
             cockpit.menu_lines(ctx, items, self.fmenu % len(items), -34, 14, 7)

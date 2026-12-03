@@ -2381,3 +2381,34 @@ what is now `ace.py` (renamed in build 50).
    `__init__.py` and the zip didn't start (pi_smoke caught it); and `commit_release` copied the
    badge build's top level with `copy2`, which can't copy the `espnow_bridge/` folder. Both keep
    folders now.
+   **Build 201** (2026-12-03, Brian: "on the Pi, switching between full screen and window mode
+   the text is at the top of the screen in full screen"): the Pi's `--wide` fitter
+   (`hosts/pi/fit_pygame.Fitter`) remembered each whole-frame screen's placement (spread and top,
+   in pixels) by the screen alone. A placement made for the window still "fit" the full screen,
+   and placements only ever move closer together, so after F11 (or making the window bigger) the
+   page stayed in the window's top part. Each placement is now kept per window size
+   (`(key, hints, W, area)`). Pi host only; the badge and the Tufty (`fit_core`, a fixed screen)
+   are unchanged. test_pi_wide: the title screen in the window, then 1920 x 1080, uses the whole
+   height (failed before: rows 4-492 of 1080), and back.
+   **Build 202** (2026-12-03, Brian: "I should be able to change all settings for the game in a
+   single menu"; plan agreed in `plans/MENUS.md`): **OPTIONS, one menu with pages**, the same from the
+   title screen, docked (C on Status, `=`) and the pause menu (its SETTINGS line renamed OPTIONS).
+   `optmenu.py` keeps the place (`Menu`); `ace._opt_lines(page)` gives each page's lines as
+   `(label, why)`, why None if it can change here, else drawn faded (`cockpit.menu_lines(faded=)`)
+   with the reason under the list; C on a faded line says why and changes nothing. Pages: GAME
+   (the commander's LEVEL and HARDCORE, faded: fixed at NEW COMMANDER, only DEBUG changes them;
+   PRACTICE LEVEL, changing a practice flight at once with `Game.set_level`; PRACTICE HARDCORE, faded
+   in any flight; DATA, the title screen only), COMMANDER (SAVE COMMANDER in Hardcore docked, NAME
+   now in flight too, DOCKING, CONSTRICTOR; faded in practice and multiplayer flights), CONTROLS
+   (STEER / CONTROLS / TILT SETUP, now in flight too but not multiplayer's, or PITCH; TEXT ENTRY;
+   GAMEPAD, moved from DEBUG), SOUND & LIGHTS, DISPLAY (FRAME TIME, moved from DEBUG and saved as
+   options.json "frame_time"; a host's own lines from `platform.settings()`: the Pi's LAYOUT, FULL
+   SCREEN and **HD** (new: `run.Host.toggle_hd`, kept in pi.json "hd"; `--hd` is for one run), none on
+   the CardputerZero), MULTIPLAYER (PLAYER, the lobby's page, coming back to OPTIONS; NAMES) and
+   DEBUG (moved off the pause menu). The game mode is still chosen only on the title screen (Brian).
+   VIEW stays on the pause menu (Brian). Docked OPTIONS: left / right now change a line (they used
+   to change tab); E / B, A and the number row work as on any tab. The Tufty without its Pad has
+   OPTIONS on its title (one page: practice's level and HARDCORE, PITCH, sound, LEDS). The fitted
+   screens (fit_core.screen_key) key OPTIONS by page. New test: test_options (own content); updated
+   test_hardcore, test_views, test_keys, test_bench, the Pi's, the Tufty's; test_app, test_commander,
+   test_find, test_leds, test_missions and render.py updated by reading only (they need Elite's files).

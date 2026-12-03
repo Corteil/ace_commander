@@ -155,17 +155,18 @@ def menu_rows(rows, step):
     return max(2, int(rows / MENU_K)), step * MENU_K
 
 
-def menu_lines(ctx, items, sel, y, step, rows):
+def menu_lines(ctx, items, sel, y, step, rows, faded=()):
     """A list of setting lines from y down, sel highlighted, at most rows of
     them (Options with TEXT ENTRY has nine lines, the hints sit below eight:
     build 131). A longer list loops (Brian: "make the menu items loop"): the
     chosen line stays in the middle and the list goes on round past its ends,
-    a short dim rule where the last line meets the first."""
+    a short dim rule where the last line meets the first. faded: the lines that
+    can't change here (OPTIONS, build 202), drawn dimmer."""
     rows, step = menu_rows(rows, step)
     n = len(items)
     if n <= rows:
         for i in range(n):          # the chosen line green, no box (build 136)
-            text(ctx, items[i], 0, y, 13, GREEN if i == sel else GREY)
+            text(ctx, items[i], 0, y, 13, _menu_rgb(i, sel, faded))
             y += step
         return y
     first = sel - rows // 2
@@ -173,9 +174,19 @@ def menu_lines(ctx, items, sel, y, step, rows):
         i = (first + k) % n
         if i == 0 and k > 0:        # the end of the list: back to its start
             ctx.rgb(*DIM).rectangle(-20, y - step // 2, 40, 1).fill()
-        text(ctx, items[i], 0, y, 13, GREEN if i == sel else GREY)
+        text(ctx, items[i], 0, y, 13, _menu_rgb(i, sel, faded))
         y += step
     return y
+
+
+FADED = (0.4, 0.4, 0.46)        # a menu line that can't change here
+FADED_SEL = (0.25, 0.55, 0.3)   # and chosen
+
+
+def _menu_rgb(i, sel, faded):
+    if i in faded:
+        return FADED_SEL if i == sel else FADED
+    return GREEN if i == sel else GREY
 
 
 def text(ctx, s, x, y, size, rgb, align=0):

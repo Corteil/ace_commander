@@ -75,6 +75,12 @@ class Platform:
         self.tx, self.ty, self.tz = a
         return True
 
+    def settings(self):
+        """The host's own OPTIONS lines (the Pi's LAYOUT, FULL SCREEN, HD: build 202), as
+        (label, change) pairs; none without a host."""
+        f = getattr(self.host, "option_lines", None)
+        return f() if f is not None else ()
+
     def keyboard_fitted(self):
         return False
 

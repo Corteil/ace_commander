@@ -138,7 +138,7 @@ tick(a)
 assert g.time == t0, "nothing moves while the menu is open"
 tick(a, held=[])
 tx = texts(a)
-assert "PAUSED" in tx and "RESUME" in tx and "SETTINGS" in tx and "STATUS" not in tx
+assert "PAUSED" in tx and "RESUME" in tx and "OPTIONS" in tx and "STATUS" not in tx
 assert "QUIT TO TITLE" in tx
 tick(a, fresh=["C"])
 assert not a.paused, "C on RESUME resumes"
@@ -148,15 +148,20 @@ tick(a, fresh=["A"]); tick(a, fresh=["F"]); assert not a.paused, "and so does F"
 tick(a, fresh=["A"])
 tick(a, fresh=["D"]); tick(a, fresh=["B"]); assert a.fmenu == 0, "lettered buttons don't move the menu"
 tick(a, fresh=["JOYDOWN"]); assert a.fmenu == 1
-a.fmenu = a._fitems_top().index("SETTINGS"); tick(a, fresh=["C"]); assert a.fsub == "settings" and a.fmenu == 0
+a.fmenu = a._fitems_top().index("OPTIONS"); tick(a, fresh=["C"]); assert a.fsub == "options" and a.om.page is None
 tx = texts(a)
-assert "SETTINGS" in tx and "STEER: JOYSTICK" in tx and "QUIT TO TITLE" not in tx
+assert "OPTIONS" in tx and "CONTROLS" in tx and "QUIT TO TITLE" not in tx
+a.om.sel = [l for l, w in a._opt_lines(None)].index("CONTROLS")
+tick(a, fresh=["C"]); assert a.om.page == "CONTROLS", "C opens a page of OPTIONS (build 202)"
+tx = texts(a)
+assert "CONTROLS" in tx and "STEER: JOYSTICK" in tx
 tick(a, fresh=["JOYRIGHT"]); assert a.use_tilt, "joystick left/right switches to tilt"
 assert "STEER: TILT" in texts(a)
 tick(a, fresh=["B"]); tick(a, fresh=["E"]); assert a.use_tilt, "B and E don't switch it"
 tick(a, fresh=["C"]); assert not a.use_tilt, "C switches it too"
 tick(a, fresh=["C"]); assert a.use_tilt
-tick(a, fresh=["F"]); assert a.paused and a.fsub is None and a._fitems()[a.fmenu] == "SETTINGS", "F goes back a page"
+tick(a, fresh=["F"]); assert a.paused and a.fsub == "options" and a.om.page is None, "F goes back a page"
+tick(a, fresh=["F"]); assert a.paused and a.fsub is None and a._fitems()[a.fmenu] == "OPTIONS", "and again"
 tick(a, fresh=["A"]); assert not a.paused
 
 # tilt steering, with the joystick still working and D to re-zero
@@ -192,9 +197,10 @@ tick(a)
 assert a.zero == z, "and letting go after a hold doesn't re-zero"
 Imu.reading = [0.0, 0.0, G]
 tick(a, fresh=["D"]); assert a.zero[:2] == (0.0, 0.0)
-tick(a, fresh=["A"]); a.fmenu = a._fitems_top().index("SETTINGS"); tick(a, fresh=["C"])
+tick(a, fresh=["A"]); a.fmenu = a._fitems_top().index("OPTIONS"); tick(a, fresh=["C"])
+a.om.sel = [l for l, w in a._opt_lines(None)].index("CONTROLS"); tick(a, fresh=["C"])
 tick(a, fresh=["JOYLEFT"]); assert not a.use_tilt
-tick(a, fresh=["F"]); a.fmenu = a._fitems_top().index("QUIT TO TITLE"); tick(a, fresh=["C"])
+tick(a, fresh=["F"]); tick(a, fresh=["F"]); a.fmenu = a._fitems_top().index("QUIT TO TITLE"); tick(a, fresh=["C"])
 assert a.mode == "menu" and not a.paused, "QUIT TO TITLE"
 choose(a, "COMBAT PRACTICE"); assert a.mode == "flight" and a.game is g, "the fight carries on"
 print("in-flight menu on A, steering switch, tilt with D tap and hold, quit and carry on: ok")
@@ -221,9 +227,10 @@ for how in (dict(stick="JOYUP"), dict(stick="JOYRIGHT"), dict(tilt_reading=[0.3 
 a.tilt_flip = 0; a.use_tilt = False
 Imu.reading = [0.0, 0.0, G]
 items = a._settings(False)
-assert items[1] == "CONTROLS: NORMAL", items
+assert "CONTROLS: NORMAL" in items, items
 for want in ("UP/DOWN FLIPPED", "L/R FLIPPED", "BOTH FLIPPED", "NORMAL"):
-    a._change(items[1], False); assert a._settings(False)[1] == "CONTROLS: " + want
+    now = next(i for i in a._settings(False) if i.startswith("CONTROLS:"))
+    a._change(now, False); assert "CONTROLS: " + want in a._settings(False)
 a._change("CONTROLS: NORMAL", True); assert a.tilt_flip == 3, "left goes back"
 assert json.load(open(mod.options_path()))["tilt_flip"] == 3
 b2 = pkg.AceCommander(); assert b2.tilt_flip == 3, "loaded from options.json"
@@ -321,14 +328,15 @@ a.use_tilt = True
 Imu.fail = True
 tick(a)
 assert not a.tilt_ok and not a.use_tilt
-tick(a, fresh=["A"]); a.fmenu = a._fitems_top().index("SETTINGS"); tick(a, fresh=["C"])
+tick(a, fresh=["A"]); a.fmenu = a._fitems_top().index("OPTIONS"); tick(a, fresh=["C"])
+a.om.sel = [l for l, w in a._opt_lines(None)].index("CONTROLS"); tick(a, fresh=["C"])
 # no tilt sensor now: no STEER line, only PITCH (build 136), which C swaps
 tx = [t[0] for t in frame(a).texts]
 assert "PITCH: NORMAL" in tx and not any(t.startswith("STEER") for t in tx), tx
-assert a._settings(False)[0] == "PITCH: NORMAL"
+assert "PITCH: NORMAL" in a._settings(False)
 a.tilt_flip = 2                     # a roll flip from when there was tilt: not used now
 a._change("PITCH: NORMAL", False)
-assert a.tilt_flip == 1 and a._settings(False)[0] == "PITCH: SWAPPED" and not a.use_tilt
+assert a.tilt_flip == 1 and "PITCH: SWAPPED" in a._settings(False) and not a.use_tilt
 a._change("PITCH: SWAPPED", False); assert a.tilt_flip == 0
 print("tilt sensor failure: ok")
 

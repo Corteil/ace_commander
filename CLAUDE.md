@@ -112,6 +112,15 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.
 - `rules.py` - `GameRules`: Hardcore Mode's flags, one per assist. Rules only.
+- `optmenu.py` - **OPTIONS, one menu** (build 202, `plans/MENUS.md`): the page list and the
+  moves round it (`Menu`: page, sel; up / down, left / right or C, F back). The lines are
+  `ace._opt_lines(page)`, each `(label, why)`: why None if it can change here, else drawn faded
+  with the reason. Pages GAME, COMMANDER, CONTROLS, SOUND & LIGHTS, DISPLAY, MULTIPLAYER, DEBUG;
+  the same lines from the title screen (mode "options"), docked (C on Status, `=`; ace works it,
+  docked.py only calls `_draw_omenu`) and the pause menu (fsub "options", was SETTINGS). A host's
+  own lines through `platform.settings()` (the Pi's LAYOUT, FULL SCREEN, HD: `run.Host.option_lines`;
+  none on the CardputerZero). `_settings()` is every line's label (the tests' view), `_change(label,
+  left)` changes one. **Older notes that say Settings or `fsub == "settings"` mean this.**
 - `screens.py` - the in-flight screens on the number row (Market Prices, Commander Status,
   Inventory; the game keeps running), imported the first time one is opened.
 - `commander.py` - the saved commander (level, kills, rank, star system, fuel). Rules only,
@@ -313,7 +322,8 @@ eventbus gives buttons only to focused apps), or the badge freezes (build 89).
    (`HOLD_MISSILE`).
 2. Missile lock (build 19): the diamond is red, then green after `LOCK_TIME` (2 s, Brian's
    choice after playing with 1 s) and only then will D fire.
-3. The in-flight menu has a DEBUG page of cheats (`DEBUG_MENU` in `app.py`, on by default
+3. OPTIONS has a DEBUG page of cheats, last on its top page, in flight too (build 202: no longer on
+   the pause menu itself) (`DEBUG_MENU` in `ace.py`, on by default
    while the game is being built; `Game.god` is the invincibility flag). Add a cheat there for
    each new thing that is slow to reach by playing, and turn it off before publishing.
    Its title shows the version from `metadata.json` (`ace.build()`). Since the releases,
@@ -374,12 +384,12 @@ per assist; `Game.rules` is standard by default and `ace.py` gives a flight `Gam
 starts. **Build 74 (Brian): HARDCORE and LEVEL are picked on the NEW COMMANDER page and then fixed;
 only DEBUG > COMMANDER (LEVEL, HARDCORE; in flight at once) changes them.** `Commander.hardcore` is in
 the save (`ace._hardcore()`); a save from before has None and takes options.json's old "hardcore"
-(`old_hardcore`). No HARDCORE line in Options/Settings any more. Practice's own is `p_hardcore`. Built so far: manual ECM (`Game.fire_ecm`; E key, or both speed buttons together; a pulse reaches only missiles within `ECM_RANGE`, as the automatic one does, and an enemy missile inside it shows "MISSILE IN ECM RANGE" with one beep: build 200) and armed
+(`old_hardcore`). OPTIONS > GAME shows the commander's HARDCORE and LEVEL faded (fixed; build 202). Practice's own is `p_hardcore`. Built so far: manual ECM (`Game.fire_ecm`; E key, or both speed buttons together; a pulse reaches only missiles within `ECM_RANGE`, as the automatic one does, and an enemy missile inside it shows "MISSILE IN ECM RANGE" with one beep: build 200) and armed
 missiles (`Game.arm_missile` / `unarm_missile`; T / U keys, D arms then fires; lock builds only while
 armed). Tests: `tests/test_hardcore.py` (needs no Elite files). Mass lock (all modes, `Game._massed`, `MASS_LOCK_K` 2 radii): the local jump drive drops out near the
 planet or sun, "MASS LOCKED"; the station's mass is its safe zone, which is kept (the planet's sphere
 does not cover it: the station is 3 radii out). The sun is also covered by the heat rule. Docking: the DOCKING setting exists in every mode, and Hardcore's flag `manual_docking` forces MANUAL (by hand;
-the saved style is untouched and the Settings line says "MANUAL"); the only help is a docking computer you
+the saved style is untouched and the OPTIONS line says "MANUAL"); the only help is a docking computer you
 have bought (`Game.computer`). The other jump lock-outs and save-only-when-docked already exist, so they are
 not Hardcore flags.
 **Four views, in every mode (not a Hardcore flag: Brian, 2026-11-16; checked against the disc source's
@@ -401,7 +411,7 @@ front view. Tests: `tests/test_views.py`. Tufty: `DUST_X` (the wider view) isn't
 **Keyboard, confirmed by Brian on the badge (2026-11-16):** Enter and Space fire the laser (the
 firmware makes Enter a CONFIRM button, so it also works menus as C does); Esc is CANCEL, so it leaves
 the pause menu. The cursor keys count as the joystick too (`Pad` gives them the `j_` names on the 2026
-board), so they pick menu lines, change Settings and the VIEW line, and move tabs and chart cursors.
+board), so they pick menu lines, change OPTIONS and the VIEW line, and move tabs and chart cursors.
 **The rest of the keys, Elite's scheme (Brian's choice, 2026-11-16; his written plan isn't on the
 Pi, so this is the agreed fallback):** `+` / `-` speed in every mode (`=` and `_` too, the same keys
 without shift); J holds speed up, so at full speed it is the jump drive under the usual rules; H
@@ -457,8 +467,8 @@ H or the menu's HYPERSPACE line jumps, as Elite. `Game.condition()` is Elite's G
 a screen keeps firing.
 **Combat practice's page (build 72, Brian):** COMBAT PRACTICE opens `mode == "practice"` first: LEVEL
 (`AceCommander.p_level`, options.json "practice_level") and HARDCORE (build 73: its own,
-`p_hardcore`, "practice_hardcore", apart from the commander's; the in-flight Settings line in a practice
-flight is practice's, `_practising()`); up / down picks the line, left / right changes it, C flies, F
+`p_hardcore`, "practice_hardcore", apart from the commander's; also OPTIONS > GAME, where PRACTICE LEVEL
+changes a practice flight at once and PRACTICE HARDCORE is faded in any flight, build 202); up / down picks the line, left / right changes it, C flies, F
 back. Practice flies with an ECM (build 73; automatic, or by hand in Hardcore). A part-way practice fight carries on only
 if level and HARDCORE are unchanged. SPEED TEST left the title screen (Brian: keep it, hidden) for
 DEBUG > DISPLAY (off flight only; F returns to that page).

@@ -53,15 +53,14 @@ class Docked:
     def __init__(self, cmdr, gal, target=None, goods=None, equip=None, ship=None,
                  options=None, bps=None):
         """ship is your ship's blueprint, for the Repair Shop, which is shown
-        inside the Shipyard. options: (a function giving
-        the settings' lines, a function changing one: given the line and
-        whether to go back), the app's, for Options (C on Status); None: no Options.
+        inside the Shipyard. options: a function drawing the app's OPTIONS menu
+        (draw(ctx); the app works it: build 202), for Options (C on Status); None:
+        no Options.
         bps: a function giving a ship type's blueprint (or None), for the
         Shipyard and Hangar (build 79), which are shown only with it."""
         self.bps = bps
         self.options = options
         self.who = None         # a function giving the commander's name for Status's title (ace.py)
-        self.osel = 0           # the line picked on Options
         self.cmdr = cmdr
         self.ship = ship
         self.spin = 0.0         # the Repair Shop's ship, turning
@@ -192,15 +191,6 @@ class Docked:
             return
         self.target = None if i == self.cmdr.system else i
         self.open("SYSTEM DATA")
-
-    # ---- options --------------------------------------------------------------
-
-    def pick_option(self, step):
-        self.osel = (self.osel + step) % len(self.options[0]())
-
-    def change_option(self, back=False):
-        items = self.options[0]()
-        self.options[1](items[self.osel % len(items)], back)
 
     # ---- the market ---------------------------------------------------------
 
@@ -511,7 +501,7 @@ class Docked:
         elif self.name() == "HANGAR":
             self._draw_hangar(ctx)
         elif self.name() == "OPTIONS":
-            self._draw_options(ctx)
+            self.options(ctx)       # the game's OPTIONS menu (ace._draw_omenu, build 202)
         elif self.name() == "INVENTORY":     # the same screen as in flight
             from . import screens
             sell = self.market is not None and any(self.cmdr.cargo)
@@ -576,19 +566,6 @@ class Docked:
         from . import screens
         screens.draw_market(ctx, self.market, self.cmdr, "MARKET", self.top, self.sel, self.msg,
                             ("C: buy   D: sell", "< > screens   F: status"))
-
-    def _draw_options(self, ctx):
-        """The same settings as the title screen's Options and the in-flight
-        Settings."""
-        text = cockpit.text
-        ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
-        text(ctx, "OPTIONS", 0, -94, 14, cockpit.GREY)
-        items = self.options[0]()
-        sel = self.osel % len(items)
-        # eight lines fit inside the round edge above the hints; more scroll (build 131)
-        cockpit.menu_lines(ctx, items, sel, -62, 15, 8)
-        text(ctx, "up / down: pick   C: change", 0, 66, 11, cockpit.GREY)
-        text(ctx, "F: back to status", 0, 82, 11, cockpit.GREY)
 
     def _draw_repair(self, ctx):
         """Your ship turning in the chosen colour, the colours as a row of

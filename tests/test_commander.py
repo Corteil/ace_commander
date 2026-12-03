@@ -168,8 +168,8 @@ assert commander.load(SAVE).kills == 0, "not written every kill"
 tick(a, fresh=["A"])
 tx = texts(a)
 assert "STATUS" in tx
-assert a._fitems() == ["RESUME", "VIEW: FRONT", "HYPERSPACE", "LOCAL CHART", "STATUS", "SETTINGS", "QUIT TO TITLE",
-                       "DEBUG"], a._fitems()
+assert a._fitems() == ["RESUME", "VIEW: FRONT", "HYPERSPACE", "LOCAL CHART", "STATUS", "OPTIONS",
+                       "QUIT TO TITLE"], a._fitems()     # DEBUG is in OPTIONS (build 202)
 assert texts(a)
 fpick(a, "STATUS"); assert a.fsub == "status" and not a.paused, "a screen: the game runs on"
 tx = texts(a)
@@ -177,15 +177,16 @@ assert "AVERAGE" in tx and "6, 7 more" in tx, tx
 assert "LAVE" in tx and "7.0 LY" in tx and "CLEAN" in tx and "GREEN" in tx, tx
 tick(a, fresh=["C"]); assert a.fsub is None and not a.paused, "C: back to the flight"
 tick(a, fresh=["A"])
-fpick(a, "SETTINGS"); assert a.fsub == "settings"
-assert a._fitems()[2] == "DOCKING: ASSISTED" and a.game.docking == "B", a._fitems()
-tick(a, fresh=["JOYDOWN"]); tick(a, fresh=["JOYDOWN"]); tick(a, fresh=["C"])
-assert a._fitems()[2] == "DOCKING: AUTOMATIC" and a.game.docking == "C"
+fpick(a, "OPTIONS"); assert a.fsub == "options" and a.om.page is None
+a.om.sel = a._fitems().index("COMMANDER"); tick(a, fresh=["C"]); assert a.om.page == "COMMANDER"
+assert a._fitems()[1] == "DOCKING: ASSISTED" and a.game.docking == "B", a._fitems()
+tick(a, fresh=["JOYDOWN"]); tick(a, fresh=["C"])
+assert a._fitems()[1] == "DOCKING: AUTOMATIC" and a.game.docking == "C"
 assert commander.load(SAVE).docking == "C", "the choice is saved straight away"
 tick(a, fresh=["JOYRIGHT"]); assert a.cmdr.docking == "A" and a.game.docking == "A"
 tick(a, fresh=["JOYLEFT"]); tick(a, fresh=["JOYLEFT"]); assert a.cmdr.docking == "B"
 assert "QUIT TO TITLE" not in a._fitems(), "settings only"
-tick(a, fresh=["F"]); fpick(a, "QUIT TO TITLE")
+tick(a, fresh=["F"]); tick(a, fresh=["F"]); fpick(a, "QUIT TO TITLE")
 assert a.mode == "menu" and commander.load(SAVE).kills == 0, "quitting to the title mid-flight saves nothing"
 assert a.cmdr.kills == 6, "but the flight carries on with CONTINUE"
 assert a.choices()[0] == "CONTINUE" and a.menu == 0
@@ -353,8 +354,8 @@ def debug(a, line):
     group = mod.cheat_group(line)
     if not (a.fsub == "dgroup" and a.dgroup == group):
         a.fsub = None
-        a.fmenu = a._fitems_top().index("SETTINGS"); tick(a, fresh=["C"])
-        a.fmenu = a._fitems().index("DEBUG"); tick(a, fresh=["C"])
+        a.fmenu = a._fitems_top().index("OPTIONS"); tick(a, fresh=["C"])
+        a.om.sel = a._fitems().index("DEBUG"); tick(a, fresh=["C"])     # OPTIONS > DEBUG
         assert a.fsub == "debug"
         a.fmenu = a._fitems().index(group); tick(a, fresh=["C"])
     assert a.fsub == "dgroup" and a.dgroup == group
@@ -362,7 +363,7 @@ def debug(a, line):
     tick(a, fresh=["C"])
 
 tick(d, fresh=["A"])
-assert texts(d)[-1] != "" and "SETTINGS" in texts(d)
+assert texts(d)[-1] != "" and "OPTIONS" in texts(d)
 debug(d, "INVINCIBLE"); debug(d, "INVINCIBLE")
 assert "SHIP CONFIG" in texts(d), "the SHIP group is the ship config page"
 import json as _json
@@ -444,14 +445,17 @@ while d.cmdr.ship != "COBRA MK III":
 assert len(seen) == 16 and "WORM" in seen and "SHUTTLE" in seen, seen
 assert g.max_speed == 40.0 and d.cmdr.hold == 20 and d.cmdr.lasers[1:] == ["", "", ""]
 tick(d, fresh=["F"]); assert d.fsub == "debug" and d._fitems()[d.fmenu] == "SHIP", "F goes back"
-tick(d, fresh=["F"]); assert d.fsub == "settings"
-tick(d, fresh=["F"]); assert d.fsub is None
-# DEBUG on the main menu too, and back to it
-d.fmenu = d._fitems().index("DEBUG"); tick(d, fresh=["C"]); assert d.fsub == "debug"
+tick(d, fresh=["F"]); assert d.fsub == "options" and d._fitems()[d.om.sel] == "DEBUG", "back to OPTIONS"
+tick(d, fresh=["F"]); assert d.fsub is None and d._fitems()[d.fmenu] == "OPTIONS"
+# DEBUG is only in OPTIONS now (build 202), not on the pause menu
+assert "DEBUG" not in d._fitems_top()
+tick(d, fresh=["C"]); assert d.fsub == "options"
+d.om.sel = d._fitems().index("DEBUG"); tick(d, fresh=["C"]); assert d.fsub == "debug"
 tick(d, fresh=["C"]); assert d.fsub == "dgroup" and d.dgroup == "SHIP", "SHIP goes straight in"
 assert d._fitems()[:4] == ["INVINCIBLE: " + ("ON" if g.god else "OFF"), "REFILL MISSILES", "REFILL FUEL", "FUEL TO 1/4"]
 assert d._fitems()[4].startswith("SHIP:") and d._fitems()[5].startswith("LASER")
-tick(d, fresh=["F"]); tick(d, fresh=["F"]); assert d.fsub is None and d._fitems()[d.fmenu] == "DEBUG"
+tick(d, fresh=["F"]); tick(d, fresh=["F"]); tick(d, fresh=["F"])
+assert d.fsub is None and d._fitems()[d.fmenu] == "OPTIONS"
 tick(d, fresh=["A"])
 # TO THE SUN: at the edge of the heat, heading in; flying on, the cabin heats
 # up to the scooping band and out again, and with fuel scoops the tank fills;
@@ -513,8 +517,8 @@ tick(d, fresh=["A"])
 debug(d, "REFILL MISSILES")
 debug(d, "INVINCIBLE"); assert not g.god
 tick(d, fresh=["F"]); assert d.fsub == "debug" and d._fitems()[d.fmenu] == "SHIP", "F goes back"
-tick(d, fresh=["F"]); assert d.fsub == "settings" and d._fitems()[d.fmenu] == "DEBUG"
-tick(d, fresh=["F"]); assert d.fsub is None and d._fitems()[d.fmenu] == "SETTINGS"
+tick(d, fresh=["F"]); assert d.fsub == "options" and d._fitems()[d.om.sel] == "DEBUG"
+tick(d, fresh=["F"]); assert d.fsub is None and d._fitems()[d.fmenu] == "OPTIONS"
 tick(d, fresh=["A"])
 g._hurt(5000.0); tick(d); assert g.over, "and with it off you can die again"
 mod.DEBUG_MENU = False
@@ -877,21 +881,28 @@ assert "Productivity 7000 M Cr" in tx and "Radius 4116 km" in tx
 tick(e, fresh=["JOYRIGHT"]); assert d.name() == "STATUS", "tabs wrap round"
 assert "C: options   < > screens" in texts(e) and "A: LAUNCH" in texts(e)
 tick(e, fresh=["C"]); assert d.name() == "OPTIONS" and e.mode == "docked", "C on Status: Options"
-assert d.tab == 0 and "F: back to status" in texts(e)
+assert d.tab == 0 and "F: back" in texts(e)
 tx = texts(e)
 before = c.docking
-opts = e._settings(True)        # more than fit: the menu loops round the chosen line
-assert "STEER: JOYSTICK" in tx and "DOCKING: " + mod.DOCK_NAMES[before] in opts, opts
+opts = e._settings(True)        # every page's lines (build 202: OPTIONS in pages)
+assert "STEER: JOYSTICK" in opts and "DOCKING: " + mod.DOCK_NAMES[before] in opts, opts
 assert "CONSTRICTOR: 2 MIN" in opts and "CONTROLS: NORMAL" in opts, opts
-for _ in range(opts.index("DOCKING: " + mod.DOCK_NAMES[before])):     # down to DOCKING
+assert "COMMANDER" in tx and "CONTROLS" in tx, "the top page: the pages"
+top = [l for l, w in e._opt_lines(None)]
+for _ in range(top.index("COMMANDER")):     # down to COMMANDER, C opens it
+    tick(e, fresh=["JOYDOWN"])
+tick(e, fresh=["C"]); assert e.om.page == "COMMANDER"
+page = [l for l, w in e._opt_lines("COMMANDER")]
+for _ in range(page.index("DOCKING: " + mod.DOCK_NAMES[before])):     # down to DOCKING
     tick(e, fresh=["JOYDOWN"])
 tick(e, fresh=["C"])
 after = commander.DOCKING[(commander.DOCKING.index(before) + 1) % 3]
 assert c.docking == after and "DOCKING: " + mod.DOCK_NAMES[after] in texts(e), "C changes it"
 assert commander.load(SAVE).docking == after, "saved"
 tick(e, fresh=["C"]); tick(e, fresh=["C"]); assert c.docking == before
+tick(e, fresh=["F"]); assert d.name() == "OPTIONS" and e.om.page is None, "F: back a page"
 tick(e, fresh=["F"]); assert d.name() == "STATUS" and e.mode == "docked", "F: Options back to Status"
-tick(e, fresh=["C"]); tick(e, fresh=["JOYRIGHT"]); assert d.name() == "INVENTORY", "< > leave it too"
+tick(e, fresh=["C"]); tick(e, fresh=["B"]); assert d.name() == "INVENTORY", "B (and E) leave it too"
 tick(e, fresh=["JOYRIGHT"]); tick(e, fresh=["JOYRIGHT"]); tick(e, fresh=["JOYRIGHT"])
 assert d.name() == "SHIPYARD", "after Equip ship"
 # the Repair Shop is the Shipyard's sub-screen (build 80): D on your own ship (build 82)

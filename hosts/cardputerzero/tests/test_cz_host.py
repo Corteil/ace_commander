@@ -62,12 +62,12 @@ print("menus: %d of 8 lines shown, %.1f apart: ok" % ck.menu_rows(8, 16))
 # the ship changed; paths, the ships' wireframes, don't count in the fit)
 for _ in range(500):
     h.step(40)
-title = [v for (k, row), v in h.fitter.places.items() if k == ("menu", None)]
+title = [v for (k, row, w, area), v in h.fitter.places.items() if k == ("menu", None)]
 assert len(title) == 1, title
 before = title[0]
 for _ in range(500):
     h.step(40)
-assert [v for (k, row), v in h.fitter.places.items() if k == ("menu", None)] == [before]
+assert [v for (k, row, w, area), v in h.fitter.places.items() if k == ("menu", None)] == [before]
 print("title: one placement through 40 s of ships: ok")
 
 # the title: D is right (the next line), A left; Z picks (the badge's C)
@@ -93,7 +93,7 @@ h.step(40)
 import ctx_pygame   # noqa: E402
 assert ctx_pygame.relabel("C: buy   D: sell", h.ctx.labels) == "C: buy   X: sell", h.ctx.labels
 # the market fitted: its hints in one row at the bottom, the rest across the LCD's width
-place = [v for (k, row), v in h.fitter.places.items() if k == ("docked", "MARKET") and "X: sell" in row][0]
+place = [v for (k, row, w, area), v in h.fitter.places.items() if k == ("docked", "MARKET") and "X: sell" in row][0]
 sx, sy, y0, tk = place
 assert sx > h.scale * 1.5 and sy >= h.scale and tk == run_cz.TEXT_K, place
 low = [y for y in range(130, 170) if any(h.window.get_at((x, y))[:3] == fit_pygame.GREY

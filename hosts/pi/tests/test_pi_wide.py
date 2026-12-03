@@ -35,6 +35,32 @@ h.pads.pads.clear()
 a = h.app
 cfg = sys.modules[run.PKG + ".config"]
 assert isinstance(h.ctx, fit_pygame.FitCtx) and cfg.wide == fit_pygame.MAX_ASPECT
+
+
+def spread():
+    """The top and bottom rows the page draws on, above the hints."""
+    for _ in range(3):
+        h.step(40)
+    W, H = h.window.get_size()
+    rows = [y for y in range(0, H - 40, 2)
+            if any(h.window.get_at((x, y))[:3] != (0, 0, 0) for x in range(0, W, 4))]
+    return H, min(rows), max(rows)
+
+
+# F11 / a bigger window (2026-12-03, Brian: full screen put the text at the top): each
+# window size gets its own placement, not the small window's kept (the title screen showed it)
+small = h.window.get_size()
+spread()                            # placed in the window first
+h.window = pygame.display.set_mode((1920, 1080))
+h._fit()
+H, top, bottom = spread()
+assert bottom > H * 0.75, ("the page uses the bigger window", H, top, bottom)
+h.window = pygame.display.set_mode(small, pygame.RESIZABLE)
+h._fit()
+H, top, bottom = spread()
+assert bottom < H, (H, top, bottom)
+print("--wide: a bigger window (full screen) spreads the page over it, and back: ok")
+
 while a.choices()[a.menu] != "NEW COMMANDER":
     key(h, pygame.K_RIGHT)
 key(h, pygame.K_RETURN)
@@ -42,7 +68,7 @@ key(h, pygame.K_F3)
 assert a.mode == "docked"
 key(h, pygame.K_2, "2")             # the market
 assert a.dock.name() == "MARKET"
-place = [v for (k, row), v in h.fitter.places.items() if k == ("docked", "MARKET")][0]
+place = [v for (k, row, w, area), v in h.fitter.places.items() if k == ("docked", "MARKET")][0]
 sx, sy, y0, tk = place
 assert sx > h.scale * 1.3 and tk == run.WIDE_TEXT_K, place
 W, H = h.window.get_size()
@@ -51,6 +77,7 @@ grey = [y for y in range(H - 40, H) if any(h.window.get_at((x, y))[:3] == fit_py
 assert grey and min(grey) > H - 40, "the hints along the bottom"
 print("--wide, Elite layout: the market %.2f x %.2f the plain scale, hints along the bottom: ok"
       % (sx / h.scale, sy / h.scale))
+
 # flight's own frames aren't fitted
 key(h, pygame.K_1, "1")
 for _ in range(300):
