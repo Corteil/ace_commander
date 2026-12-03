@@ -783,7 +783,15 @@ assert g.wave == 1 and g.missiles == 0 and not g.msg.startswith("WAVE"), (g.wave
 g = fresh(10); g.missiles = 0
 for _ in range(3):
     g._kill(put(g, "SIDEWINDER", "ship", 0, 0, 3000))
-assert g.wave == 2 and g.msg == "WAVE 2" and g.missiles == 1, "practice still has waves"
+assert g.wave == 2 and g.missiles == 1, "practice still has waves"
+assert g.wave_wait == game.WAVE_WAIT, "a countdown before the next wave (build 203)"
+g.step(DT, 0, 0, 0, False, False)
+assert g.msg == "WAVE 2 IN 5", g.msg
+for _ in range(int(game.WAVE_WAIT / DT) + 2):
+    g.step(DT, 0, 0, 0, False, False)
+    if g.msg == "WAVE 2":
+        break
+assert g.msg == "WAVE 2" and g.wave_wait == 0, (g.msg, g.wave_wait)
 
 # the safe zone is two planet radii round the station, as in Elite
 for km in (3000, 6000):

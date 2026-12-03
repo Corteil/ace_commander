@@ -390,8 +390,21 @@ g.objs[:] = [o for o in g.objs if o.kind != "ship"]
 g.new[:] = [o for o in g.new if o.kind != "ship"]
 # the frame time counter can be switched off and on
 assert d.show_ms
-debug(d, "FRAME TIME"); assert not d.show_ms and "FRAME TIME: OFF" in texts(d)
-debug(d, "FRAME TIME"); assert d.show_ms
+def option(a, page, line):
+    """The pause menu's OPTIONS > page, C on the line (FRAME TIME left DEBUG: build 202)."""
+    if not a.paused:
+        tick(a, fresh=["A"])
+    if not (a.fsub == "options" and a.om.page == page):
+        a.fsub = None
+        a.fmenu = a._fitems_top().index("OPTIONS"); tick(a, fresh=["C"])
+        assert a.fsub == "options" and a.om.page is None
+        a.om.sel = a._fitems().index(page); tick(a, fresh=["C"])
+    assert a.fsub == "options" and a.om.page == page, (a.fsub, a.om.page)
+    a.om.sel = [i for i, s in enumerate(a._fitems()) if s.startswith(line)][0]
+    tick(a, fresh=["C"])
+
+option(d, "DISPLAY", "FRAME TIME"); assert not d.show_ms and "FRAME TIME: OFF" in texts(d)
+option(d, "DISPLAY", "FRAME TIME"); assert d.show_ms
 d.fmenu = 0
 tick(d, fresh=["A"]); assert not d.paused
 g._hurt(5000.0); tick(d)

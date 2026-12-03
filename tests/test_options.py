@@ -79,7 +79,8 @@ tops = labels(a, None)
 assert tops == ["GAME", "CONTROLS", "SOUND & LIGHTS", "DISPLAY", "MULTIPLAYER", "DEBUG"], tops  # no COMMANDER yet
 tx = fits(a)
 assert "OPTIONS" in tx and "more with a commander" in tx
-assert labels(a, "GAME") == ["PRACTICE LEVEL: NORMAL", "PRACTICE HARDCORE: OFF"], labels(a, "GAME")
+DATA = ["DATA: " + ("OWN" if a.own_ships else "ELITE")] if mod.HAVE_ELITE_SHIPS else []  # only with Elite's files
+assert labels(a, "GAME") == ["PRACTICE LEVEL: NORMAL", "PRACTICE HARDCORE: OFF"] + DATA, labels(a, "GAME")
 assert labels(a, "CONTROLS")[:3] == ["STEER: JOYSTICK", "CONTROLS: NORMAL", "TILT SETUP"]
 assert labels(a, "SOUND & LIGHTS") == ["LEDS: ON"]
 assert labels(a, "DISPLAY") == ["FRAME TIME: ON"], "FRAME TIME: an option now"
@@ -126,7 +127,7 @@ tick(a, fresh=["JOYUP"]); tick(a, fresh=["C"])
 assert a.cmdr.level == 1, "the commander's level: only NEW COMMANDER sets it"
 assert a._opt_why("PRACTICE HARDCORE: OFF") is None, "docked: practice's HARDCORE can change"
 if mod.HAVE_ELITE_SHIPS:
-    assert a._opt_why("DATA: OWN") == "ON THE TITLE SCREEN"
+    assert a._opt_why("DATA: " + ("OWN" if a.own_ships else "ELITE")) == "ON THE TITLE SCREEN"
 # COMMANDER: Hardcore's SAVE COMMANDER docked; DOCKING fixed at MANUAL
 cl = a._opt_lines("COMMANDER")
 assert cl[0] == ("SAVE COMMANDER", None) and cl[2] == ("DOCKING: MANUAL", "HARDCORE"), cl

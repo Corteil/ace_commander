@@ -355,11 +355,12 @@ n_ = ace_commander.AceCommander(); n_.cmdr = None
 assert n_._cheat_groups(False) == ["DISPLAY"]
 # the in-flight Settings page has the same lines
 tick(b, fresh=["F"]); bs.choose(b, "CONTINUE")
-b.dock.go(0); tick(b, fresh=["C"])
+tick(b, fresh=["A"])                # A launches (C on Status is OPTIONS)
 for _ in range(200):
     tick(b)
-    if b.mode == "flight":
+    if b.mode == "flight" and b.launch_t >= mod.LAUNCH_TIME:   # out of the tunnel
         break
+assert b.mode == "flight" and not b.paused
 tick(b, fresh=["A"]); b.fmenu = b._fitems_top().index("OPTIONS"); tick(b, fresh=["C"])
 assert b.fsub == "options" and b._fitems() == [l for l, w in b._opt_lines(None)]
 assert b._settings() == docked_items, "the same lines in flight as docked (build 202)"
