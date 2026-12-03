@@ -531,9 +531,29 @@ def main(argv=None):
     ap.add_argument("--spectate", action="store_true",
                     help="the server and spectator: host a game with no ship (setup and lobby, then "
                          "the views), or watch others' games; with --duel and/or --bridge")
+    ap.add_argument("--replay", metavar="FILE", nargs="?", const="", default=None,
+                    help="play a recorded match (R records in the server or spectator); the newest "
+                         "in ~/Videos/Ace Commander without FILE")
+    ap.add_argument("--export", metavar="OUT", nargs="?", const="", default=None,
+                    help="with --replay: make a video of it (OUT, default the replay's name .mp4), "
+                         "with no window; needs ffmpeg")
     args = ap.parse_args(argv)
     if args.players:
         CONFIG["max_players"] = args.players    # (set before the game is imported)
+    if args.replay is not None:     # build 207: a recorded match
+        ace = load_game(data_dir(), args.debug)
+        import replay
+        import spectate_view
+        spectate_view.HD = args.hd
+        path = args.replay or replay.newest()
+        if not path:
+            ap.error("no replays yet: R records one in the server or spectator")
+        if args.export is not None:
+            out = args.export or os.path.splitext(path)[0] + ".mp4"
+            replay.export(path, out, ace.SHIPS)
+            return
+        replay.run(path, ace, full=bool(args.full), frames=args.frames)
+        return
     if args.spectate:
         radio = radio_maker(args.bridge, args.duel)
         if radio is None:

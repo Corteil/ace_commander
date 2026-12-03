@@ -58,7 +58,8 @@ Options: --layout elite (a 3D view over a dashboard; F10 switches), --full (full
 github.com/Corteil/tildagon-espnow-link), --bridge --duel (badges and computers in one game, this Pi
 relaying; one relay a game), --spectate with --duel and/or --bridge (the server and spectator:
 host a game with no ship for up to four badges or computers, or watch one: a director, the
-map, the scores), --hd (thin smooth lines). Every player needs the same version (else UPDATE REQUIRED). Keys: arrows steer, F1-F6 are the badge's buttons A-F, and the
+map, the scores; R records a match), --replay [FILE] (play a recorded match back; --export makes
+an MP4 with ffmpeg), --hd (thin smooth lines). Every player needs the same version (else UPDATE REQUIRED). Keys: arrows steer, F1-F6 are the badge's buttons A-F, and the
 rest are Elite's keys; a game pad works too (PAD_GUIDE.pdf draws its buttons and what they do;
 --pad micro gives any pad the 8BitDo Micro's layout, --pad standard none). Every key: KEY_GUIDE.pdf. Saves go in ~/.local/share/ace_commander/.
 A desktop shortcut: Exec=python3 /path/to/ace_commander/hosts/pi/run.py

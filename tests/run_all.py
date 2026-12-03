@@ -42,7 +42,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 try:
     import pygame  # noqa: F401
     for host, pi_name, label in (("pi", "test_pi_host.py", "pi host"), ("pi", "test_pi_trip.py", "pi trip"),
-                                  ("pi", "test_pi_pad.py", "pi pad"), ("pi", "test_pi_elite.py", "pi elite"), ("pi", "test_pi_wide.py", "pi wide"), ("pi", "test_pi_micro.py", "pi micro"), ("pi", "test_pi_bridge.py", "pi bridge"), ("pi", "test_pi_relay.py", "pi relay"), ("pi", "test_pi_links.py", "pi links"), ("pi", "test_pi_spectate.py", "pi spectate"), ("pi", "test_pi_spectate_view.py", "pi spectate view"), ("pi", "test_pi_server.py", "pi server"), ("pi", "test_pi_fakes.py", "pi fakes"),
+                                  ("pi", "test_pi_pad.py", "pi pad"), ("pi", "test_pi_elite.py", "pi elite"), ("pi", "test_pi_wide.py", "pi wide"), ("pi", "test_pi_micro.py", "pi micro"), ("pi", "test_pi_bridge.py", "pi bridge"), ("pi", "test_pi_relay.py", "pi relay"), ("pi", "test_pi_links.py", "pi links"), ("pi", "test_pi_spectate.py", "pi spectate"), ("pi", "test_pi_spectate_view.py", "pi spectate view"), ("pi", "test_pi_server.py", "pi server"), ("pi", "test_pi_replay.py", "pi replay"), ("pi", "test_pi_fakes.py", "pi fakes"),
                                   ("cardputerzero", "test_cz_host.py", "cardputerzero"), ("cardputerzero", "test_cz_tilt.py", "cz tilt")):
         pi_test = os.path.join(os.path.dirname(HERE), "hosts", host, "tests", pi_name)
         r = run(pi_test)

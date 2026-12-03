@@ -2466,3 +2466,27 @@ what is now `ace.py` (renamed in build 50).
      players need `--players 8` on every computer (the badges take four).
    - test_pi_spectate_view: the cockpit camera, no own ship, the twin beams, the panes, keys 1-8,
      8-player STRIP and GRID. PC only.
+   **Build 207** (2026-12-03, Brian: "build replays, record on a key press, with video export"):
+   `hosts/pi/replay.py`.
+   - Recording: `spectate_view.View` puts a `Recorder` round the spectator's link (not for a
+     replay: `record=False`). R starts, R again stops and saves `match_YYYYMMDD_HHMMSS.acr` (`_2`
+     and on if one is there) in `~/Videos/Ace Commander/`; REC m:ss blinks at the top while it
+     records, SAVED name after. Closing the window saves one under way (`loop` calls the view's
+     `finish`; the server's ServerApp passes it on). The views' clock (`tick(dt)`) times the
+     packets, so a replay steps the same. A recording started mid-game opens with everyone's
+     last START and HELLO and the host's last STATE at 0, so the spectator has the roster at once.
+   - The file: MAGIC, a JSON header (format 1, envelope version, `duel.MAX_PLAYERS`, when), then
+     per packet ms, sender id, length, bytes. Another envelope version or player count is
+     refused ("recorded by another version"): the packets' layout depends on both. Measured on
+     the PC test: 3.1 KB a second with four players (~1 MB for 5 minutes).
+   - Playing back: `run.py --replay [FILE]` (newest without FILE): `Player` feeds a `ReplayLink`
+     into a fresh Spectator and View (every view as live: 1-8, V, O, M, L, A). Space pauses,
+     - / = speed (0.25x to 8x, run in 1/60 s steps so fast plays the same game), , / . seek 10 s
+     (back: from the start again, undrawn, the view's choices kept), Home, a bar along the bottom.
+     Missiles and explosions are worked out again, so details can differ from live.
+   - Video: E in a replay (progress on screen, Esc stops), or `--replay FILE --export [OUT]` with no
+     window: the views drawn off screen at 1280 x 720, 30 fps, piped to ffmpeg (libx264, yuv420p).
+     No ffmpeg: says "sudo apt install ffmpeg". A stopped export leaves no file.
+   - test_pi_replay (new): record mid-game, save, load, the replay's roster, positions within 60
+     of live at the end, the kill in the feed, pause, speeds, seeks, the end, refusals, saving on
+     close, video length (ffprobe), run.py --replay / --export. PC only: not yet on the Pi.

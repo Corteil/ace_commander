@@ -4,6 +4,7 @@ only. `run.py --spectate` with `--duel` and/or `--bridge` opens it.
 
 Keys (build 180):
 - 1-8: FOLLOW that player in the main view; left / right: the previous or next player.
+- R: record the match (again: stop and save it; replay.py, build 207).
 - V: the follow views from the cockpit (1st person: the player's own view, their twin lasers
   meeting at the crosshair) or from behind (3rd person), build 206.
 - O: OVERALL in the main view; M: OVERALL as the map, or 3D again.
@@ -29,6 +30,7 @@ import time
 
 import pygame
 
+import replay
 import spectate
 import spectate_panes
 from ctx_pygame import Ctx
@@ -441,7 +443,7 @@ def hd_ctx(surf, scale):
         ctx.hd = True
         ctx.line_k = max(1.0 / 1.5, scale * HD_LINE_K)
     return ctx
-HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR"
+HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  R RECORD"
 EDGE = (60, 60, 70)
 
 
@@ -452,7 +454,10 @@ class View:
     main view with each player's FOLLOW and the scores down the side) and GRID (a FOLLOW
     pane for each player, the map and the scores)."""
 
-    def __init__(self, spec, ships, window, clock=time.monotonic):
+    def __init__(self, spec, ships, window, clock=time.monotonic, record=True):
+        self.rec = None             # R records what the spectator hears (replay.Recorder)
+        if record:
+            self.rec = spec.link = replay.Recorder(spec.link)
         self.spec = spec
         self.clock = clock          # seconds, for the Esc-twice guard (tests pass their own)
         self.esc_at = None          # when Esc was last pressed in a window
@@ -490,6 +495,8 @@ class View:
         if pygame.K_1 <= k <= pygame.K_8:   # a player's number (spectate.number), up to 8
             self.director.on = False
             self.pick(k - pygame.K_1 + (1 if self.spec.served else 0))
+        elif k == pygame.K_r and self.rec is not None:
+            self.rec.toggle()               # start, or stop and save
         elif k == pygame.K_v:
             self.first = not self.first     # 1st / 3rd person, every follow view
             self.cam.snap()
@@ -538,6 +545,8 @@ class View:
 
     def step(self, dt):
         s = self.spec
+        if self.rec is not None:
+            self.rec.tick(dt)
         s.step(dt)
         if not s.flying:
             self.main = spectate_panes.OVERALL
@@ -610,6 +619,30 @@ class View:
             scale = h / float(VIEW)
             cockpit.text(hd_ctx(self.window, scale), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
                          cockpit.YELLOW)
+        self._draw_rec()
+
+    def _draw_rec(self):
+        """Top middle: REC and how long while recording; the file's name once saved."""
+        r = self.rec
+        if r is None:
+            return
+        w, h = self.window.get_size()
+        ctx = hd_ctx(self.window, h / float(VIEW))
+        top = -VIEW / 2.0 + 10
+        if r.recording:
+            t = int(r.elapsed())
+            if int(r.t * 2) % 2 == 0:       # the dot blinks
+                ctx.rgb(*cockpit.RED).arc(-34, top, 4, 0, 6.2832, 0).fill()
+            cockpit.text(ctx, "REC %d:%02d" % (t // 60, t % 60), -26, top, 12, cockpit.RED, -1)
+        elif r.saved is not None and r.t - r.saved[1] < replay.SAVED_FOR:
+            cockpit.text(ctx, "SAVED " + os.path.basename(r.saved[0]), 0, top, 11, cockpit.GREEN)
+        elif r.error is not None:
+            cockpit.text(ctx, "CAN'T SAVE: " + r.error[:40], 0, top, 11, cockpit.RED)
+
+    def finish(self):
+        """The window is closing: a recording under way is saved."""
+        if self.rec is not None and self.rec.recording:
+            self.rec.stop()
 
     def _ctx(self, surf):
         w, h = surf.get_size()
@@ -803,6 +836,9 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
         n += 1
         if frames is not None and n >= frames:
             running = False
+    finish = getattr(view, "finish", None)
+    if finish is not None:
+        finish()                    # (a recording under way is saved)
     print("spectator: ended (%s) after %d frames" % (why, n), flush=True)
     close = getattr(link, "close", None)
     if close is not None:
