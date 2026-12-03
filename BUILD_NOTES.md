@@ -2453,3 +2453,16 @@ what is now `ace.py` (renamed in build 50).
    dashboards (their views are centred on 0, 0). The Tufty's largest font is ~28 px, so there it
    is as big as its fonts go. The server's own screen already drew it large. test_duel_combat
    checks size and place, and that other messages stay on the message line. PC only.
+   **Build 206** (2026-12-03, Brian: "there should be 1st, 3rd views selectable for the players
+   and the players select keys up to 8 players"): the spectator (and the server, which uses its
+   views):
+   - V (or the pad's D-pad up / down) switches every follow view between 3rd person (behind the
+     ship, as before) and 1st person (`Camera.cockpit`: at the player's ship, on its axes, not
+     eased). From the cockpit its own ship isn't drawn, its lasers are the game's twin beams to
+     the crosshair (`g.beam`, their laser colour) and the game's crosshair is drawn; others'
+     beams as before. The main view's caption says COCKPIT: name (FOLLOWING: name behind).
+   - Keys 1-8 pick players 1-8 (was 1-9 in the code, 1-4 in the hints). STRIP and GRID show up
+     to `MAX_PANES` 8 player panes: the strip's get smaller past four, the grid goes 4 x 2. Eight
+     players need `--players 8` on every computer (the badges take four).
+   - test_pi_spectate_view: the cockpit camera, no own ship, the twin beams, the panes, keys 1-8,
+     8-player STRIP and GRID. PC only.

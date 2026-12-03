@@ -3,7 +3,9 @@ above one player, drawn with the game's own 3D (cockpit._draw_world), on the Pi 
 only. `run.py --spectate` with `--duel` and/or `--bridge` opens it.
 
 Keys (build 180):
-- 1-4: FOLLOW that player in the main view; left / right: the previous or next player.
+- 1-8: FOLLOW that player in the main view; left / right: the previous or next player.
+- V: the follow views from the cockpit (1st person: the player's own view, their twin lasers
+  meeting at the crosshair) or from behind (3rd person), build 206.
 - O: OVERALL in the main view; M: OVERALL as the map, or 3D again.
 - L: the layout: MAIN, STRIP (MAIN + the players down the side) or GRID.
 - A: the director on or off (on at the start; 1-4, left / right and O turn it off).
@@ -77,6 +79,13 @@ class Camera:
                 pos[1] - m[7] * back + m[4] * up,
                 pos[2] - m[8] * back + m[5] * up)
         self.ease(want, m, dt)
+
+    def cockpit(self, p):
+        """From player p's cockpit (1st person, build 206): their position and axes as drawn,
+        not eased (it is their own view, as steady as the ship)."""
+        pos, m = drawn(p)
+        self.pos = tuple(pos)
+        self.m = list(m)
 
     def ease(self, want, wm, dt):
         if self.pos is None or dt <= 0:
@@ -197,13 +206,18 @@ class Scene:
 
     # ---- drawing ------------------------------------------------------------------------
 
-    def draw(self, ctx, cam, hw, hh, cam_p=None, dust=True):
+    def draw(self, ctx, cam, hw, hh, cam_p=None, dust=True, first=False):
         """The view from cam into ctx, hw x hh (the game's pixels) round its middle; no
-        stardust for OVERALL (far out, it only clutters)."""
+        stardust for OVERALL (far out, it only clutters). first: cam is cam_p's cockpit
+        (1st person): its own ship isn't drawn, its lasers are the game's twin beams to the
+        crosshair, and the crosshair is drawn."""
         g = self.g
         g.set_anchor(cam.pos[0], cam.pos[1], cam.pos[2], cam.m)
+        own = self.ships.get(cam_p.id) if first and cam_p is not None else None
         objs = []
         for o in self.objs():
+            if o is own:
+                continue
             pos, m = o.world
             g.place(o, pos[0], pos[1], pos[2], m)
             objs.append(o)
@@ -211,9 +225,19 @@ class Scene:
         g.objs = objs
         g.dust = (self._dust(cam) if dust else []) + self._stars(cam, hw, hh)
         cockpit.VIEW_HW, cockpit.VIEW_HH = int(hw), int(hh)
+        if first and cam_p is not None:     # their lasers as on their own screen
+            g.beam = 1 if (cam_p.firing and cam_p.live() and not cam_p.dead) else 0
+            g.laser_rgb = cockpit.laser_rgb(cam_p.laser)
         cockpit._draw_world(ctx, g)
-        self._draw_beams(ctx, cam_p)
-        me = self.ships.get(cam_p.id) if cam_p is not None else None
+        g.beam = 0
+        self._draw_beams(ctx, None if first else cam_p, skip=cam_p if first else None)
+        if first:
+            ctx.rgb(*cockpit.GREEN)         # the crosshair, as the game's (cockpit._hud)
+            ctx.rectangle(6, -0.75, 8, 1.5).fill()
+            ctx.rectangle(-14, -0.75, 8, 1.5).fill()
+            ctx.rectangle(-0.75, 6, 1.5, 8).fill()
+            ctx.rectangle(-0.75, -14, 1.5, 8).fill()
+        me = self.ships.get(cam_p.id) if cam_p is not None and not first else None
         if me is not None:      # the followed ship again, filled: it hides the beams behind it
             cockpit.draw_ship(ctx, me, me.rgb, cockpit.WIRE_MIN, True)
         self._sync_booms()
@@ -280,7 +304,7 @@ class Scene:
         ctx.move_to(x1 * f / z1, -y1 * f / z1)
         ctx.line_to(x2 * f / z2, -y2 * f / z2)
 
-    def _draw_beams(self, ctx, cam_p):
+    def _draw_beams(self, ctx, cam_p, skip=None):
         """Lasers. The followed player's (cam_p, seen from behind): one beam from the centre
         of the ship's front, the side its laser fires from (build 203, Brian; it was twin
         beams from the wings meeting ahead), in their laser's colour, to what they aim at
@@ -291,8 +315,8 @@ class Scene:
         at (duel.BEAM_CONE), or BEAM_LEN ahead."""
         s = self.spec
         for p in s.players_in():
-            if not (p.firing and p.live() and not p.dead):
-                continue
+            if p is skip or not (p.firing and p.live() and not p.dead):
+                continue            # (skip: the cockpit's own, drawn as the game's twin beams)
             pos, m = drawn(p)
             if p is cam_p:
                 o = self.ships.get(p.id)
@@ -369,6 +393,8 @@ PAD_KEYS = {
     "b": pygame.K_o,            # OVERALL
     "x": pygame.K_m,            # the map
     "y": pygame.K_l,            # the layout
+    "dpup": pygame.K_v,         # 1st / 3rd person (build 206)
+    "dpdown": pygame.K_v,
     "start": pygame.K_F11,      # full screen
     "back": pygame.K_ESCAPE,    # Esc (twice in a window to leave)
     "guide": pygame.K_ESCAPE,
@@ -382,6 +408,7 @@ if sdl_controller is not None:
         pygame.CONTROLLER_BUTTON_LEFTSHOULDER: "leftshoulder",
         pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: "rightshoulder",
         pygame.CONTROLLER_BUTTON_DPAD_LEFT: "dpleft", pygame.CONTROLLER_BUTTON_DPAD_RIGHT: "dpright",
+        pygame.CONTROLLER_BUTTON_DPAD_UP: "dpup", pygame.CONTROLLER_BUTTON_DPAD_DOWN: "dpdown",
     }
 else:
     _PAD_BUTTONS = {}
@@ -393,7 +420,8 @@ def pad_key(button):
 
 
 LAYOUTS = ("MAIN", "STRIP", "GRID")  # L cycles: the main view alone; with each player down
-                                    # the side and the scores; four FOLLOW panes, map, scores
+                                    # the side and the scores; a FOLLOW pane each, map, scores
+MAX_PANES = 8               # player panes in STRIP and GRID (build 206: up to 8 players)
 STRIP_ASPECT = 4.0 / 3.0    # the strip's player views: 4:3, like an old TV (Brian, build 189),
                             # four down the right; the scores over the main view's right side
 SCORE_W = 0.36              # (that share of the main view)
@@ -413,7 +441,7 @@ def hd_ctx(surf, scale):
         ctx.hd = True
         ctx.line_k = max(1.0 / 1.5, scale * HD_LINE_K)
     return ctx
-HINT = "1-4 FOLLOW  O OVERALL  M MAP  L LAYOUT  A DIRECTOR"
+HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR"
 EDGE = (60, 60, 70)
 
 
@@ -440,6 +468,7 @@ class View:
         self.use_map = False        # OVERALL as the map (M) instead of 3D
         self.layout = LAYOUTS[0]
         self.full = False
+        self.first = False          # V: the follow views from the cockpit (1st person, build 206)
 
     # ---- keys -------------------------------------------------------------------------
 
@@ -458,9 +487,14 @@ class View:
             self.esc_at = now
             return True
         self.esc_at = None          # any other key: start again
-        if pygame.K_1 <= k <= pygame.K_9:   # a player's number (spectate.number)
+        if pygame.K_1 <= k <= pygame.K_8:   # a player's number (spectate.number), up to 8
             self.director.on = False
             self.pick(k - pygame.K_1 + (1 if self.spec.served else 0))
+        elif k == pygame.K_v:
+            self.first = not self.first     # 1st / 3rd person, every follow view
+            self.cam.snap()
+            for c in self.cams.values():
+                c.snap()
         elif k in (pygame.K_LEFT, pygame.K_RIGHT):
             self.director.on = False
             slots = sorted(self.spec.roster)
@@ -522,11 +556,11 @@ class View:
             self.director.step(s, dt)   # (it keeps count of kills meanwhile)
         p = self.followed()
         if p is not None and p.pos is not None:
-            self.cam.follow(p, dt)
+            self.cam.cockpit(p) if self.first else self.cam.follow(p, dt)
         for q in s.players_in():        # the small panes' cameras, every player
             c = self.cams.setdefault(q.slot, Camera())
             if q.pos is not None:
-                c.follow(q, dt)
+                c.cockpit(q) if self.first else c.follow(q, dt)
         self.orbit.step(s, dt)
         self.map.step(s, dt)
         self.scene.sync()
@@ -544,18 +578,19 @@ class View:
         R = pygame.Rect
         if self.layout == "MAIN" or not self.spec.flying:
             return [("main", None, R(0, 0, w, h))]
-        slots = sorted(self.spec.roster)[:4]
+        slots = sorted(self.spec.roster)[:MAX_PANES]
         if self.layout == "STRIP":
-            ph = h // 4
+            ph = h // max(4, len(slots))        # four down the side; more, smaller
             pw = int(ph * STRIP_ASPECT)
             out = [("main", None, R(0, 0, w - pw, h))]
             for i, s in enumerate(slots):
                 out.append(("follow", s, R(w - pw, i * ph, pw, ph)))
             return out
-        gw = int(w * GRID_W)            # GRID
+        gw = int(w * GRID_W)            # GRID: 2 x 2 for four; 4 x 2 for up to eight
+        cols = 2 if len(slots) <= 4 else 4
         out = []
         for i, s in enumerate(slots):
-            out.append(("follow", s, R((i % 2) * (gw // 2), (i // 2) * (h // 2), gw // 2, h // 2)))
+            out.append(("follow", s, R((i % cols) * (gw // cols), (i // cols) * (h // 2), gw // cols, h // 2)))
         out.append(("map", None, R(gw, 0, w - gw, h // 2)))
         out.append(("score", None, R(gw, h // 2, w - gw, h - h // 2)))
         return out
@@ -598,7 +633,7 @@ class View:
             p = s.roster.get(arg)
             cam = self.cams.get(arg)
             if p is not None and cam is not None and cam.pos is not None:
-                self.scene.draw(ctx, cam, hw, hh, p)
+                self.scene.draw(ctx, cam, hw, hh, p, first=self.first)
             if p is not None:
                 self._draw_tag(ctx, p, hw, hh)
         else:
@@ -614,7 +649,7 @@ class View:
         s = self.spec
         p = self.followed()
         if p is not None and self.cam.pos is not None:
-            self.scene.draw(ctx, self.cam, hw, hh, p)
+            self.scene.draw(ctx, self.cam, hw, hh, p, first=self.first)
             self._draw_caption(ctx, p, hw, hh)
         elif self.use_map:
             self.map.draw(ctx, s, hw, hh)
@@ -651,7 +686,8 @@ class View:
         top = -hh + 12
         d = self.director
         if p is not None:
-            text(ctx, "FOLLOWING " + p.name, -hw + 8, top, 13, s.rgb_of(p), -1)
+            text(ctx, ("COCKPIT: " if self.first else "FOLLOWING ") + p.name, -hw + 8, top, 13,
+                 s.rgb_of(p), -1)
         else:
             text(ctx, "OVERALL: MAP" if self.use_map else "OVERALL", -hw + 8, top, 13, cockpit.WHITE, -1)
         mode = duel.MODE_NAMES[s.mode] if 0 <= s.mode < len(duel.MODE_NAMES) else "?"

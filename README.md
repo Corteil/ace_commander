@@ -317,7 +317,7 @@ server and spectator: it hosts a game with no ship of its own (setup on the left
 the right; Enter starts once players have joined; badges and computers see SERVER in their
 lobby and four can play), then shows the game; E twice ends it and takes everyone back to the
 lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown, with no weapons or targeting until GO.
-Watching a game it has no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
+Watching a game it has no ship. A director picks what to show (A turns it off); 1-8 or left / right follow
 a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
 player down the side; four player views with the map and scores). F11 full screen; Esc leaves
 full screen, and in a window Esc twice within 2 s leaves. A game pad works too (A director,
