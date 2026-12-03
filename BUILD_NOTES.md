@@ -2435,6 +2435,9 @@ what is now `ace.py` (renamed in build 50).
      energy bomb, and the pirates don't fire. From GO the usual rules (LOCK_TIME, range).
    - Tests: test_lock_waves (new, own content), test_duel_combat (the countdown). PC only: not
      yet on a badge.
+   - On the badge 7c4fad and the Pi (2026-12-03): builds 201-207 tested by Brian, no errors in
+     the log; a three-round duel with the Pi as host. Brian: `MISSILE_RANGE` 10,000 "is fine";
+     player against player on the Pis "works great".
    **Build 204** (2026-12-03, Brian: "make the serial test only on real hardware or fake a serial
    port for test"): test_pi_bridge already played the dongle on a pty, but opened it with pyserial;
    without pyserial (a cloud container) `Link` raised in its constructor while the dongle thread
