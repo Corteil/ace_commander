@@ -5,7 +5,7 @@ change all settings for the game in a single menu, including switching between t
 Plan and map out each menu for all versions before any code is changed."
 
 Read against the branch `claude/ace-commander-menu-design-e5z4r0` (from main after build 200). Section 5
-lists Brian's decisions and what is still open.
+lists Brian's decisions; the plan is agreed.
 
 ---
 
@@ -236,11 +236,14 @@ OPTIONS
 ├─ COMMANDER ▸  as the badge
 ├─ CONTROLS ▸   PITCH  (STEER · CONTROLS · TILT SETUP when its tilt is on)
 ├─ SOUND & LIGHTS ▸  SOUND · VOLUME · LEDS
-├─ DISPLAY ▸    FRAME TIME   (always full screen, Elite layout: no LAYOUT / FULL SCREEN; no HD
-│               yet: run_cz.py has no --hd, see point C)
+├─ DISPLAY ▸    HD: ON / OFF · FRAME TIME   (always full screen, Elite layout: no LAYOUT /
+│               FULL SCREEN)
 ├─ MULTIPLAYER ▸  PLAYER · NAMES   (with --duel / --bridge)
 └─ DEBUG ▸
 ```
+HD (Brian, 2026-12-03): its `Host` is the Pi's (`run_cz.Host(pi_run.Host)`), so it takes the
+Pi's HD line and `pi.json` key; `run_cz.py` gains `--hd` to match. Whether HD is fast enough on
+the CM0 is to be measured there (`--perf`).
 Pages of 7 lines or fewer suit `config.menu_k` (fewer lines further apart): no page scrolls.
 
 ### 3.4 Tufty 2350 with the Qw/ST Pad (`hosts/tufty`)
@@ -294,7 +297,8 @@ Not the game's menus (no ship, no settings of the game's): unchanged.
    the new level's numbers too), and the part-way fight carries on.
 4. TILT SETUP from the pause menu (not multiplayer): `ts_from` returns to the flight's OPTIONS.
 5. Pause menu: game lines, then OPTIONS (was SETTINGS); its DEBUG line moves into OPTIONS.
-6. `platform.settings()` for host lines (Pi LAYOUT / FULL SCREEN / HD, HD saved in `pi.json`); Tufty GAMEPAD and FRAME TIME
+6. `platform.settings()` for host lines (Pi LAYOUT / FULL SCREEN / HD, HD saved in `pi.json`;
+   the CardputerZero HD, and `--hd` on `run_cz.py`); Tufty GAMEPAD and FRAME TIME
    leave DEBUG > DISPLAY (SPEED TEST stays there).
 7. Tufty without the Pad: OPTIONS on its title, one flat page.
 8. (Was: the rename; now step 5.)
@@ -326,6 +330,7 @@ Rough size: one new module (~250 lines), `ace.py` loses about as much as it gain
 - **The pause menu** has the game's lines and an OPTIONS sub-menu.
 - **The Pi** gets an option to switch HD drawing on and off (DISPLAY > HD).
 
-Still open (small):
-- **C.** HD on the CardputerZero too? Its host has no `--hd` yet; the plan leaves it out.
-- **D.** DEBUG > COMMANDER > LEVEL (the cheat) is kept, as HARDCORE's is: it is DEBUG only.
+- **HD on the CardputerZero** too: yes.
+- **DEBUG > COMMANDER > LEVEL** (the cheat) is kept, as HARDCORE's is: OK.
+
+Nothing is open: the plan is agreed and ready to build.
