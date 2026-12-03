@@ -2445,3 +2445,11 @@ what is now `ace.py` (renamed in build 50).
    with where it was. `tests/run_all.py` runs each file with a `TIMEOUT` of 600 s: one that runs
    over is stopped and reported FAILED, and the run goes on. The real pyserial path (opening a
    named port) is still tried only with a device, by `run.py --bridge`.
+   **Build 205** (2026-12-03, Brian: "make the countdown on multi player in the centre and
+   large"): `cockpit.draw_countdown` draws duel's 3, 2, 1 (`COUNT_SIZE` 72) and GO! (`GO_SIZE`
+   52) in the middle of the view, yellow with a black shadow, instead of on the message line
+   (the countdown still says them with `g.say`: the drawing picks them out by the duel's
+   `count_t`, and GO! by name). Used by the badge's HUD (`draw_hud`), the Pi's and the Tufty's
+   dashboards (their views are centred on 0, 0). The Tufty's largest font is ~28 px, so there it
+   is as big as its fonts go. The server's own screen already drew it large. test_duel_combat
+   checks size and place, and that other messages stay on the message line. PC only.

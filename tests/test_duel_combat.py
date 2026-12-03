@@ -363,8 +363,24 @@ check("countdown: B dead ahead, held in the sights: no target, no lock", ga.lock
 check("countdown: fire and missile do nothing", ga.beam <= 0 and ga.missiles == 4)
 check("countdown: no ECM, no arming, no energy bomb", not ga.fire_ecm() and not ga.arm_missile()
       and not gb.energy_bomb() and gb.bombs == 1 and not ga.armed)
+from ace_commander import cockpit   # noqa: E402
+c = bs.CountCtx()
+cockpit.draw_hud(c, ga)
+big = [t for t in c.texts if t[0] == ga.msg]
+check("countdown: the number large in the middle (build 205), not on the message line",
+      ga.msg.isdigit() and big and all(t[2] == cockpit.COUNT_SIZE and abs(t[1][1]) <= 1 for t in big),
+      "%r %r" % (ga.msg, big))
 frames(int(da.count_t / DT) + 3)
 check("GO: weapons on again", da.count_t == 0 and not ga.weapons_off and not gb.weapons_off)
+c = bs.CountCtx()
+cockpit.draw_hud(c, ga)
+check("GO!: large in the middle too", any(t[0] == "GO!" and t[2] == cockpit.GO_SIZE for t in c.texts),
+      str(c.texts))
+ga.say("MISSILE AWAY", 1.0)
+c = bs.CountCtx()
+cockpit.draw_hud(c, ga)
+check("after GO: other messages on the message line as before",
+      any(t[0] == "MISSILE AWAY" and t[2] == 14 for t in c.texts))
 frames(int(game.LOCK_TIME / DT) - 5)
 check("GO: B in the sights builds a lock, not yet green", ga.lock is not None and not ga.locked)
 frames(10)

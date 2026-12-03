@@ -274,6 +274,8 @@ def draw_view_overlay(ctx, ck, g, L, ms=None):
         ck.text(ctx, "SCORE %d   KILLS %d" % (g.score, g.kills), 0, -2, 14, ck.WHITE)
         ck.text(ctx, g.again, 0, 22, 12, ck.GREY)
         ck.text(ctx, "F: title screen", 0, 38, 12, ck.GREY)
+    elif ck.draw_countdown(ctx, g):
+        pass
     elif g.msg_t > 0:
         ctx.rgba(0, 0, 0, 0.6).rectangle(-78, -hh + 24, 156, 18).fill()
         ck.text(ctx, g.msg, 0, -hh + 33, 14, ck.YELLOW)

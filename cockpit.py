@@ -197,6 +197,27 @@ def text(ctx, s, x, y, size, rgb, align=0):
     ctx.rgb(*rgb).move_to(x, y).text(s)
 
 
+COUNT_SIZE = 72         # a match's countdown: 3, 2, 1 in the middle of the view (build 205, Brian)
+GO_SIZE = 52            # and GO!
+
+
+def draw_countdown(ctx, g, y=0):
+    """Multiplayer's 3, 2, 1, GO! (duel._countdown says them as messages), large in the
+    middle of the view instead of the message line. Returns True if drawn."""
+    if g.msg_t <= 0 or getattr(g, "net", None) is None:
+        return False
+    m = g.msg
+    if m == "GO!":
+        size = GO_SIZE
+    elif m and m.isdigit() and getattr(g.net, "count_t", 0) > 0:
+        size = COUNT_SIZE
+    else:
+        return False
+    text(ctx, m, 1, y + 1, size, (0, 0, 0))     # a shadow, so it reads against anything
+    text(ctx, m, 0, y, size, YELLOW)
+    return True
+
+
 # On the badge every float result is a new 16-byte object on the heap, and a
 # frame that makes many of them soon has to stop for a garbage collection.
 # Small whole numbers cost nothing, so the loops below work in whole numbers:
@@ -2019,6 +2040,8 @@ def _hud(ctx, g, ms=None, ring=True):
         text(ctx, "SCORE %d   KILLS %d" % (g.score, g.kills), 0, 6, 14, WHITE)
         text(ctx, g.again, 0, 30, 12, GREY)
         text(ctx, "F: title screen", 0, 46, 12, GREY)
+    elif draw_countdown(ctx, g):
+        pass
     elif g.msg_t > 0:
         # a dark band behind it, so it can be read against the sun
         ctx.rgba(0, 0, 0, 0.6).rectangle(-78, -75, 156, 18).fill()
