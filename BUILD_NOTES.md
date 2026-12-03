@@ -2435,3 +2435,13 @@ what is now `ace.py` (renamed in build 50).
      energy bomb, and the pirates don't fire. From GO the usual rules (LOCK_TIME, range).
    - Tests: test_lock_waves (new, own content), test_duel_combat (the countdown). PC only: not
      yet on a badge.
+   **Build 204** (2026-12-03, Brian: "make the serial test only on real hardware or fake a serial
+   port for test"): test_pi_bridge already played the dongle on a pty, but opened it with pyserial;
+   without pyserial (a cloud container) `Link` raised in its constructor while the dongle thread
+   waited on the pty for ever, so the test hung (and run_all with it). Now the pty goes to the Link
+   as `PtyPort` (write, read, in_waiting by FIONREAD, reset_input_buffer, close: what the Link uses
+   of a pyserial Serial, through its `ser=`), so it needs no hardware and no pyserial (0.4 s); the
+   dongle thread is a daemon and `faulthandler.dump_traceback_later(60, exit=True)` fails a hang
+   with where it was. `tests/run_all.py` runs each file with a `TIMEOUT` of 600 s: one that runs
+   over is stopped and reported FAILED, and the run goes on. The real pyserial path (opening a
+   named port) is still tried only with a device, by `run.py --bridge`.
