@@ -99,6 +99,11 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   there must follow here) and flies its own copy of each missile. `hosts/pi/spectate_view.py`
   (`run.py --spectate`) draws FOLLOW with `cockpit._draw_world` on a Game of its own (the
   camera is its anchor). Nothing of it goes on the badges (Brian: no badge payload).
+  **Build 207:** `hosts/pi/replay.py`: R in the spectator / server records what the spectator hears
+  (`Recorder` round its link, a preamble of HELLO / START / STATE), saved as `.acr` in
+  `~/Videos/Ace Commander/`; `run.py --replay [FILE]` plays it in the spectator's views (`Player`,
+  `ReplayLink`), `--export` / E make an MP4 through ffmpeg. A packet format change makes old
+  replays unplayable (refused by the header's envelope version and player count).
   **Builds 181-182 (2026-12-01):** the lobby's link lines (the Pi: BADGES / NETWORK,
   `hosts/pi/links_pi.py`, found by ace through `platform.radio.rows()` / `toggle(i)`); TIME,
   LIVES and ROUNDS for every mode (kept per `duel.mode_kind`), the host scores a duel too, a

@@ -172,6 +172,9 @@ class ServerApp:
                 srv.spec.watch(others[0][0])
         return True
 
+    def finish(self):
+        self.view.finish()                  # a recording under way is saved
+
     def step(self, dt):
         self.srv.step(dt)
         self.view.step(dt)

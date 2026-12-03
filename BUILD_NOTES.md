@@ -2453,3 +2453,40 @@ what is now `ace.py` (renamed in build 50).
    dashboards (their views are centred on 0, 0). The Tufty's largest font is ~28 px, so there it
    is as big as its fonts go. The server's own screen already drew it large. test_duel_combat
    checks size and place, and that other messages stay on the message line. PC only.
+   **Build 206** (2026-12-03, Brian: "there should be 1st, 3rd views selectable for the players
+   and the players select keys up to 8 players"): the spectator (and the server, which uses its
+   views):
+   - V (or the pad's D-pad up / down) switches every follow view between 3rd person (behind the
+     ship, as before) and 1st person (`Camera.cockpit`: at the player's ship, on its axes, not
+     eased). From the cockpit its own ship isn't drawn, its lasers are the game's twin beams to
+     the crosshair (`g.beam`, their laser colour) and the game's crosshair is drawn; others'
+     beams as before. The main view's caption says COCKPIT: name (FOLLOWING: name behind).
+   - Keys 1-8 pick players 1-8 (was 1-9 in the code, 1-4 in the hints). STRIP and GRID show up
+     to `MAX_PANES` 8 player panes: the strip's get smaller past four, the grid goes 4 x 2. Eight
+     players need `--players 8` on every computer (the badges take four).
+   - test_pi_spectate_view: the cockpit camera, no own ship, the twin beams, the panes, keys 1-8,
+     8-player STRIP and GRID. PC only.
+   **Build 207** (2026-12-03, Brian: "build replays, record on a key press, with video export"):
+   `hosts/pi/replay.py`.
+   - Recording: `spectate_view.View` puts a `Recorder` round the spectator's link (not for a
+     replay: `record=False`). R starts, R again stops and saves `match_YYYYMMDD_HHMMSS.acr` (`_2`
+     and on if one is there) in `~/Videos/Ace Commander/`; REC m:ss blinks at the top while it
+     records, SAVED name after. Closing the window saves one under way (`loop` calls the view's
+     `finish`; the server's ServerApp passes it on). The views' clock (`tick(dt)`) times the
+     packets, so a replay steps the same. A recording started mid-game opens with everyone's
+     last START and HELLO and the host's last STATE at 0, so the spectator has the roster at once.
+   - The file: MAGIC, a JSON header (format 1, envelope version, `duel.MAX_PLAYERS`, when), then
+     per packet ms, sender id, length, bytes. Another envelope version or player count is
+     refused ("recorded by another version"): the packets' layout depends on both. Measured on
+     the PC test: 3.1 KB a second with four players (~1 MB for 5 minutes).
+   - Playing back: `run.py --replay [FILE]` (newest without FILE): `Player` feeds a `ReplayLink`
+     into a fresh Spectator and View (every view as live: 1-8, V, O, M, L, A). Space pauses,
+     - / = speed (0.25x to 8x, run in 1/60 s steps so fast plays the same game), , / . seek 10 s
+     (back: from the start again, undrawn, the view's choices kept), Home, a bar along the bottom.
+     Missiles and explosions are worked out again, so details can differ from live.
+   - Video: E in a replay (progress on screen, Esc stops), or `--replay FILE --export [OUT]` with no
+     window: the views drawn off screen at 1280 x 720, 30 fps, piped to ffmpeg (libx264, yuv420p).
+     No ffmpeg: says "sudo apt install ffmpeg". A stopped export leaves no file.
+   - test_pi_replay (new): record mid-game, save, load, the replay's roster, positions within 60
+     of live at the end, the kill in the feed, pause, speeds, seeks, the end, refusals, saving on
+     close, video length (ffprobe), run.py --replay / --export. PC only: not yet on the Pi.

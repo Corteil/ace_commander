@@ -317,12 +317,22 @@ server and spectator: it hosts a game with no ship of its own (setup on the left
 the right; Enter starts once players have joined; badges and computers see SERVER in their
 lobby and four can play), then shows the game; E twice ends it and takes everyone back to the
 lobby. W watches someone else's game instead. Every round starts with a 3, 2, 1 countdown, with no weapons or targeting until GO.
-Watching a game it has no ship. A director picks what to show (A turns it off); 1-4 or left / right follow
+Watching a game it has no ship. A director picks what to show (A turns it off); 1-8 or left / right follow
 a player, O shows the whole arena (M as a map), L switches layout (one view; the view with every
 player down the side; four player views with the map and scores). F11 full screen; Esc leaves
 full screen, and in a window Esc twice within 2 s leaves. A game pad works too (A director,
-B overall, X map, Y layout, d-pad players). It
-sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
+B overall, X map, Y layout, d-pad players, D-pad up / down 1st or 3rd person). V switches the
+player views between behind the ship and the cockpit.
+
+**Replays:** R in the server or spectator starts recording the match, R again saves it (about
+3 KB a second) in `~/Videos/Ace Commander/`; closing the window saves one under way.
+`python3 hosts/pi/run.py --replay` plays the newest back (or `--replay FILE`) with every view as
+live: Space pauses, `-` / `=` slower / faster (0.25x-8x), `,` / `.` back / on 10 s, Home from the
+start, E saves it as a video (MP4, next to the replay). `--replay FILE --export [OUT.mp4]` makes
+the video with no window. Video needs ffmpeg (`sudo apt install ffmpeg`). Missiles and explosions
+are worked out again as it plays, so small details can differ from the live match.
+
+The spectator sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 
 ## For developers

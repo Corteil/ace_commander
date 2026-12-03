@@ -150,6 +150,67 @@ v.draw()
 check("laser: ANN's beam drawn", lit(0, 0, W, H) > before + 50, (before, lit(0, 0, W, H)))
 M.s.roster[0].flags &= ~1
 shot("spectate_laser")
+
+# ---- 1st / 3rd person (build 206): V puts every follow view in the player's cockpit
+v.key(pygame.K_2)
+v.key(pygame.K_v)
+frame(v, 2, M)
+ben = M.s.roster[1]
+pos, m = sv.drawn(ben)
+check("V: 1st person, the camera at BEN's ship, on his axes", v.first and v.cam.pos is not None
+      and max(abs(a - b) for a, b in zip(v.cam.pos, pos)) < 1e-6
+      and max(abs(a - b) for a, b in zip(v.cam.m, m)) < 1e-6)
+check("V: his own ship isn't drawn from his cockpit", v.scene.ships[ben.id] not in v.scene.g.objs)
+v.key(pygame.K_1)                   # ANN's cockpit, ANN firing: the game's twin beams
+frame(v, 2, M)
+s_ = H / 240.0
+bx, by = W / 2 - 30 * s_, H / 2 + 50 * s_       # half way along the left beam (-60, 100) -> (0, 0)
+quiet = lit(bx - 4, by - 4, bx + 4, by + 4)
+M.s.roster[0].flags |= 1
+v.draw()
+check("V: from ANN's cockpit her lasers are the twin beams to the crosshair",
+      lit(bx - 4, by - 4, bx + 4, by + 4) > quiet, (quiet, lit(bx - 4, by - 4, bx + 4, by + 4)))
+M.s.roster[0].flags &= ~1
+shot("spectate_cockpit")
+v.key(pygame.K_l)                   # the small panes from the cockpits too
+frame(v, 2, M)
+check("V: the strip's panes from the cockpits", all(c.pos is not None for c in v.cams.values()))
+v.layout = sv.LAYOUTS[0]
+v.key(pygame.K_v)
+frame(v, 2, M)
+check("V again: 3rd person, behind the ship as before", not v.first
+      and v.scene.ships[M.s.roster[0].id] in v.scene.g.objs)
+
+# ---- up to 8 players (build 206): the keys 1-8 and the panes
+picked = []
+real_pick = v.pick
+v.pick = picked.append
+for k in range(pygame.K_1, pygame.K_9):
+    v.key(k)
+v.key(pygame.K_9)
+v.pick = real_pick
+off = 1 if M.s.served else 0
+check("keys: 1-8 pick players 1-8 (9 doesn't)", picked == [i + off for i in range(8)], picked)
+
+
+class Eight:
+    flying = True
+    roster = {i: None for i in range(1, 9)}
+
+
+real_spec = v.spec
+v.spec = Eight()
+for lay in ("STRIP", "GRID"):
+    v.layout = lay
+    fol = [r for k, _, r in v.panes() if k == "follow"]
+    check("8 players: %s has a pane for each, inside the window, none overlapping" % lay,
+          len(fol) == 8 and all(surf.get_rect().contains(r) for r in fol)
+          and not any(a.colliderect(b) for i, a in enumerate(fol) for b in fol[i + 1:]),
+          [tuple(r) for r in fol])
+v.spec = real_spec
+v.layout = sv.LAYOUTS[0]
+v.key(pygame.K_2)
+frame(v, 1, M)
 M.d[2].last_by, M.d[2].last_by_t = 0, 0.0
 M.g[2]._hurt(1000.0)
 frame(v, 4, M)
