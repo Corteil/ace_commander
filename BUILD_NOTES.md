@@ -2381,3 +2381,12 @@ what is now `ace.py` (renamed in build 50).
    `__init__.py` and the zip didn't start (pi_smoke caught it); and `commit_release` copied the
    badge build's top level with `copy2`, which can't copy the `espnow_bridge/` folder. Both keep
    folders now.
+   **Build 201** (2026-12-03, Brian: "on the Pi, switching between full screen and window mode
+   the text is at the top of the screen in full screen"): the Pi's `--wide` fitter
+   (`hosts/pi/fit_pygame.Fitter`) remembered each whole-frame screen's placement (spread and top,
+   in pixels) by the screen alone. A placement made for the window still "fit" the full screen,
+   and placements only ever move closer together, so after F11 (or making the window bigger) the
+   page stayed in the window's top part. Each placement is now kept per window size
+   (`(key, hints, W, area)`). Pi host only; the badge and the Tufty (`fit_core`, a fixed screen)
+   are unchanged. test_pi_wide: the title screen in the window, then 1920 x 1080, uses the whole
+   height (failed before: rows 4-492 of 1080), and back.

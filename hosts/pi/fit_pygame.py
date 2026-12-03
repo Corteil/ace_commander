@@ -147,7 +147,7 @@ class Fitter:
     """Draws whole-frame screens fitted, remembering each screen's placement."""
 
     def __init__(self):
-        self.places = {}            # screen key -> (sx, sy, y0, text k)
+        self.places = {}            # (screen key, hints, W, area) -> (sx, sy, y0, text k)
 
     def draw(self, ctx, window, draw, key, labels, base):
         W, H = window.get_size()
@@ -176,7 +176,9 @@ class Fitter:
             hh = img.get_height() + 1
         # the rest, spread over what is left
         area = H - hh - top
-        k = (key, row)
+        # each window size its own placement (F11 / resizing: a placement made for a small
+        # window still "fits" a bigger one, so it was kept and the page sat at the top)
+        k = (key, row, W, area)
         place = self.places.get(k)
         ext = ctx.extents(ops, place[3]) if place is not None else None
         if place is None or not fits(ext, place[0], place[1], place[2], W, area):

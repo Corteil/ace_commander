@@ -236,14 +236,13 @@ OPTIONS
 ├─ COMMANDER ▸  as the badge
 ├─ CONTROLS ▸   PITCH  (STEER · CONTROLS · TILT SETUP when its tilt is on)
 ├─ SOUND & LIGHTS ▸  SOUND · VOLUME · LEDS
-├─ DISPLAY ▸    HD: ON / OFF · FRAME TIME   (always full screen, Elite layout: no LAYOUT /
-│               FULL SCREEN)
+├─ DISPLAY ▸    FRAME TIME   (always full screen, Elite layout: no LAYOUT / FULL SCREEN; no HD:
+│               Brian, 2026-12-03)
 ├─ MULTIPLAYER ▸  PLAYER · NAMES   (with --duel / --bridge)
 └─ DEBUG ▸
 ```
-HD (Brian, 2026-12-03): its `Host` is the Pi's (`run_cz.Host(pi_run.Host)`), so it takes the
-Pi's HD line and `pi.json` key; `run_cz.py` gains `--hd` to match. Whether HD is fast enough on
-the CM0 is to be measured there (`--perf`).
+No HD here (Brian, 2026-12-03): its `Host` is the Pi's (`run_cz.Host(pi_run.Host)`), so the
+CardputerZero's platform must leave the Pi's HD line out.
 Pages of 7 lines or fewer suit `config.menu_k` (fewer lines further apart): no page scrolls.
 
 ### 3.4 Tufty 2350 with the Qw/ST Pad (`hosts/tufty`)
@@ -298,7 +297,7 @@ Not the game's menus (no ship, no settings of the game's): unchanged.
 4. TILT SETUP from the pause menu (not multiplayer): `ts_from` returns to the flight's OPTIONS.
 5. Pause menu: game lines, then OPTIONS (was SETTINGS); its DEBUG line moves into OPTIONS.
 6. `platform.settings()` for host lines (Pi LAYOUT / FULL SCREEN / HD, HD saved in `pi.json`;
-   the CardputerZero HD, and `--hd` on `run_cz.py`); Tufty GAMEPAD and FRAME TIME
+   none of them on the CardputerZero); Tufty GAMEPAD and FRAME TIME
    leave DEBUG > DISPLAY (SPEED TEST stays there).
 7. Tufty without the Pad: OPTIONS on its title, one flat page.
 8. (Was: the rename; now step 5.)
@@ -330,7 +329,7 @@ Rough size: one new module (~250 lines), `ace.py` loses about as much as it gain
 - **The pause menu** has the game's lines and an OPTIONS sub-menu.
 - **The Pi** gets an option to switch HD drawing on and off (DISPLAY > HD).
 
-- **HD on the CardputerZero** too: yes.
+- **HD on the CardputerZero**: no (Brian, corrected 2026-12-03); HD is the Pi's only.
 - **DEBUG > COMMANDER > LEVEL** (the cheat) is kept, as HARDCORE's is: OK.
 
 Nothing is open: the plan is agreed and ready to build.
