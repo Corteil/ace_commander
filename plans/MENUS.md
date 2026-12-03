@@ -5,7 +5,7 @@ change all settings for the game in a single menu, including switching between t
 Plan and map out each menu for all versions before any code is changed."
 
 Read against the branch `claude/ace-commander-menu-design-e5z4r0` (from main after build 200). Section 5
-lists Brian's decisions and the two points still to confirm.
+lists Brian's decisions and what is still open.
 
 ---
 
@@ -38,6 +38,7 @@ Settings are spread over **nine places**. Some can only be reached from one of t
 | GAMEPAD (Tufty: Pad on / off) | | | | **only** DEBUG > DISPLAY |
 | Pi LAYOUT (BADGE / ELITE) | | | | **only** the F10 key, or `--layout` |
 | Pi FULL SCREEN | | | | **only** F11, or `--full` / `--window` |
+| Pi HD drawing (thin anti-aliased lines, fine dots; build 192) | | | | **only** `--hd` at start |
 | CardputerZero sound, tilt, pad type | | | | command-line flags only |
 
 ### 1.2 The menus as they are, one tree
@@ -88,12 +89,17 @@ IN FLIGHT  A ─▶ pause menu
 - **One name, OPTIONS** (Brian, Q7), one tree, reached the same way from everywhere:
   - title screen: the OPTIONS line, as now;
   - docked: C on Status and `=`, as now;
-  - in flight: the pause menu's SETTINGS line is renamed **OPTIONS** and opens the same menu
-    (multiplayer too: the game carries on behind it, as now).
+  - in flight: the pause menu keeps **the game's own lines** (RESUME, VIEW, HYPERSPACE, LOCAL
+    CHART, DOCKING COMPUTER, GALACTIC JUMP, STATUS, RETURN TO LOBBY, QUIT TO TITLE) and one
+    **OPTIONS** sub-menu (the SETTINGS line renamed), which opens the same menu (multiplayer too:
+    the game carries on behind it, as now). DEBUG moves into OPTIONS like everywhere else.
 - **The game mode is chosen only on the title screen, as now** (Brian, Q1): CONTINUE, NEW
   COMMANDER, COMBAT PRACTICE, MULTIPLAYER, SHIP VIEWER stay there. OPTIONS has no mode switch.
 - **Career HARDCORE can't change during a game; only DEBUG can bypass it** (Brian, Q1). It is shown
   greyed in OPTIONS ("HARDCORE: ON  (fixed)"), and DEBUG > COMMANDER > HARDCORE stays as it is.
+- **Career LEVEL is chosen only when a new commander is made** (Brian): greyed in OPTIONS
+  ("LEVEL: NORMAL  (fixed)"). Practice's level doesn't count: it changes at once, anywhere.
+- **VIEW stays as it is** (Brian): on the pause menu and keys 1-4 / V, not in OPTIONS.
 - **Sub-pages by subject** (Brian, Q5), at most 7 lines each, so a page fits the round screen
   without scrolling. The top page is a short list of pages; every page has the same lines wherever
   it is opened from.
@@ -109,9 +115,9 @@ IN FLIGHT  A ─▶ pause menu
 ```
 OPTIONS
 ├─ GAME ▸
-│   ├─ LEVEL: EASY / NORMAL / HARD                 (the commander's: greyed, fixed: see 5, point A)
+│   ├─ LEVEL: EASY / NORMAL / HARD                 (the commander's: greyed, fixed at NEW COMMANDER)
 │   ├─ HARDCORE: ON / OFF                          (the commander's: greyed, fixed; DEBUG changes it)
-│   ├─ PRACTICE LEVEL: EASY / NORMAL / HARD        (changeable anywhere, practice flights too)
+│   ├─ PRACTICE LEVEL: EASY / NORMAL / HARD        (changeable anywhere; in a practice flight at once)
 │   ├─ PRACTICE HARDCORE: ON / OFF                 (changeable off a flight; greyed in one)
 │   └─ DATA: OWN / ELITE (RESTART)                 (with the Elite files; title screen only)
 ├─ COMMANDER ▸                                     (with a commander)
@@ -120,7 +126,6 @@ OPTIONS
 │   ├─ CONSTRICTOR: 2 MIN / ORIGINAL
 │   └─ SAVE COMMANDER                              (Hardcore, docked only)
 ├─ CONTROLS ▸
-│   ├─ VIEW: FRONT / REAR / LEFT / RIGHT           (in flight; also stays on the pause menu: Q8)
 │   ├─ STEER: TILT / JOYSTICK                      (tilt sensor)
 │   ├─ CONTROLS: NORMAL / UP/DOWN / L/R / BOTH     (tilt sensor; else PITCH: NORMAL / SWAPPED)
 │   ├─ TILT SETUP ▸                                (tilt sensor; now in flight too: Q4)
@@ -134,12 +139,14 @@ OPTIONS
 ├─ DISPLAY ▸
 │   ├─ LAYOUT: BADGE / ELITE                       (Pi: same as F10)
 │   ├─ FULL SCREEN: ON / OFF                       (Pi: same as F11)
+│   ├─ HD: ON / OFF                                (Pi: thin anti-aliased lines, as --hd)
 │   └─ FRAME TIME: ON / OFF                        (moved out of DEBUG, Q3)
 ├─ MULTIPLAYER ▸                                   (with a radio)
 │   ├─ PLAYER ▸  NAME / SHIP / LASER               (the lobby's page, reachable here too)
 │   └─ NAMES: SHOWN / HIDDEN
 └─ DEBUG ▸                                         (DEBUG_MENU only; groups as now, less
-                                                    FRAME TIME and GAMEPAD)
+                                                    FRAME TIME and GAMEPAD; the pause menu's
+                                                    DEBUG line moves here)
 ```
 
 ### 2.2 What can change where
@@ -148,15 +155,30 @@ OPTIONS
 |---|---|---|---|---|---|
 | LEVEL (commander's) | grey | grey | grey | grey | grey |
 | HARDCORE (commander's) | grey | grey | grey | grey | grey |
-| PRACTICE LEVEL | yes | yes | yes | yes: from the next wave (point B) | yes |
+| PRACTICE LEVEL | yes | yes | yes | yes: at once | yes |
 | PRACTICE HARDCORE | yes | yes | grey | grey | grey |
 | DATA | yes | grey "(on the title screen)" | grey | grey | grey |
 | COMMANDER page | with a commander | yes | yes | grey "(no commander here)" | grey |
 | SAVE COMMANDER | grey | Hardcore | grey | — | — |
-| VIEW | grey "(in flight)" | grey | yes | yes | yes |
-| CONTROLS (the rest), SOUND & LIGHTS, DISPLAY | yes | yes | yes | yes | yes |
+| CONTROLS, SOUND & LIGHTS, DISPLAY | yes | yes | yes | yes | yes |
 | TILT SETUP | yes | yes | yes (paused) | yes (paused) | no: the game runs on |
 | MULTIPLAYER > PLAYER | yes | yes | grey | grey | grey "(in the lobby)" |
+
+### 2.3 The in-flight pause menu (A)
+
+```
+PAUSED                               (career)            (practice)        (multiplayer)
+├─ RESUME                              yes                 yes               yes
+├─ VIEW: FRONT / REAR / LEFT / RIGHT   yes                 yes               yes   (as now)
+├─ HYPERSPACE / LOCAL CHART            yes                 —                 —
+├─ DOCKING COMPUTER / DOCK COMPUTER OFF  with one          —                 —
+├─ GALACTIC JUMP                       with the hyperdrive —                 —
+├─ STATUS                              yes                 —                 —
+├─ OPTIONS ▸                           yes                 yes               yes   (was SETTINGS)
+├─ RETURN TO LOBBY                     —                   —                 yes
+└─ QUIT TO TITLE                       yes                 yes               yes
+```
+F (or A again) in OPTIONS comes back to this menu; F here resumes, as now.
 
 The NEW COMMANDER page still picks LEVEL and HARDCORE, and the COMBAT PRACTICE page still shows
 PRACTICE LEVEL and HARDCORE before a practice flight: both read and write the same values as
@@ -177,7 +199,7 @@ TITLE: CONTINUE · NEW COMMANDER · COMBAT PRACTICE · MULTIPLAYER · SHIP VIEWE
 OPTIONS
 ├─ GAME ▸       LEVEL · HARDCORE · PRACTICE LEVEL · PRACTICE HARDCORE · DATA (Elite files only)
 ├─ COMMANDER ▸  NAME · DOCKING · CONSTRICTOR · SAVE COMMANDER (Hardcore, docked)
-├─ CONTROLS ▸   VIEW · STEER · CONTROLS · TILT SETUP · TEXT ENTRY
+├─ CONTROLS ▸   STEER · CONTROLS · TILT SETUP · TEXT ENTRY
 ├─ SOUND & LIGHTS ▸  SOUND · VOLUME · SOUND PORT · LEDS
 ├─ DISPLAY ▸    FRAME TIME
 ├─ MULTIPLAYER ▸  PLAYER · NAMES
@@ -192,13 +214,16 @@ TITLE: as the badge, plus QUIT
 OPTIONS
 ├─ GAME ▸       as the badge
 ├─ COMMANDER ▸  as the badge
-├─ CONTROLS ▸   VIEW · PITCH (no tilt sensor)
+├─ CONTROLS ▸   PITCH (no tilt sensor)
 ├─ SOUND & LIGHTS ▸  SOUND · VOLUME · LEDS (the drawn ring)
-├─ DISPLAY ▸    LAYOUT: BADGE / ELITE · FULL SCREEN · FRAME TIME
+├─ DISPLAY ▸    LAYOUT: BADGE / ELITE · FULL SCREEN · HD: ON / OFF · FRAME TIME
 ├─ MULTIPLAYER ▸  PLAYER · NAMES   (with --duel or --bridge)
 └─ DEBUG ▸      (--debug)
 ```
-F10 / F11 keep working and the lines follow them. LAYOUT and FULL SCREEN are the host's, so the
+F10 / F11 keep working and the lines follow them. **HD** (Brian, 2026-12-03) switches the
+build 192 drawing (`run.Host.hd`: `ctx.hd`, thin lines at `spectate_view.HD_LINE_K`) on and off
+while playing: the host makes its Ctx again, as F10 does for the layout. Kept in `pi.json`
+("hd"); `--hd` still turns it on for that run. LAYOUT, FULL SCREEN and HD are the host's, so the
 game asks the platform for extra lines (a small hook: `platform.settings()` gives
 `(page, label, change)` entries; nothing on the badge).
 
@@ -209,9 +234,10 @@ TITLE: as the Pi
 OPTIONS
 ├─ GAME ▸       as the badge
 ├─ COMMANDER ▸  as the badge
-├─ CONTROLS ▸   VIEW · PITCH  (STEER · CONTROLS · TILT SETUP when its tilt is on)
+├─ CONTROLS ▸   PITCH  (STEER · CONTROLS · TILT SETUP when its tilt is on)
 ├─ SOUND & LIGHTS ▸  SOUND · VOLUME · LEDS
-├─ DISPLAY ▸    FRAME TIME   (always full screen, Elite layout: no LAYOUT / FULL SCREEN)
+├─ DISPLAY ▸    FRAME TIME   (always full screen, Elite layout: no LAYOUT / FULL SCREEN; no HD
+│               yet: run_cz.py has no --hd, see point C)
 ├─ MULTIPLAYER ▸  PLAYER · NAMES   (with --duel / --bridge)
 └─ DEBUG ▸
 ```
@@ -224,7 +250,7 @@ TITLE: CONTINUE · NEW COMMANDER · COMBAT PRACTICE · SHIP VIEWER · OPTIONS   
 OPTIONS
 ├─ GAME ▸       as the badge
 ├─ COMMANDER ▸  as the badge
-├─ CONTROLS ▸   VIEW · PITCH · GAMEPAD: ON / OFF
+├─ CONTROLS ▸   PITCH · GAMEPAD: ON / OFF
 ├─ SOUND & LIGHTS ▸  SOUND · VOLUME (Qwiic buzzer) · LEDS (border and case lights)
 ├─ DISPLAY ▸    FRAME TIME
 └─ DEBUG ▸
@@ -237,7 +263,7 @@ Only COMBAT PRACTICE; the title gains **OPTIONS** (Brian, Q6). With only five bu
 ```
 TITLE: COMBAT PRACTICE · OPTIONS
 OPTIONS (one page)
-  PRACTICE LEVEL · PRACTICE HARDCORE · VIEW (in flight) · PITCH · SOUND · VOLUME · LEDS ·
+  PRACTICE LEVEL · PRACTICE HARDCORE · PITCH · SOUND · VOLUME · LEDS ·
   GAMEPAD: OFF (ON looks for the Pad again)
 ```
 Buttons as the rest of that mode (`controls_tufty.py`): UP / DOWN pick a line, A / C change it
@@ -264,13 +290,14 @@ Not the game's menus (no ship, no settings of the game's): unchanged.
    (`_draw_list`-style, 7 rows).
 2. `options.json` keys unchanged; the NEW COMMANDER and COMBAT PRACTICE pages read the same
    values. Saves stay compatible both ways.
-3. PRACTICE LEVEL in a practice flight: `Game.level` changes for the next wave (point B).
+3. PRACTICE LEVEL in a practice flight changes `Game.level` at once (the ships now flying take
+   the new level's numbers too), and the part-way fight carries on.
 4. TILT SETUP from the pause menu (not multiplayer): `ts_from` returns to the flight's OPTIONS.
-5. VIEW line in CONTROLS calls the same `Game` view change as the pause menu's line.
-6. `platform.settings()` for host lines (Pi LAYOUT / FULL SCREEN); Tufty GAMEPAD and FRAME TIME
+5. Pause menu: game lines, then OPTIONS (was SETTINGS); its DEBUG line moves into OPTIONS.
+6. `platform.settings()` for host lines (Pi LAYOUT / FULL SCREEN / HD, HD saved in `pi.json`); Tufty GAMEPAD and FRAME TIME
    leave DEBUG > DISPLAY (SPEED TEST stays there).
 7. Tufty without the Pad: OPTIONS on its title, one flat page.
-8. Pause menu: SETTINGS renamed OPTIONS.
+8. (Was: the rename; now step 5.)
 9. Tests: a new `tests/test_options.py` (every line on every device stand-in, greyed reasons,
    saving, HARDCORE never changeable outside DEBUG), and update `test_keys.py`, `test_hardcore.py`,
    the hosts' tests and `tests/render.py` shots of each page. Key guides
@@ -293,10 +320,12 @@ Rough size: one new module (~250 lines), `ace.py` loses about as much as it gain
 - **Q5** Sub-pages.
 - **Q6** The Tufty without the Pad gets OPTIONS: yes.
 - **Q7** The name is **OPTIONS** (in flight too).
-- **Q8** VIEW in OPTIONS as well: yes (read as "also in OPTIONS"; it stays on the pause menu).
+- **Q8 (corrected)** VIEW stays as it is: on the pause menu, not in OPTIONS.
+- **Career LEVEL** is chosen only when a new commander is made; practice doesn't count.
+- **PRACTICE LEVEL** changed in a practice flight takes effect **at once**.
+- **The pause menu** has the game's lines and an OPTIONS sub-menu.
+- **The Pi** gets an option to switch HD drawing on and off (DISPLAY > HD).
 
-Still to confirm before building:
-- **A.** The commander's **LEVEL**: the answer covered HARDCORE. Plan: LEVEL stays fixed after NEW
-  COMMANDER too (build 74), greyed, DEBUG changes it. Or should LEVEL be changeable?
-- **B.** A PRACTICE LEVEL change in a practice flight takes effect **from the next wave** (the
-  enemies already there stay as they are). Or at once?
+Still open (small):
+- **C.** HD on the CardputerZero too? Its host has no `--hd` yet; the plan leaves it out.
+- **D.** DEBUG > COMMANDER > LEVEL (the cheat) is kept, as HARDCORE's is: it is DEBUG only.
