@@ -1,12 +1,19 @@
 """The Pi's link through a USB ESP-NOW dongle (net_bridge.py, --bridge): frames both
 ways, packets in pieces, resyncing after junk; and the Link on a pretend serial port
-(a pty pair), the dongle's side played by the test.
+(a pty pair, wrapped as pyserial's Serial would be: PtyPort), the dongle's side played by
+the test. Needs no hardware and no pyserial (build 204: without pyserial it used to hang).
 
     python3 hosts/pi/tests/test_pi_bridge.py
 """
+import faulthandler
+import fcntl
 import os
+import struct
 import sys
+import termios
 import time
+
+faulthandler.dump_traceback_later(60, exit=True)    # a hang fails the test, with where it was
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -52,6 +59,36 @@ import pty, tty     # noqa: E401,E402
 master, slave = pty.openpty()
 tty.setraw(slave)
 tty.setraw(master)
+
+
+class PtyPort:
+    """The pty's far end as the Link uses a pyserial Serial (write, read, in_waiting,
+    reset_input_buffer, close), so no pyserial is needed."""
+
+    def __init__(self, fd):
+        self.fd = fd
+        os.set_blocking(fd, False)
+
+    @property
+    def in_waiting(self):
+        return struct.unpack("i", fcntl.ioctl(self.fd, termios.FIONREAD, b"\0\0\0\0"))[0]
+
+    def read(self, n):
+        try:
+            return os.read(self.fd, n)
+        except BlockingIOError:
+            return b""
+
+    def write(self, data):
+        return os.write(self.fd, data)
+
+    def reset_input_buffer(self):
+        termios.tcflush(self.fd, termios.TCIFLUSH)
+
+    def close(self):
+        os.close(self.fd)
+
+
 # the dongle answers MAC_ASK with its address, which becomes the link's id; a badge's
 # packet that arrives meanwhile is kept for recv()
 import threading    # noqa: E402
@@ -65,9 +102,9 @@ def dongle():
     os.write(master, nb.frame(MAC, E(MAC, b"early"), nb.IN) + nb.frame(nb.MAC_IS, DONGLE, nb.IN))
 
 
-th = threading.Thread(target=dongle)
+th = threading.Thread(target=dongle, daemon=True)     # (daemon: a failure can't leave it waiting)
 th.start()
-link = nb.Link(os.ttyname(slave))
+link = nb.Link(os.ttyname(slave), ser=PtyPort(slave))
 th.join()
 assert link.id == DONGLE, link.id
 who, msg = link.recv()

@@ -47,9 +47,7 @@ STAR_FAR = 50000            # drawn as stardust this far off (only their directi
 DUST_N = 80                 # stardust round the camera, fixed in the world, so motion is seen
 DUST_R = 1600.0
 BEAM_LEN = 3000.0           # another player's laser, aimed at nobody: this far ahead
-BEAM_MEET = 700.0           # the followed player's twin beams meet this far ahead, and go on as one
-BEAM_OWN = 3000.0           # the followed player's twin beams, aimed at nobody: meet this far ahead
-BEAM_WING = 0.85            # their guns, this far out along each wing (of the ship's half span)
+BEAM_OWN = 3000.0           # the followed player's beam, aimed at nobody: this far ahead
 BOOM_SPREAD = 350.0         # an explosion's dots fly off at up to this a second (game.Boom)
 BOOM_LIFE = 1.3             # and are gone after this (game.Boom.life)
 FPS = 60                    # frames a second (a frame is ~3 ms: smooth on a 60 Hz screen)
@@ -283,35 +281,27 @@ class Scene:
         ctx.line_to(x2 * f / z2, -y2 * f / z2)
 
     def _draw_beams(self, ctx, cam_p):
-        """Lasers as the game draws them. The followed player's (cam_p): twin beams from
-        the guns on the wings, thin, in the laser's colour, as on their own screen
-        (cockpit._draw_world, g.beam), meeting at what they aim at or BEAM_OWN ahead (not
-        at the horizon: from behind, that looks like the beams climb). Anyone else's: one orange beam
-        from the ship's gun, as the game draws an enemy's (cockpit._enemy_beam), to whoever
-        it is aimed at (duel.BEAM_CONE), or BEAM_LEN ahead."""
+        """Lasers. The followed player's (cam_p, seen from behind): one beam from the centre
+        of the ship's front, the side its laser fires from (build 203, Brian; it was twin
+        beams from the wings meeting ahead), in their laser's colour, to what they aim at
+        or BEAM_OWN ahead (not the horizon: from behind, that looks like the beam climbs).
+        The pose packet says only that a player fires (netplay.FIRING), not through
+        which view, so it is always the front. Anyone else's: one beam from the ship's
+        gun, as the game draws an enemy's (cockpit._enemy_beam), to whoever it is aimed
+        at (duel.BEAM_CONE), or BEAM_LEN ahead."""
         s = self.spec
         for p in s.players_in():
             if not (p.firing and p.live() and not p.dead):
                 continue
             pos, m = drawn(p)
-            if p is cam_p:      # twin beams from the wingtips meet BEAM_MEET ahead, then one beam on
+            if p is cam_p:
                 o = self.ships.get(p.id)
-                wing = BEAM_WING * max((abs(v[0]) for v in o.bp.verts), default=100) if o else 60.0
-                end = self._beam_end(p, pos, m, BEAM_OWN)
-                d = math.dist(end, pos)
-                meet = tuple(pos[i] + m[6 + i] * min(BEAM_MEET, d) for i in range(3))
-                ctx.line_width = 1.5
+                front = o.bp.front if o is not None else 0.0
+                start = tuple(pos[i] + m[6 + i] * front for i in range(3))
+                ctx.line_width = 2.5
                 ctx.rgb(*(cockpit.laser_rgb(p.laser) or cockpit.LASER_COLOURS.get(self.g.laser, cockpit.RED)))
                 ctx.begin_path()
-                for side in (-wing, wing):
-                    self._line(ctx, tuple(pos[i] + m[i] * side for i in range(3)), meet)
-                if d > BEAM_MEET:
-                    self._line(ctx, meet, end)
-                ctx.stroke()
-                ctx.line_width = 2.5        # the merged beam: the two together, so brighter
-                ctx.begin_path()
-                if d > BEAM_MEET:
-                    self._line(ctx, meet, end)
+                self._line(ctx, start, self._beam_end(p, pos, m, BEAM_OWN))
                 ctx.stroke()
                 continue
             o = self.ships.get(p.id)

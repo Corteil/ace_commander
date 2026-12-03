@@ -72,6 +72,8 @@ MISSILE_DAMAGE = 150.0
 JUMP_COUNT = 5.0           # seconds of countdown before a hyperspace jump
 WARP_TIME = 1.2            # seconds the streaks last on arriving
 LOCK_TIME = 2.0            # seconds a ship must stay in the sights before a missile locks
+MISSILE_RANGE = 10000.0    # and it locks (green) only while within this (= RADAR_RANGE: on the
+                           # scanner); your missile flies PMISSILE_SPEED for 8 s, ~13,600 (build 203)
 ENERGY_LOW = 20.0          # energy banks (hull) below this: ENERGY LOW, as Elite's under 50 of 255
 LOW_EVERY = 2.0            # seconds between ENERGY LOW warnings (Elite: every 32 main loops)
 AUTO_LOCK_TIMES = (2.0, 3.0, 4.0)  # the lock with auto_missile, by level: EASY, NORMAL, HARD
@@ -280,7 +282,8 @@ PICKUP_MISSILE = 0.5   # combat practice: how often a canister holds a missile a
 # drops an upgrade canister (green); scooped, it fits the next of these, in order; after
 # the last, a used energy bomb comes back, else the shields are filled
 UPGRADES = ("beam", "energy unit", "military", "bomb")
-WAVE_WAIT = 5.0         # seconds of countdown before the next wave (with the upgrades)
+WAVE_WAIT = 5.0         # seconds of countdown before the next wave; the wave's pirates (and
+                        # their missiles) left go when it is cleared (build 203, Brian)
 UPGRADE_WAIT = 20.0     # the countdown waits for the upgrade canister to be collected (Brian),
                         # this long at most: a canister missed goes, and the countdown starts
 UPGRADE_AHEAD = 400.0   # the upgrade canister appears this far straight ahead, drifting
@@ -1011,6 +1014,9 @@ class Game:
         if not hasattr(self, "quiet"):
             self.quiet = False  # no waves or rocks: a duel's empty arena (duel.py; ace sets it)
             self.net = None     # a duel (duel.py): told of hits on, and missiles at, another player
+        if not hasattr(self, "weapons_off"):
+            self.weapons_off = False    # no lasers, missiles, ECM, bomb or targeting, yours or theirs:
+                                        # a match's countdown (duel.py sets it, build 203)
         self.upgrade_n = 0     # the upgrades fitted so far (UPGRADES)
         self.wave_hold = 0.0   # waiting for the upgrade canister to be collected (UPGRADE_WAIT)
         self.wave_wait = 0.0   # the countdown to the next wave (WAVE_WAIT), while > 0
@@ -1649,7 +1655,7 @@ class Game:
         """The ECM key (Hardcore: the only way the ECM fires). A pulse destroys every enemy
         missile within ECM_RANGE and costs ECM_COST shield whether or not there was one. Returns True if
         it pulsed."""
-        if self.over:
+        if self.over or self.weapons_off:
             return False
         if not self.ecm:
             self.say("NO ECM", 1.0)
@@ -1670,7 +1676,7 @@ class Game:
     def arm_missile(self):
         """Hardcore: arm a missile (T). The target then locks in the usual LOCK_TIME in the
         sights, and a fire (M or D) launches it. Returns True if armed."""
-        if self.over:
+        if self.over or self.weapons_off:
             return False
         if self.missiles <= 0:
             self.say("NO MISSILES", 1.0)
@@ -1696,6 +1702,8 @@ class Game:
     def energy_bomb(self):
         """Set off the energy bomb, if there is one: every ship, missile and
         rock within BOMB_RANGE is destroyed. Returns True if it went off."""
+        if self.weapons_off:
+            return False
         if self.bombs <= 0 or self.over:
             if not self.over:
                 self.say("NO ENERGY BOMB")
@@ -2129,7 +2137,9 @@ class Game:
                     want = bp.speed * 0.75
                     aim = m[6] * tx + m[7] * ty + m[8] * tz
                     o.cool -= dt
-                    if prey is not None:
+                    if self.weapons_off:
+                        pass            # a match's countdown: nobody fires (build 203)
+                    elif prey is not None:
                         if (abs(px) < ENEMY_REACH and abs(py) < ENEMY_REACH and abs(pz) < ENEMY_REACH
                                 and bp.laser and aim > 0.96 and o.cool <= 0):
                             o.cool = _rnd(0.5, 1.1)
@@ -2445,16 +2455,25 @@ class Game:
         if self.hot and self.heat < 0.5:
             self.hot = False
         self.cool -= dt
-        if self.looking:        # Elite skips missile and laser locking off a space view (MA15)
+        if self.weapons_off:    # a match's countdown: no targeting, nothing fires
+            self.lock = None
+            self.lock_t = 0.0
+            self.locked = False
+            fire = missile = False
+        elif self.looking:      # Elite skips missile and laser locking off a space view (MA15)
             t = self._pick(0.35) if (self.armed or not self.rules.missile_lock_required) else None
             if t is None or t is not self.lock:    # a new ship, or none: start again
                 self.lock = t
                 self.lock_t = 0.0
                 self.locked = False
-            elif not self.locked:
-                self.lock_t += dt
-                if self.lock_t >= (AUTO_LOCK_TIMES[self.level] if self.auto_missile else LOCK_TIME):
-                    self.locked = True
+            else:               # green once it has been in the sights LOCK_TIME and is in
+                if self.lock_t < 99.0:      # range; red again if it goes out (build 203)
+                    self.lock_t += dt
+                was = self.locked
+                self.locked = (self.lock_t >= (AUTO_LOCK_TIMES[self.level] if self.auto_missile
+                                               else LOCK_TIME)
+                               and t.x * t.x + t.y * t.y + t.z * t.z < MISSILE_RANGE * MISSILE_RANGE)
+                if self.locked and not was:
                     self.sfx("lock")
 
         if fire and self.laser is None:
@@ -2524,7 +2543,7 @@ class Game:
             elif t is None or t.dead:
                 self.say("NO TARGET", 1.0)
             elif not self.locked:
-                self.say("NO LOCK", 1.0)
+                self.say("NO LOCK" if self.lock_t < LOCK_TIME else "OUT OF RANGE", 1.0)
             else:
                 self.missiles -= 1
                 self.armed = False      # each missile is armed afresh (Hardcore)
@@ -2614,6 +2633,8 @@ class Game:
             if self.space is None and self.wave_kills >= 2 + self.wave:     # practice only
                 self.wave += 1
                 self.wave_kills = 0
+                if self.net is None:
+                    self._clear_wave()
                 if self.missile_bp and self.missiles < self.max_missiles:
                     self.missiles += 1
                 if self.practice_upgrades:
@@ -2625,6 +2646,9 @@ class Game:
                         self.say("UPGRADE AHEAD", 2.5)
                     else:
                         self.wave_wait = WAVE_WAIT      # a breather, counted down (_director)
+                elif self.net is None:
+                    self.wave_wait = WAVE_WAIT          # a breather, counted down (_director)
+                    self.wave_shown = 0
                 else:
                     self.say("WAVE %d" % self.wave, 2.5)
             elif self.kills % 8 == 0:
@@ -2948,6 +2972,19 @@ class Game:
         if hunt:
             self.say("POLICE", 1.5)
         return o
+
+    def _clear_wave(self):
+        """Combat practice, a wave cleared: the pirates still about, and the missiles
+        they fired, go (no score, no explosion); the next wave comes after WAVE_WAIT."""
+        for o in self.objs:
+            if not o.dead and (o.kind == "ship" or o.kind == "missile"):
+                o.dead = True
+        for o in self.new:
+            if o.kind == "ship" or o.kind == "missile":
+                o.dead = True
+        self.lock = None
+        self.lock_t = 0.0
+        self.locked = False
 
     # ---- what turns up ----------------------------------------------------
 
