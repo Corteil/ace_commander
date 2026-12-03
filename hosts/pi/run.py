@@ -151,6 +151,9 @@ class Host:
         self.ck = sys.modules[PKG + ".cockpit"]
         self.gm = sys.modules[PKG + ".game"]
         prefs = self._prefs()
+        # HD (build 202: OPTIONS > DISPLAY > HD, kept in pi.json); --hd turns it on for one run
+        self.hd_pref = bool(prefs.get("hd", False))
+        self.hd = hd or self.hd_pref
         self.full = prefs.get("full", False) if full is None else full
         self.layout = layout or prefs.get("layout") or ("elite" if self.full else "badge")
         self.win_scale = scale
@@ -202,7 +205,7 @@ class Host:
     def _save_prefs(self):
         try:
             with open(os.path.join(self.data, "pi.json"), "w") as f:
-                json.dump({"layout": self.layout, "full": self.full}, f)
+                json.dump({"layout": self.layout, "full": self.full, "hd": self.hd_pref}, f)
         except OSError:
             pass
 
@@ -270,6 +273,21 @@ class Host:
         self.full = not self.full
         self._save_prefs()
         self._open_window()
+
+    def toggle_hd(self):
+        """HD drawing on or off (OPTIONS > DISPLAY > HD, build 202): thin anti-aliased
+        lines and fine dots at the screen's own pixels; the Ctx is made again."""
+        self.hd = self.hd_pref = not self.hd
+        self._save_prefs()
+        self._fit()
+
+    def option_lines(self):
+        """This host's own OPTIONS lines, on its DISPLAY page (the game asks through
+        platform_pi.Platform.settings): (label, change) pairs. F10 and F11 do the
+        same as the first two."""
+        return (("LAYOUT: " + ("ELITE" if self.layout == "elite" else "BADGE"), self.toggle_layout),
+                ("FULL SCREEN: " + ("ON" if self.full else "OFF"), self.toggle_full),
+                ("HD: " + ("ON" if self.hd else "OFF"), self.toggle_hd))
 
     @staticmethod
     def _round_mask(size):

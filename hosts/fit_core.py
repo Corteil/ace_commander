@@ -33,16 +33,24 @@ def screen_key(app):
     by, or None: flight's own frames (the 3D view and dashboard, the pause menu
     over them, the tunnels) and the speed test."""
     mode = getattr(app, "mode", "")
+    om = getattr(app, "om", None)               # OPTIONS' page (build 202): each its own placement
+    page = om.page if om is not None else None
     if mode == "flight":
-        if getattr(app, "paused", False):       # the pause menu, Settings, DEBUG: on black
-            return (mode, "paused", getattr(app, "fsub", None))
+        if getattr(app, "paused", False):       # the pause menu, OPTIONS, DEBUG: on black
+            fsub = getattr(app, "fsub", None)
+            if fsub == "options":
+                return (mode, "paused", fsub, page)
+            return (mode, "paused", fsub)
         if getattr(app, "fsub", None) in SCREENS:
             return (mode, app.fsub)
         return None
     if mode in FLIGHT_MODES or mode == "bench":
         return None
     dock = getattr(app, "dock", None)
-    return (mode, dock.name() if mode == "docked" and dock is not None else None)
+    name = dock.name() if mode == "docked" and dock is not None else None
+    if mode == "options" or name == "OPTIONS":
+        return (mode, name, page)
+    return (mode, name)
 
 
 def is_hint(s):

@@ -314,7 +314,10 @@ tick(n, fresh=["JOYUP"]); tick(n, fresh=["JOYRIGHT"]); assert n.level == 2
 tick(n, fresh=["C"])
 assert n.mode == "docked" and n.cmdr.hardcore and n.cmdr.level == 2
 assert _json.load(open(SAVE))["hardcore"] is True
-assert not any(s.startswith("HARDCORE") for s in n._settings(True)), "not an option any more"
+# OPTIONS shows it, faded: fixed (build 202, Brian: "Hardcore can not be changed during a game")
+assert "HARDCORE: ON" in n._settings(True) and n._opt_why("HARDCORE: ON") == "FIXED"
+n._change("HARDCORE: ON", False); assert n.cmdr.hardcore, "OPTIONS doesn't change it"
+assert n._opt_why("LEVEL: HARD") == "SET BY NEW COMMANDER", "nor the level: NEW COMMANDER picks it"
 assert "DOCKING: MANUAL" in n._settings(True)
 # DEBUG > COMMANDER > HARDCORE: the only way to change it
 n.od_from = "docked"
@@ -406,11 +409,10 @@ for hard in (False, True):
     a._dock()
     a.dock.open("OPTIONS")
     items = a._settings(True)
-    assert items[0] == "SAVE COMMANDER", items
-    a.dock.osel = 0
-    a.dock.change_option()
+    assert "SAVE COMMANDER" in items and a._opt_why("SAVE COMMANDER") is None, items
+    a._change("SAVE COMMANDER", False)       # OPTIONS > COMMANDER (build 202)
     assert on_file() == start + 500, "SAVE COMMANDER saves"
-    assert a._settings(True)[0] == "COMMANDER SAVED"
+    assert "COMMANDER SAVED" in a._settings(True)
     bs_texts(a)                     # it fits on the round screen
     a.cmdr.cash += 1000
     if a.game is None:

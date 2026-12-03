@@ -93,9 +93,15 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   its own ring in Capture Flag); a won match shows the result for 10 seconds, then the next
   starts. The host leaving ends the game; a guest leaving drops out of it.
 - **Ship viewer**: every ship in the game, turning, and the convoy's freighter.
-- **Options**: steering (joystick or tilt), CONTROLS (flip the flight controls up / down,
-  left / right or both), your commander's name, the docking style, how soon mission 1's
-  target turns up, and the badge's LEDs.
+- **Options**: every setting in one menu, the same from the title screen, docked and the
+  in-flight menu, in pages: **Game** (combat practice's level and Hardcore; your commander's
+  level and Hardcore are shown but fixed once the commander is made), **Commander** (name,
+  docking style, how soon mission 1's target turns up), **Controls** (joystick or tilt,
+  CONTROLS to flip the flight controls, tilt setup), **Sound & lights**, **Display** (the
+  frame time; on a Raspberry Pi also the layout, full screen and HD drawing) and
+  **Multiplayer** (your player's name and colours). A line that can't change where you are
+  is shown dimmed, with the reason. Joystick up / down picks, C or left / right changes,
+  C opens a page, F goes back.
 
 ## Flying
 
@@ -109,7 +115,7 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
 | A | the in-flight menu, which pauses the game |
 
 The in-flight menu: **Hyperspace** (to your target, or open the local chart to pick one),
-**Local chart**, **Status**, **Settings** and **Quit to title**, plus **Docking computer**
+**Local chart**, **Status**, **Options** and **Quit to title**, plus **Docking computer**
 or **Galactic jump** when you have them. Joystick up / down picks, C chooses, F goes back,
 A resumes. **Status** and the charts don't pause: as in Elite they replace the view of space
 while the game runs on, so you can still be shot. The joystick and buttons work the screen,
@@ -151,7 +157,7 @@ station's safe zone.
   systems may recognise it; the galactic hyperdrive leaves both behind.
 - **Weapons** reach as far as Elite's: your lasers hit anything in your sights, enemy
   lasers only fire from close by, missiles fly any distance.
-- **Docking**: three styles, in Settings or Options. Automatic takes you in when you reach
+- **Docking**: three styles, in Options > Commander. Automatic takes you in when you reach
   the station. Assisted: line up with the slot, slow down, and a tractor beam pulls you in.
   Authentic: fly into the slot yourself, level with it and slowly. A docking computer can
   fly you in from the safe zone.
@@ -223,7 +229,7 @@ python3 tools/import_galaxy.py path/to/elite-source-code-bbc-micro-disc
 
 for example from [Mark Moxon's annotated source](https://github.com/markmoxon/elite-source-code-bbc-micro-disc).
 Copy the resulting `ship_data.py` and `game_data.py` to the badge with the rest, and choose
-**Options > DATA: ELITE** (it applies from the next start). Each data set keeps its own
+**Options > Game > DATA: ELITE** on the title screen (it applies from the next start). Each data set keeps its own
 commander (`commander.json` for the game's own, `commander_elite.json` for Elite's). These
 two files are derived from Elite (c) Acornsoft 1984, whose source has no licence: they are
 git-ignored and must not be published or put in the app store.
@@ -298,7 +304,7 @@ Work in progress: see `hosts/pi/PLAN.md`.
 - `original_data.py` holds the game's own galaxy, goods, equipment, words and missions;
   `content.py` picks it or Elite's at start-up.
 - A file called `debug.txt` in the app's folder on the badge shows a **Debug** page of
-  cheats (at the end of Settings and Options, and on the in-flight menu). It is always shown
+  cheats (the last page of Options, wherever it is opened). It is always shown
   on a PC.
 - Release tarballs leave out tests, tools and notes (`.gitattributes`), so only the app goes
   onto the badge.

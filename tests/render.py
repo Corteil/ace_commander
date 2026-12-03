@@ -59,8 +59,11 @@ tick(a, fresh=["CONFIRM"])
 a.cmdr.add_kills(140)
 shot(a, "1e_docked.png")
 d = a.dock
-d.open("OPTIONS")               # C on Status
+a._open_omenu(); d.open("OPTIONS")     # C on Status: OPTIONS' top page (build 202)
 shot(a, "1e2_docked_options.png")
+a.om.page = "COMMANDER"; a.om.sel = 0
+shot(a, "1e3_docked_options_commander.png")
+a.om.reset()
 d.go(0)
 d.open("MARKET")
 for i in (0, 0, 0, 7, 7):
@@ -165,9 +168,11 @@ a._open("inventory"); shot(a, "4b_inventory.png")
 a._open_market(); shot(a, "4b_market.png")
 tick(a, fresh=["CONFIRM"]); tick(a, fresh=["A"]); tick(a)
 shot(a, "4_menu_jump.png")
-fpick("SETTINGS")
+fpick("OPTIONS")
 shot(a, "4c_pause_menu.png")
-fpick("SETTINGS"); a.fsub = "debug"; a.fmenu = 0
+a.om.page = "CONTROLS"; a.om.sel = 0
+shot(a, "4c2_options_controls.png")
+a.om.reset(); a.fsub = "debug"; a.fmenu = 0
 shot(a, "4d_debug.png")
 fpick("LOCAL CHART")
 shot(a, "4e_chart_here.png")

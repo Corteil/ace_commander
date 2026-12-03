@@ -267,18 +267,26 @@ if os.path.exists(save):
 mod.SAVE_PATH = save
 a = ace_commander.AceCommander()
 assert "OPTIONS" in a.choices()
-bs.choose(a, "OPTIONS"); assert a.mode == "options"
+bs.choose(a, "OPTIONS"); assert a.mode == "options" and a.om.page is None
 c = CountCtx(); a.draw(c)
 tx = [t[0] for t in c.texts]
-assert "OPTIONS" in tx and "STEER: JOYSTICK" in tx and "LEDS: ON" in tx
-assert "more with a commander" in tx, "no commander: no docking or Constrictor"
+assert "OPTIONS" in tx and "CONTROLS" in tx and "SOUND & LIGHTS" in tx, tx    # its pages (build 202)
+assert "more with a commander" in tx, "no commander: no COMMANDER page"
+for s_, (x, y), size in c.texts:
+    assert (x * x + y * y) ** 0.5 + size / 2 <= 120.5, (s_, y)
+top = [l for l, w in a._opt_lines(None)]
+a.om.sel = top.index("CONTROLS"); tick(a, fresh=["JOYRIGHT"]); assert a.om.page == "CONTROLS", "right opens it"
+c = CountCtx(); a.draw(c)
+tx = [t[0] for t in c.texts]
+assert "STEER: JOYSTICK" in tx and "TILT SETUP" in tx, tx
 for s_, (x, y), size in c.texts:
     assert (x * x + y * y) ** 0.5 + size / 2 <= 120.5, (s_, y)
 tick(a, fresh=["JOYRIGHT"]); assert a.use_tilt, "right changes the steering"
-tick(a, fresh=["JOYDOWN"]); tick(a, fresh=["JOYDOWN"]); tick(a, fresh=["JOYDOWN"])
-assert a.omenu == 3, a.omenu    # past CONTROLS and TILT SETUP (tilt's test and setup page)
+tick(a, fresh=["F"]); assert a.om.page is None and a.om.sel == top.index("CONTROLS"), "F: back a page"
+a.om.sel = top.index("SOUND & LIGHTS"); tick(a, fresh=["C"])
+a.om.sel = [l for l, w in a._opt_lines("SOUND & LIGHTS")].index("LEDS: ON")
 tick(a, fresh=["C"]); assert not a.use_leds
-tick(a, fresh=["F"]); assert a.mode == "menu"
+tick(a, fresh=["F"]); tick(a, fresh=["F"]); assert a.mode == "menu"
 # kept for next time
 b = ace_commander.AceCommander()
 assert b.use_tilt and not b.use_leds
@@ -291,13 +299,13 @@ bs.choose(b, "NEW COMMANDER"); tick(b, fresh=["C"])
 b.dock.go(0); tick(b, fresh=["F"])
 bs.choose(b, "OPTIONS")
 items = b._settings(True)
-assert items[1] == "CONTROLS: NORMAL", items      # (build 85)
-assert items[2] == "TILT SETUP", items          # tilt's test and setup page
-assert items[3] == "NAME: JAMESON", items       # (build 89)
-assert items[4].startswith("DOCKING") and items[5] == "CONSTRICTOR: 2 MIN", items
-b.omenu = 4; tick(b, fresh=["JOYLEFT"])
+assert "CONTROLS: NORMAL" in items and "TILT SETUP" in items, items     # (builds 85, tilt's page)
+lines = [l for l, w in b._opt_lines("COMMANDER")]
+assert lines[0] == "NAME: JAMESON", lines       # (build 89)
+assert lines[1].startswith("DOCKING") and lines[2] == "CONSTRICTOR: 2 MIN", lines
+b.om.page = "COMMANDER"; b.om.sel = 1; tick(b, fresh=["JOYLEFT"])
 assert b.cmdr.docking == "A"
-b.omenu = 5; tick(b, fresh=["C"])
+b.om.sel = 2; tick(b, fresh=["C"])
 assert not b.cmdr.quick_con
 from ace_commander import commander as cm
 d = cm.load(save); assert d.docking == "A" and d.quick_con is False
@@ -305,14 +313,15 @@ d = cm.load(save); assert d.docking == "A" and d.quick_con is False
 import json as _json
 items = b._settings(True)
 assert "DATA: ELITE" in items and mod.HAVE_ELITE_SHIPS and not mod.ORIGINAL_SHIPS
-b.omenu = items.index("DATA: ELITE"); tick(b, fresh=["C"])
+b.om.page = "GAME"; b.om.sel = [l for l, w in b._opt_lines("GAME")].index("DATA: ELITE")
+tick(b, fresh=["C"])
 assert "DATA: OWN (RESTART)" in b._settings(True)
 assert _json.load(open(mod.options_path()))["own"] is True
 tick(b, fresh=["C"]); assert "DATA: ELITE" in b._settings(True)
 assert _json.load(open(mod.options_path()))["own"] is False
 # Options > DEBUG away from a flight: only the cheats that work there, in groups
 assert b._settings(True)[-1] == "DEBUG"
-b.omenu = len(b._settings(True)) - 1; tick(b, fresh=["C"])
+b.om.page = None; b.om.sel = [l for l, w in b._opt_lines(None)].index("DEBUG"); tick(b, fresh=["C"])
 assert b.mode == "odebug" and b._od_items() == ["SHIP", "COMMANDER", "DISPLAY"]
 c = CountCtx(); b.draw(c); assert any(t[0].startswith("DEBUG - BUILD") for t in c.texts)
 b.od_sel = 1; tick(b, fresh=["C"])
@@ -333,7 +342,9 @@ tick(b, fresh=["F"]); assert b.mode == "options", "back where it came from"
 # and from the docked Options, back to it
 tick(b, fresh=["F"]); bs.choose(b, "CONTINUE"); assert b.mode == "docked"
 assert b.dock.repair, "always there (Brian, build 81)"
-b.dock.open("OPTIONS"); b.dock.osel = len(b._settings(True)) - 1
+b._open_omenu(); b.dock.open("OPTIONS"); b.om.sel = [l for l, w in b._opt_lines(None)].index("DEBUG")
+docked_items = b._settings()
+assert b._opt_why("DATA: ELITE") == "ON THE TITLE SCREEN", "DATA: the title screen's"
 tick(b, fresh=["C"]); assert b.mode == "odebug" and b.od_from == "docked"
 b.od_sel = b._od_items().index("DISPLAY"); tick(b, fresh=["C"])
 assert not any(t.startswith("REPAIR") for t in b._od_items()), "no REPAIR SHOP switch"
@@ -349,8 +360,9 @@ for _ in range(200):
     tick(b)
     if b.mode == "flight":
         break
-tick(b, fresh=["A"]); b.fsub = "settings"
-assert b._fitems() == b._settings(True)
+tick(b, fresh=["A"]); b.fmenu = b._fitems_top().index("OPTIONS"); tick(b, fresh=["C"])
+assert b.fsub == "options" and b._fitems() == [l for l, w in b._opt_lines(None)]
+assert b._settings() == docked_items, "the same lines in flight as docked (build 202)"
 os.remove(save)
 print("OPTIONS page: steering, LEDs, docking, Constrictor; saved: ok")
 

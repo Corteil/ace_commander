@@ -1,6 +1,6 @@
 # Plan: one OPTIONS menu, on every device
 
-Status: **plan only, 2026-12-03; Brian's answers added the same day (section 5).** Nothing in the code has changed. Brian asked: "I should be able to
+Status: **built in build 202 (2026-12-03)**; agreed with Brian the same day (section 5). Brian asked: "I should be able to
 change all settings for the game in a single menu, including switching between the different modes.
 Plan and map out each menu for all versions before any code is changed."
 

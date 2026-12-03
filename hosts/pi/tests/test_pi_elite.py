@@ -166,7 +166,7 @@ key(h, pygame.K_F10)
 assert h.layout == "badge" and h.window.get_size()[0] == h.window.get_size()[1]
 assert h.screen is not h.window and h.mask is not None
 with open(os.path.join(save, "pi.json")) as f:
-    assert json.load(f) == {"layout": "badge", "full": False}
+    assert json.load(f) == {"layout": "badge", "full": False, "hd": False}
 for _ in range(3):
     h.step(40)
 assert a.mode == "flight", "switching layout leaves the game where it was"
@@ -187,5 +187,23 @@ for lay in ("elite", "badge"):
     assert h.ctx.hd and h.ctx.line_k < h.scale, (lay, h.ctx.line_k, h.scale)
     h.run(3)
 print("ok   --hd: the game in HD, both layouts")
+# OPTIONS > DISPLAY > HD (build 202): on and off while playing, kept in pi.json; --hd isn't kept
+h = run.Host(scale=2, save_dir=save, layout="elite")
+lines = [l for l, why in h.app._opt_lines("DISPLAY")]
+assert lines[:3] == ["LAYOUT: ELITE", "FULL SCREEN: OFF", "HD: OFF"] and "FRAME TIME: ON" in lines, lines
+h.app._change("HD: OFF", False)
+assert h.hd and h.ctx.hd and h._prefs()["hd"] is True and "HD: ON" in h.app._settings()
+h.step(40)
+h = run.Host(scale=2, save_dir=save)
+assert h.hd and h.ctx.hd, "the next start in HD"
+h.app._change("HD: ON", False)
+assert not h.hd and not h.ctx.hd and h._prefs()["hd"] is False
+h.app._change("LAYOUT: ELITE", False)
+assert h.layout == "badge", "LAYOUT does what F10 does"
+h.app._change("LAYOUT: BADGE", False)
+h = run.Host(scale=2, save_dir=save, hd=True)
+h.toggle_layout(); h.toggle_layout()
+assert h._prefs()["hd"] is False, "--hd is for that run only"
+print("ok   OPTIONS > DISPLAY: LAYOUT, FULL SCREEN, HD (kept)")
 pygame.quit()
 print("ALL PI ELITE TESTS PASSED")

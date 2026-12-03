@@ -357,7 +357,7 @@ assert e.game.navy and e.game.energy_unit and not e.game.plans
 c.mission = 6; e._dock()
 if e.mode == "brief":
     tick(e, fresh=["F"])
-e.dock.open("OPTIONS"); e.dock.osel = len(e._settings(True)) - 1
+e._open_omenu(); e.dock.open("OPTIONS"); e.om.sel = [l for l, w in e._opt_lines(None)].index("DEBUG")
 tick(e, fresh=["C"]); assert e.mode == "odebug"
 assert "TRAVEL" in e._od_items()
 e.od_sel = e._od_items().index("TRAVEL"); tick(e, fresh=["C"])
@@ -370,11 +370,11 @@ launch(e)
 # the pause menu's CONSTRICTOR setting, saved; 2 MIN to start with; shown
 # only while mission 1 is under way
 assert c.quick_con and e.game.con_wait == missions.QUICK_WAIT
-tick(e, fresh=["A"]); e.fsub = "settings"
-e.fmenu = [i for i, t in enumerate(e._fitems()) if t.startswith("CONSTRICTOR")][0]
-assert e._fitems()[e.fmenu] == "CONSTRICTOR: 2 MIN"
+tick(e, fresh=["A"]); e.fsub = "options"; e.om.page = "COMMANDER"     # OPTIONS > COMMANDER
+e.om.sel = [i for i, t in enumerate(e._fitems()) if t.startswith("CONSTRICTOR")][0]
+assert e._fitems()[e.om.sel] == "CONSTRICTOR: 2 MIN"
 tick(e, fresh=["C"])
-assert not c.quick_con and e.game.con_wait is None and e._fitems()[e.fmenu] == "CONSTRICTOR: ORIGINAL"
+assert not c.quick_con and e.game.con_wait is None and e._fitems()[e.om.sel] == "CONSTRICTOR: ORIGINAL"
 assert commander.load(SAVE).quick_con is False
 tick(e, fresh=["C"]); assert c.quick_con
 assert commander.Commander.from_dict({"level": 1}).quick_con, "old saves: 2 MIN"

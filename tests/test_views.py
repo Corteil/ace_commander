@@ -297,12 +297,16 @@ tick(a, fresh=["LEFT"])
 assert g.view == 0
 tick(a, fresh=["UP"])
 assert a.fmenu == 0
-a.fmenu = a._fitems_top().index("SETTINGS")
+a.fmenu = a._fitems_top().index("OPTIONS")
 tick(a, fresh=["CONFIRM"])
-assert a.fsub == "settings"
+assert a.fsub == "options" and a.om.page is None
+a.om.sel = [l[0] for l in a._opt_lines(None)].index("CONTROLS")
+tick(a, fresh=["RIGHT"])
+assert a.om.page == "CONTROLS", "right opens the page under the cursor"
 before = a._fitems()
 tick(a, fresh=["RIGHT"])
 assert a._fitems() != before, "right changes the setting under the cursor"
+tick(a, fresh=["CANCEL"]); assert a.om.page is None and a.fsub == "options", "back a page"
 tick(a, fresh=["CANCEL"]); tick(a, fresh=["CANCEL"])
 assert not a.paused, "Esc backs out to the flight"
 print("cursor keys in the menu: ok")

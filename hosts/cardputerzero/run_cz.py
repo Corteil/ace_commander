@@ -169,6 +169,9 @@ class Host(pi_run.Host):
     def toggle_full(self):
         pass                    # always the whole LCD
 
+    def option_lines(self):
+        return ()               # no LAYOUT, FULL SCREEN or HD lines here (Brian, build 202)
+
     # ---- keys --------------------------------------------------------------------
     def on_screen(self):
         """A menu or screen is showing: not flying, not in a tunnel, not typing."""
