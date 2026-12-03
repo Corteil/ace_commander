@@ -241,7 +241,16 @@ git-ignored and must not be published or put in the app store.
 
 `hosts/pi/` runs the same game in a window with pygame.
 
-**Install on a Raspberry Pi** (Raspberry Pi OS with the desktop):
+**Install on a Raspberry Pi** (Raspberry Pi OS with the desktop), in one go: installs git and
+pygame, clones the newest build into `~/ace_commander` (or updates it) and adds "AC: Play" and
+"AC: Server / Watch" to the desktop and the menu (options: `--elite DIR`, `--bridge`, `--debug`;
+see the script). Run it again on every Pi to update them all to the same version.
+
+```
+curl -sSL https://raw.githubusercontent.com/Corteil/ace_commander/main/hosts/pi/setup_pi.sh | bash
+```
+
+Or by hand:
 
 ```
 sudo apt update
