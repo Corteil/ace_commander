@@ -236,10 +236,39 @@ git-ignored and must not be published or put in the app store.
 
 ## On a Raspberry Pi (or any computer)
 
-`hosts/pi/` runs the same game in a window with pygame (`sudo apt install python3-pygame`):
+`hosts/pi/` runs the same game in a window with pygame.
+
+**Install on a Raspberry Pi** (Raspberry Pi OS with the desktop):
 
 ```
-python3 hosts/pi/run.py           # as last time; --layout badge|elite, --full / --window
+sudo apt update
+sudo apt install -y git python3-pygame python3-serial   # python3-serial only for --bridge
+```
+
+Then either the latest release: download `ace_commander-pi-<version>.zip` from the
+[latest release](https://github.com/Corteil/ace_commander/releases/latest)'s Assets (it has the
+key and game pad guides too) and
+
+```
+cd ~
+unzip ace_commander-pi-<version>.zip
+python3 ace_commander/hosts/pi/run.py --sound
+```
+
+or the newest build, which may not be released yet:
+
+```
+cd ~
+git clone https://github.com/Corteil/ace_commander.git
+python3 ace_commander/hosts/pi/run.py --sound
+```
+
+(`cd ~/ace_commander && git pull` updates it later.) Keep the folder's name, `ace_commander`.
+Options when starting it:
+
+```
+python3 ace_commander/hosts/pi/run.py   # as last time; --layout badge|elite, --full / --window,
+                                        # --sound, --hd, --duel, --bridge
 ```
 
 **On Windows** (tested on Windows 11 by Brian): install Python 3 from python.org (tick "Add
