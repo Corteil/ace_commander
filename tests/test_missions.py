@@ -161,6 +161,7 @@ for laser, hurts in (("pulse", False), ("beam", False), ("mining", False), ("mil
         assert o.energy == e0, laser
 # its ECM destroys your missile on the way
 g.lock, g.locked, g.missiles = o, True, 2
+g.lock_t = game.LOCK_TIME     # locked in full: build 203 checks time and range each frame
 g._weapons(DT, False, True)
 m = g.new[-1]; g.objs.extend(g.new); g.new = []
 for _ in range(200):
