@@ -1,4 +1,4 @@
-# Handover for the next session (updated 2026-12-04, after build 225)
+# Handover for the next session (updated 2026-12-04, after build 226)
 
 Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
 BUILD_NOTES.md.
@@ -24,12 +24,14 @@ BUILD_NOTES.md.
   EASY / NORMAL / HARD (9000 / 4500 / 2250), PIRATES MAX 2-8, escorts in a V, each wave's first
   half from ahead and the rest 5 s later from any side, the convoy solid (players and pirates
   bounce off). One more byte at the end of HELLO / START.
-- **Build D, builds 224-225** (Capture Flag; under 0xA4): 24 indestructible rocks (`field.py`,
+- **Build D, builds 224-226** (Capture Flag; under 0xA4): 24 indestructible rocks (`field.py`,
   `rock_ships.py`, nine original shapes) from the host's seed (a 16-bit `H` at the end of HELLO /
   START); solid, they stop lasers and missiles and block lock; the radar shows everything (rocks as
   dim dots); a big rock filled only with something behind it (`FILLS_MAX` 3), always on the Pi's
   spectator / server. The flag lamp (badge left of the radar, Pi and Tufty dashboards) and rings as
-  hollow squares on the radar. Renders: `python3 tests/render_field.py`.
+  hollow squares on the radar. Build 226: a large lump always blocks the line between the rings
+  (no direct flight), and the fills go to the nearest big rocks with something behind them.
+  Renders: `python3 tests/render_field.py`.
 - **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop
   shortcuts "AC: Play" and "AC: Server / Watch". The README has the curl line.

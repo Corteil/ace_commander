@@ -223,7 +223,8 @@ Each step is tested on the PC, then on the badge and Pi with Brian.
    1. The nine rocks (three sizes, three designs), made with `tools/shipmaker.py` and committed,
       as the convoy ship is.
    2. The field from a seed in START (under 0xA4 while no device has it): ~24 rocks, more big
-      ones near the middle, none on a team's line from its start to its ring.
+      ones near the middle, none on a team's line from its start to its ring; a large lump
+      always across the middle of the line between the rings (build 226: no direct flight).
    3. Collisions; lasers, missiles and lock stopped by the rocks; the radar unchanged.
    4. Drawing: fill only when something is behind, small rocks never, at most N a frame; solid
       always on the Pi and the server. Masking left for the badge test.

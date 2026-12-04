@@ -12,6 +12,11 @@ there is no missile lock through one (game.py: Obj.rock_r, Game.field).
 The field: FIELD_LARGE large rocks near the middle (where the fight is), FIELD_MEDIUM
 medium and FIELD_SMALL small further out, none within CLEAR of the line from a team's
 ring back past its start (so the starts and the rings are open), none touching another.
+The first large rock is always a lump across the middle of the line between the rings
+(the blocker, build 226). Every straight line from one ring to the other crosses the
+middle within a ring's radius (duel.RING_R, 480) of the line between their centres, and
+the lump's faces are at least 636 from its middle (the game's sphere, rock_r, 881), so
+less BLOCK_XY across the diagonal (141) that still covers it: no flight is direct.
 
 Random numbers come from our own generator (_Rand), not the random module: MicroPython's
 random isn't CPython's, and every device must draw the same field.
@@ -32,6 +37,8 @@ CLEAR = 1800            # nothing within this (plus its size) of the tube from a
 CLEAR_FROM = 3500       # from this far along z from the middle
 CLEAR_TO = 7500         # to this far (past the starts: duel.RING_Z + RING_BEHIND = 6500)
 GAP = 300               # rocks at least this far apart (surface to surface)
+BLOCK_XY = 100          # the blocker: a large lump this close to the line between the rings
+BLOCK_Z = 300           # and this close to the middle along z (build 226)
 SPIN_MIN = 0.02         # radians a second each rock turns, from this
 SPIN_MAX = 0.07         # to this
 SMALL, MEDIUM, LARGE = 0, 1, 2      # the sizes, as rock_ships.ROCKS's order within a design
@@ -145,11 +152,18 @@ def _clear(x, y, z, r):
     return True
 
 
+def _spin(rnd):
+    """How fast a rock turns (radians a second, either way)."""
+    spin = SPIN_MIN + (SPIN_MAX - SPIN_MIN) * rnd.below(1001) / 1000.0
+    return -spin if rnd.below(2) else spin
+
+
 def make(seed):
-    """The field for seed (0-65535): a list of Rock, large ones first."""
+    """The field for seed (0-65535): a list of Rock, the blocker first, then the other large ones."""
     rnd = _Rand(seed)
-    rocks = []
-    for size, n, zr in ((LARGE, FIELD_LARGE, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
+    rocks = [Rock(LUMP * 3 + LARGE, rnd.within(BLOCK_XY), rnd.within(BLOCK_XY),
+                  rnd.within(BLOCK_Z), _axes(rnd), (0, 1), _spin(rnd))]
+    for size, n, zr in ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
                         (SMALL, FIELD_SMALL, FIELD_Z)):
         made = 0
         tries = 0
@@ -168,9 +182,6 @@ def make(seed):
                 continue
             axes = _axes(rnd)
             turn = (0, 1) if design != SPLINTER else (1, 2)     # a splinter tumbles end over end
-            spin = SPIN_MIN + (SPIN_MAX - SPIN_MIN) * rnd.below(1001) / 1000.0
-            if rnd.below(2):
-                spin = -spin
-            rocks.append(Rock(shape, x, y, z, axes, turn, spin))
+            rocks.append(Rock(shape, x, y, z, axes, turn, _spin(rnd)))
             made += 1
     return rocks
