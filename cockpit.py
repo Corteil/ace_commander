@@ -198,6 +198,19 @@ def text(ctx, s, x, y, size, rgb, align=0):
     ctx.rgb(*rgb).move_to(x, y).text(s)
 
 
+TAG_RGB = (0.85, 0.85, 0.85)
+
+
+def dev_tag(ctx, tag, x, y, size=9):
+    """A device's tag (duel.DEV_TAGS: B, T, P4, CZ, P5; build 238): its letters in black on a
+    light box, its left edge at x, centred on y. Returns how wide it is."""
+    w = int(len(tag) * size * 0.62) + 4
+    h = size + 2
+    ctx.rgb(*TAG_RGB).rectangle(x, y - h // 2, w, h).fill()
+    text(ctx, tag, x + w // 2, y, size, (0, 0, 0))
+    return w
+
+
 COUNT_SIZE = 72         # a match's countdown: 3, 2, 1 in the middle of the view (build 205, Brian)
 GO_SIZE = 52            # and GO!
 

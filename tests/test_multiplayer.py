@@ -50,7 +50,7 @@ class Link:
         return None, None
 
 
-NAMES = ("ANN", "BEN", "CAT", "DAN")
+NAMES = ("ANN", "BEN", "CAT", "DAN", "EVE", "FAY", "GUS", "HAL")   # (build 238: eight)
 
 
 def flight(seed):
@@ -551,8 +551,9 @@ for _ in range(10):
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
-check("app: three in the party, with teams", len(a.duel.guests) == 2 and "BEN  BLUE" in texts
-      and "CAT  RED" in texts, str(texts))
+check("app: three in the party, with teams (build 238: one team a column, a device tag each)",
+      len(a.duel.guests) == 2 and "BEN" in texts and "CAT" in texts and texts.count("B") >= 3,
+      str(texts))
 a.d_row = 3                             # the TEAM line (after MODE, SIDES, PICK); right: blue
 bs.tick(a, fresh=["JOYRIGHT"])
 for _ in range(8):
@@ -1433,6 +1434,43 @@ del gm[2].players[gm[1].link.id]            # a player heard afresh (it had gone
 lob_gm()
 check("heard afresh: still numbered", [e[0] for e in gm[2].party()] == parties[0],
       str([e[0] for e in gm[2].party()]))
+
+# ---- build 239: free for all's STARTS: 3D (Brian: n, s, e, w, up, down, facing inwards) ----
+import math as _m
+for n in (2, 4, 6):
+    ps = [duel.spawn_pose(duel.FFA, k, ships=n, three_d=True) for k in range(n)]
+    on_axis = all(sum(1 for c in p[:3] if abs(c) > 1.0) == 1 for p in ps)
+    dist = all(abs(_m.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2) - duel.FFA_R) < 1.0 for p in ps)
+    inward = all(abs(p[3][6] * p[0] + p[3][7] * p[1] + p[3][8] * p[2] + duel.FFA_R) < 1.0 for p in ps)
+    apart = len({tuple(round(c) for c in p[:3]) for p in ps}) == n
+    check("3D: %d players on the axes, FFA_R out, facing the middle, all apart" % n,
+          on_axis and dist and inward and apart)
+ps = [duel.spawn_pose(duel.FFA, k, ships=2, three_d=True)[:3] for k in range(2)]
+check("3D: two players face each other (north and south)", ps[0][2] == -ps[1][2] != 0.0, str(ps))
+ps = [duel.spawn_pose(duel.FFA, k, ships=8, three_d=True) for k in range(8)]
+check("3D: eight on a cube's corners, facing the middle, all apart",
+      len({tuple(round(c) for c in p[:3]) for p in ps}) == 8
+      and all(abs(abs(c) - duel.FFA_R / _m.sqrt(3.0)) < 1.0 for p in ps for c in p[:3])
+      and all(abs(p[3][6] * p[0] + p[3][7] * p[1] + p[3][8] * p[2] + duel.FFA_R) < 1.0 for p in ps))
+check("3D: RING by default (as before)", duel.spawn_pose(duel.FFA, 1, ships=4)[1] == 0.0)
+
+
+def three_d(h):
+    h.set_starts3d(True)
+
+
+M = Match(duel.FFA, 6, seed=47, setup=three_d)
+check("3D: the guests heard STARTS: 3D in START", all(d_.starts3d for d_ in M.d))
+ys = [abs(wpos(g_)[1]) for g_ in M.g]
+check("3D: in the game, someone starts above and someone below", sum(1 for y in ys if y > 1000) == 2, str(ys))
+check("3D: the joined page's host settings carry it", M.d[1].host_p.copt & duel.COPT_3D)
+M = Match(duel.FFA, 8, seed=48)
+pos = [tuple(round(c) for c in wpos(g_)) for g_ in M.g]
+check("238: eight players in one free for all, all flying, round the circle apart",
+      all(d_.flying for d_ in M.d) and len(set(pos)) == 8 and len(M.d[0].guests) == 7, str(pos))
+M.fly(30)
+check("238: ... and each sees the seven others", all(len(kind(g_, "player")) == 7 for g_ in M.g),
+      str([len(kind(g_, "player")) for g_ in M.g]))
 
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))

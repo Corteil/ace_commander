@@ -86,7 +86,7 @@ T = Table(duel.FFA, 4)
 hs = T.d[0].hosts()
 check("lobby: the badges see the server's game", len(hs) == 1 and hs[0].role == duel.SERVER
       and hs[0].name == "SERVER", [(p.name, p.role) for p in hs])
-check("lobby: a server has four places (it takes none)", hs and hs[0].open_slots() == 4,
+check("lobby: a server has MAX_PLAYERS places (it takes none)", hs and hs[0].open_slots() == duel.MAX_PLAYERS,
       hs and hs[0].open_slots())
 T.join_all()
 check("lobby: all four joined", len(T.srv.duel.guests) == 4 and all(d_.accepted() for d_ in T.d))

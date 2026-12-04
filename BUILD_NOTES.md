@@ -2947,3 +2947,34 @@ what is now `ace.py` (renamed in build 50).
    5s flying): 960 x 540 none 6.5 ms, DENSE 12.1, HUGE 30.8 (worst 44.5); 1920 x 1080 none 15.8,
    DENSE 19.7, HUGE 42.4 (worst 76.2). With the rocks drawn as a player's (not solid, 3 fills a
    view) HUGE was 18.8 / 27.3 ms. Brian: keep them solid ("solid as now").
+   **Build 238** (2026-12-04, Brian: "in the lobby show client type as an icon next to name,
+   players should be in two columns so 8 players can be seen", then "raise the limit to 8 too",
+   both lobbies, and "inverted text would be OK for the icons"):
+   - `config.max_players` 8 (was 4) on every device; `duel.MAX_PLAYERS` follows it, and so do
+     the packets (HELLO 99 bytes with the envelope at 8, ESP-NOW's limit 250: build 186), so the
+     envelope is **0xA5** (was 0xA4): an older build shows UPDATE REQUIRED. Old replays refused.
+   - Free for all's circle has max(4, the ships in this game) places (`spawn_pose(ships=)`, was
+     MAX_PLAYERS): up to four players start exactly where they did.
+   - SIDES gets 2 v 3, 3 v 2, 3 v 3 and 4 v 4 (the team byte's 4 bits hold 16).
+   - The device tags (`duel.DEV_TAGS`: B badge, T Tufty, P4 Pi 4, CZ CardputerZero, P5 Pi 5 or
+     a computer; `cockpit.dev_tag`: black letters on a light box), `Duel.devices()` in
+     `party()`'s order (a player's device from their HELLO).
+   - The player lobby (`ace._draw_party`, every device): two columns, names to 10 letters; in a
+     team mode one team a column (red / defenders left; a not-yet-drawn team fills the shorter);
+     the team's name is no longer written after each name (the column and colour say it). The
+     server lobby (`server_view._draw_lobby`): two columns, each side a column in team modes.
+   - `tests/render_lobby.py` renders the badge's pages with eight players (lobby_*.png).
+   - Not measured: a badge or a Tufty in an eight-player game (frame time, radio loss; build
+     186 had a badge host eight over the link badge once, with no frame times).
+   - Tests: test_duel (full at MAX_PLAYERS), test_multiplayer (eight in one free for all, apart,
+     each sees seven; the lobby's tags and columns), test_pi_server (eight places), the
+     envelope tests (0xA5; 0xA6 as the newer one).
+   **Build 239** (2026-12-04, Brian: "the start points could be n, s, e, w, up, down all facing
+   inwards as a 3D option as well"): free for all's STARTS line on the HOSTING page and the
+   server's SETUP: RING (as before) or 3D (`Duel.starts3d`, bit 16 of the convoy options byte
+   `COPT_3D`, in HELLO and START: no packet change). 3D: up to six players on the axes FFA_R out
+   (north / south first, so two face each other; then east, west, up, down), seven or eight on a
+   cube's corners; all facing the middle (`spawn_pose(three_d=)`). A guest's page says STARTS: 3D
+   (`Player.copt` from the host's HELLO). Tests: test_multiplayer (2, 4, 6 on the axes, apart,
+   facing in; two face each other; eight on the cube; RING by default; through START, someone
+   starts above and below).

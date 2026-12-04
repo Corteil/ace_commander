@@ -541,13 +541,13 @@ def main(argv=None):
     ap.add_argument("--no-wide", dest="wide", action="store_false",
                     help="the badge's screens as a 240 square in the middle")
     ap.add_argument("--duel", type=int, nargs="?", const=47001, default=None, metavar="PORT",
-                    help="MULTIPLAYER on the title screen: up to four players over UDP broadcast (two windows "
+                    help="MULTIPLAYER on the title screen: up to eight players over UDP broadcast (two windows "
                          "on one Pi, or two computers on one network); PORT default 47001")
     ap.add_argument("--hd", action="store_true",
                     help="HD drawing: thin anti-aliased lines and fine dots at the screen's own "
                          "pixels (the game, the server and the spectator)")
     ap.add_argument("--players", type=int, default=None, metavar="N",
-                    help="players a multiplayer game takes (default 4, as the badges); for tests "
+                    help="players a multiplayer game takes (default 8, as the badges); for tests "
                          "with fakes.py: every computer in the game must use the same N")
     ap.add_argument("--spectate", action="store_true",
                     help="the server and spectator: host a game with no ship (setup and lobby, then "

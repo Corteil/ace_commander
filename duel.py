@@ -1,4 +1,4 @@
-"""Multiplayer (plans/MULTIPLAYER.md): up to four players in combat practice's
+"""Multiplayer (plans/MULTIPLAYER.md): up to eight players (four until build 238) in combat practice's
 arena, each seeing the others' ships with their names. Rules only: the radio is
 a link the platform gives (platform.radio(), e.g. net_espnow.Link on the badge):
 
@@ -59,8 +59,8 @@ import struct
 
 from . import config, field, game, netplay
 
-MAX_PLAYERS = getattr(config, "max_players", 4) or 4  # players in a game (config.max_players:
-                            # 4 on the badges; a test host may set more, build 186)
+MAX_PLAYERS = getattr(config, "max_players", 8) or 8  # players in a game (config.max_players:
+                            # 8 since build 238; a test host may set another, build 186)
 MAX_SLOTS = MAX_PLAYERS + 1     # slots: 0 the host (a server, with no ship: build 184's second
                                 # pass, Brian: "Players should start at 1, server at zero, so
                                 # number of players could be increased"), then the players.
@@ -128,6 +128,7 @@ DEV_PC = 2                  # a Raspberry Pi 4 (a Pi 5 or a computer: DEV_FAST s
 DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): DENSE since build 236
 DEV_FAST = 4                # a Raspberry Pi 5 or a computer (build 237: can draw HUGE)
 DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO", "PI 5")
+DEV_TAGS = ("B", "T", "P4", "CZ", "P5")     # each device's tag in the lobbies (build 238)
 DEV_MASK = 7
 FIELD_SHIFT = 3
 FIELD_NAMES = ("NORMAL", "DENSE", "NONE", "HUGE")  # Capture Flag's field (field.make's kind);
@@ -197,7 +198,8 @@ DEFEND_COLOUR = 1
 # freely, at most MAX_PLAYERS) or red / defenders v blue / raiders, which caps the game at
 # their sum; and "random player colour selection": PICK RANDOM puts the players on the
 # teams at random when the host starts (within the sizes), CHOOSE lets each pick
-SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1))
+SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1),
+                 (2, 3), (3, 2), (3, 3), (4, 4))    # (build 238: up to eight players; 4 bits)
 RANDOM_TEAMS = 16           # in the team set-up byte
 SERVED = 64                 # and: a server's game (build 184), in every HELLO and START
 FRIENDLY_FIRE = 128         # and FRIENDLY FIRE (build 219, the host's): team-mates can be hit
@@ -251,6 +253,7 @@ CONVOY_TIMES = (90.0, 150.0, 240.0)
 FIGHT_TIMES = (0.0, 180.0, 300.0, 600.0)    # the fights' TIME (build 182): OFF, 3, 5, 10 min
 CONVOY_ENERGY = 1500.0      # (before build 223; now CONVOY_ENERGIES by the host's CONVOY line)
 CONVOY_ENERGIES = (9000.0, 4500.0, 2250.0)  # EASY, NORMAL, HARD (Brian, 2026-12-04: NORMAL 3x)
+COPT_3D = 16                # in the convoy options byte: free for all's 3D starts (build 239)
 PIRATES_MAXES = (2, 4, 6, 8)    # the host's PIRATES MAX (convoy modes): the waves grow to it
 PIRATES_MAX_I = 2               # 6 by default
 V_STEP = 350.0              # the escorts' V (build 223, Brian: "like birds fly"): each pair this
@@ -358,10 +361,18 @@ def rounds_name(n):
     return str(n) if n else "UNLIMITED"
 
 
-def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
+# free for all's 3D starts (build 239, Brian: "n, s, e, w, up, down, all facing inwards"): up to
+# six players on the axes (opposites first), seven or eight on a cube's corners; FFA_R out
+_AXES6 = ((0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))
+_CUBE8 = ((-1, -1, -1), (1, 1, 1), (1, -1, -1), (-1, 1, 1), (-1, 1, -1), (1, -1, 1),
+          (1, 1, -1), (-1, -1, 1))
+
+
+def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME, ships=4, three_d=False):
     """Where slot starts (and comes back after being destroyed): (x, y, z, axes). team:
     its team (as chosen), mate: how many of its team have a lower slot (by default, as
-    the slots alternate red, blue)."""
+    the slots alternate red, blue); ships: how many fly in this game (free for all); three_d:
+    free for all's 3D starts (the host's STARTS: 3D)."""
     if mode == DUEL:
         return start_pose(slot if slot < 2 else 1)
     if team is None:
@@ -369,8 +380,17 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
     if mate is None:
         mate = slot >> 1
     mx = _mate_x(mate)
-    if mode == FFA:                     # round a circle (four places; more if more play)
-        a = slot * 2 * math.pi / max(4, MAX_PLAYERS)
+    if mode == FFA and three_d:         # (build 239) on the axes, or a cube's corners past six
+        if ships <= 6:
+            ux, uy, uz = _AXES6[slot % 6]
+            k = FFA_R
+        else:
+            ux, uy, uz = _CUBE8[slot % 8]
+            k = FFA_R / math.sqrt(3.0)
+        x, y, z = ux * k, uy * k, uz * k
+        return _pose(x, y, z, -x, -y, -z)
+    if mode == FFA:                     # round a circle (four places; more if more play: build
+        a = slot * 2 * math.pi / max(4, ships)  # 238, the game's own count, not MAX_PLAYERS)
         x, z = FFA_R * math.sin(a), -FFA_R * math.cos(a)
         return _pose(x, 0.0, z, -x, 0.0, -z)
     s = -1.0 if team == 0 else 1.0
@@ -551,6 +571,7 @@ class Player:
         self.defend_colour = DEFEND_COLOUR
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
         self.device = DEV_BADGE     # their device (build 227, DEV_*)
+        self.copt = 0               # a host's convoy options byte (COPT_3D: build 239)
         self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
@@ -592,6 +613,7 @@ class Duel:
         self.growing = True     # and whether the waves grow
         self.station_i = 0      # and which station (STATIONS)
         self.convoy_level = 1   # the convoy's energy, CONVOY_ENERGIES (build 223: NORMAL)
+        self.starts3d = False   # free for all's STARTS: 3D (build 239; the host's, copt bit 16)
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
@@ -859,6 +881,24 @@ class Duel:
                             i + 1, h.teams[i + 1]))
         return out
 
+    def devices(self):
+        """Each player's device (DEV_*), in party()'s order (build 238: the lobbies' tags)."""
+        if self.role == HOST:
+            out = [self.device] if self.seat() else []
+            return out + [p.device for p in self.guests]
+        h = self.host_p
+        if h is None:
+            return []
+        served = h.role == SERVER or h.teamopt & SERVED
+        out = [] if served else [h.device]
+        for gid in h.guests:
+            if gid == self.link.id:
+                out.append(self.device)
+            else:
+                p = self.players.get(gid)
+                out.append(p.device if p is not None else None)
+        return out
+
     def sides(self):
         """The team sizes the host set: (red / defenders, blue / raiders), or None (ANY)."""
         return SIDES_CHOICES[self.sides_i] if TEAMED[self.mode] else None
@@ -1042,12 +1082,19 @@ class Duel:
                 | (OPT_GROW if self.growing else 0) | (self.station_i << 6))
 
     def copt(self):
-        """The host's convoy options as one byte (build 223, HELLO and START)."""
-        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2)
+        """The host's convoy options as one byte (build 223, HELLO and START), and free for
+        all's STARTS: 3D (build 239)."""
+        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2) | (COPT_3D if self.starts3d else 0)
 
     def _take_copt(self, b):
         self.convoy_level = min(2, b & 3)
         self.pmax_i = (b >> 2) & 3
+        self.starts3d = bool(b & COPT_3D)
+
+    def set_starts3d(self, on):
+        """The STARTS line (free for all, build 239): RING or 3D."""
+        self.starts3d = bool(on)
+        self.hello_t = 0.0
 
     def step_convoy(self, step):
         """The CONVOY line: EASY / NORMAL / HARD (its energy)."""
@@ -1408,6 +1455,7 @@ class Duel:
                 p.rounds = rounds
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
+                p.copt = copt           # (build 239: STARTS: 3D on a guest's page)
                 p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
@@ -2389,7 +2437,9 @@ class Duel:
         else:                   # (a server's game: players 1-4 start where 0-3 would)
             ps = self.slot - 1 if self.served else self.slot
             g.set_anchor(*spawn_pose(self.mode, ps, self.mtime, self.team_of(self.slot),
-                                     self._mate(self.slot), total=self.guard_time()))
+                                     self._mate(self.slot), total=self.guard_time(),
+                                     ships=len(self.start_ids) + (0 if self.served else 1),
+                                     three_d=self.starts3d))
         self.loadout(g)
         self.ghosts = {}
         self.incoming = {}

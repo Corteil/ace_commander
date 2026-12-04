@@ -906,7 +906,7 @@ class AceCommander(PLATFORM.App):
             return items
         items = ["NEW COMMANDER", "COMBAT PRACTICE", "SHIP VIEWER", "OPTIONS"]
         if getattr(self.platform, "radio", None) is not None:
-            items.insert(2, "MULTIPLAYER")     # up to four players (duel.py): only with a radio
+            items.insert(2, "MULTIPLAYER")     # up to eight players (duel.py): only with a radio
         if self.cmdr is not None:
             items.insert(0, "CONTINUE")
         if TITLE_QUIT:
@@ -974,7 +974,7 @@ class AceCommander(PLATFORM.App):
 
     def _update_duel(self, dt, cancel, confirm):
         """The MULTIPLAYER pages (duel.py; Brian, 2026-11-25: a lobby, one player
-        hosts, up to four play). In the lobby up / down picks HOST A GAME or a game to
+        hosts, up to eight play). In the lobby up / down picks HOST A GAME or a game to
         join and C chooses; hosting, left / right picks the mode and C starts once
         enough have joined; joining, the host starts it. F goes back: to the lobby,
         then the title screen."""
@@ -1068,6 +1068,8 @@ class AceCommander(PLATFORM.App):
                     d.step_rounds(step)
                 elif row == "ff":
                     d.set_ff(not d.ff_on)
+                elif row == "starts":       # STARTS (build 239): RING or 3D
+                    d.set_starts3d(not d.starts3d)
                 elif row == "field":        # FIELD (build 227): DENSE in a Pi-only game
                     d.step_field(step)
                 elif row == "convoy":
@@ -1266,6 +1268,8 @@ class AceCommander(PLATFORM.App):
         """The HOSTING page's lines that left / right change."""
         from . import duel as dm
         rows = ["mode"]
+        if d.mode == dm.FFA:            # STARTS: RING or 3D (build 239)
+            rows.append("starts")
         if dm.TEAMED[d.mode]:           # team sizes, chosen or random teams, ours
             rows += ["sides", "pick"]
             if not d.random_teams:
@@ -1289,23 +1293,35 @@ class AceCommander(PLATFORM.App):
         return rows + ["party"]
 
     def _draw_party(self, ctx, d, top, step=14):
-        """Who is in the game hosted or joined: a line each, in their colour (their
-        team's in a team mode)."""
+        """Who is in the game hosted or joined, in two columns (build 238: eight players; in a
+        team mode one team each side), each with their device's tag and in their colour
+        (their team's in a team mode)."""
         from . import duel as dm
         text = cockpit.text
         mode = d.mode if d.role == dm.HOST else (d.host_p.mode if d.host_p is not None else 0)
         dcol = d.defend_colour if d.role == dm.HOST else (
             d.host_p.defend_colour if d.host_p is not None else dm.DEFEND_COLOUR)
+        devs = d.devices()
+        rows = [0, 0]
+        size = 11 if step >= 14 else 10
         for i, (name, colour, slot, t) in enumerate(d.party()):
             if dm.TEAMED[mode] and t == dm.UNKNOWN:    # PICK RANDOM: drawn at the start
                 rgb = cockpit.GREY
-                name = "%s  ?" % name[:12]
+                name = name + "?"
+                col = 0 if rows[0] <= rows[1] else 1
             elif dm.TEAMED[mode]:
                 rgb = dm.raid_rgb(dcol, t) if dm.RAIDED[mode] else dm.TEAM_RGB[t]
-                name = "%s  %s" % (name[:12], dm.team_label(mode, t))
+                col = t & 1
             else:
                 rgb = cockpit.ship_rgb(colour)
-            text(ctx, name[:18], 0, top + i * step, 11 if step >= 14 else 10, rgb)
+                col = i & 1
+            x = -100 if col == 0 else 6
+            y = top + rows[col] * step
+            rows[col] += 1
+            dev = devs[i] if i < len(devs) else None
+            tag = dm.DEV_TAGS[dev] if dev is not None and dev < len(dm.DEV_TAGS) else "?"
+            w = cockpit.dev_tag(ctx, tag, x, y, size - 2)
+            text(ctx, name[:10], x + w + 3, y, size, rgb, -1)
 
     def _draw_mresults(self, ctx):
         """YOUR RESULTS (build 221, Brian): after a server's game, the rating, score, kills
@@ -1417,6 +1433,8 @@ class AceCommander(PLATFORM.App):
                     v = "PARTY: " + ("ON" if d.party_on else "OFF")
                 elif row == "ff":
                     v = "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
+                elif row == "starts":
+                    v = "STARTS: " + ("3D" if d.starts3d else "RING")
                 elif row == "field":
                     v = d.field_text()
                 elif row == "convoy":
@@ -1484,6 +1502,9 @@ class AceCommander(PLATFORM.App):
                     dm.time_name(secs), str(o.opts2) if o.opts2 else "ANY",
                     dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
                 y += 14
+                if o.mode == dm.FFA and o.copt & dm.COPT_3D:    # (build 239: the host's HELLO)
+                    text(ctx, "STARTS: 3D", 0, y - 2, 10, cockpit.GREY)
+                    y += 12
                 if o.teamopt & dm.PARTY:
                     text(ctx, "PARTY: B FOR YOUR NAME AND COLOURS", 0, y - 2, 9, cockpit.YELLOW)
                     y += 12

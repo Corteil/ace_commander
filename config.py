@@ -98,7 +98,7 @@ def data(name):
     return (data_dir or app_dir()) + "/" + name
 
 
-# players in a multiplayer game (duel.MAX_PLAYERS; build 186): 4 on the badges. A host may
-# set more for a test (hosts/pi --players, fakes.py): every player in one game must agree,
-# since the packets' sizes follow it
-max_players = 4
+# players in a multiplayer game (duel.MAX_PLAYERS; build 186; 8 since build 238, Brian, was 4).
+# A host may set another for a test (hosts/pi --players, fakes.py): every player in one game
+# must agree, since the packets' sizes follow it
+max_players = 8

@@ -114,15 +114,18 @@ da.set_mode(duel.FFA)
 lobby([da, db, dc])
 check("mode: back to four, C is in again", [p.name for p in da.guests] == ["BOB", "CAROL"]
       and dc.accepted())
-extra = [duel.Duel(Link(air, ID(20 + i)), "X%d" % i, 1) for i in range(2)]
+NX = duel.MAX_PLAYERS - 3              # guests still to come before it is full (build 238: 8)
+extra = [duel.Duel(Link(air, ID(20 + i)), "X%d" % i, 1) for i in range(NX + 1)]
 lobby([da, db, dc] + extra)
-extra[0].join(extra[0].hosts()[0])
+for x in extra[:NX]:
+    x.join(x.hosts()[0])
+    lobby([da, db, dc] + extra)
+check("full: guests up to MAX_PLAYERS (%d); then nobody else sees it" % duel.MAX_PLAYERS,
+      all(x.accepted() for x in extra[:NX]) and extra[NX].hosts() == []
+      and len(da.guests) == duel.MAX_PLAYERS - 1)
+extra[NX].join(next(p for p in extra[NX].lobby() if p.name == "ALICE"))     # tries anyway
 lobby([da, db, dc] + extra)
-check("full: a third guest makes four; then nobody else sees it", extra[0].accepted()
-      and extra[1].hosts() == [] and len(da.guests) == 3)
-extra[1].join(next(p for p in extra[1].lobby() if p.name == "ALICE"))     # tries anyway
-lobby([da, db, dc] + extra)
-check("full: a fifth is not taken", not extra[1].accepted() and len(da.guests) == 3)
+check("full: one more is not taken", not extra[NX].accepted() and len(da.guests) == duel.MAX_PLAYERS - 1)
 for d_ in extra:
     d_.leave()
 dc.leave()
