@@ -136,8 +136,9 @@ class ServerApp:
 
     def final_up(self):
         """The last game's results on show in the lobby (till a key: build 208)."""
-        r = self.srv.spec.game_results
-        return not self.watching() and r is not None and r is not self.seen_final
+        spec = self.srv.spec
+        r = spec.game_results
+        return (not self.watching() and spec.final_shown() and r is not self.seen_final)
 
     def key(self, k):
         if self.final_up():

@@ -299,6 +299,9 @@ for d_, g_ in zip(badges, bg):
 tick(10)
 check("end: the badges are back in the server's lobby list", all(d_.hosts() for d_ in badges))
 app.srv.spec.game_results = gr      # (the finished game above)
+app.srv.spec.results_t = 5.0
+check("results: not before FINAL_DELAY after the last round", not app.final_up())
+app.srv.spec.results_t = 10.5
 app.draw()
 shot("server_final_results")
 check("results: the final results in the lobby first", app.final_up() and lit(0, 0, W, H) > 100, (app.final_up(), lit(0, 0, W, H), app.watching()))

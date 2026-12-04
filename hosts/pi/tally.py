@@ -10,6 +10,7 @@ Nothing here sends anything: results are for server-hosted games (Brian).
 """
 import importlib
 import os
+import random
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _PKG = os.path.basename(_REPO)
@@ -37,6 +38,8 @@ GUARD_R = 3000.0            # a pirate destroyed this near the convoy or station
 NPC_CREDIT = 3.0            # a pirate's killer: whoever hit it last, this long before
 SHARP_MIN = 5.0             # seconds of firing to count for SHARPSHOOTER
 SPRAY_MIN = 10.0            # and for SPRAY AND PRAY
+FINAL_DELAY = 10.0          # seconds after the last round ends before the full results
+MAX_AWARDS = 2              # awards a player can have (Brian, 2026-12-04: "max 2 per player")
 GHOST_MIN = 30.0            # seconds alive for GHOST
 SLOTH_MIN = 30.0            # and for SLOTH (the lowest average speed alive)
 SPEED_K = 1.0               # world units a second for each unit of pose speed (spectate sets
@@ -288,9 +291,12 @@ class Tally:
 
     # ---- the results ------------------------------------------------------------------
 
-    def _awards(self):
-        """slot -> [award numbers]: each award to the one with the most (ties: the lower
-        slot); then anyone with none gets the award they come closest to."""
+    def _awards(self, rng=None):
+        """slot -> [award numbers]: the awards earned, taken in a random order (Brian: "randomly
+        pick badges to be used"), each to the one with the most (ties: the lower slot) unless
+        they already have MAX_AWARDS (then it isn't given); then anyone with none gets the
+        award they came closest to."""
+        rng = rng or random
         sts = [self.stats[s] for s in sorted(self.stats)]
         guarded = duel.GUARDED[self.mode]
         rules = (       # award, value (more wins), qualifies
@@ -314,13 +320,16 @@ class Tally:
             (MARATHON, lambda s: s.flown, lambda s: s.flown > 0),
         )
         out = {s.slot: [] for s in sts}
-        near = {s.slot: [] for s in sts}    # (place, rule order, award): the next best
+        near = {s.slot: [] for s in sts}    # (place, random order, award): the next best
+        rules = list(rules)
+        rng.shuffle(rules)
         for order, (award, value, ok) in enumerate(rules):
             who = [s for s in sts if ok(s)]
             if not who:
                 continue
             ranked = sorted(who, key=lambda s: (-value(s), s.slot))
-            out[ranked[0].slot].append(award)
+            if len(out[ranked[0].slot]) < MAX_AWARDS:
+                out[ranked[0].slot].append(award)
             for place, s in enumerate(ranked[1:], 1):
                 near[s.slot].append((place, order, award))
         for s in sts:
@@ -328,10 +337,11 @@ class Tally:
                 out[s.slot].append(min(near[s.slot])[2])
         return out
 
-    def results(self):
-        """One Line a player, the highest score first (ties: more kills, then the slot)."""
+    def results(self, rng=None):
+        """One Line a player, the highest score first (ties: more kills, then the slot).
+        rng: the random order the awards are picked in (tests give a seeded one)."""
         order = sorted(self.stats)
-        aw = self._awards()
+        aw = self._awards(rng)
         lines = [Line(self.stats[s], aw[s], order) for s in order]
         lines.sort(key=lambda l: (-l.points, -l.kills, l.slot))
         return lines

@@ -98,6 +98,30 @@ def draw_results(ctx, lines, title, hw, hh, rgb_of=None, number=None, foot=None)
         text(ctx, foot, 0, hh - 8, 9, cockpit.GREY)
 
 
+def draw_round(ctx, lines, title, hw, hh, rgb_of=None, number=None):
+    """A round's end: only each player's kills and deaths (Brian: "only kill / deaths shown
+    at the end of rounds"), the most kills first."""
+    text = cockpit.text
+    rgb_of = rgb_of or (lambda s: cockpit.WHITE)
+    number = number or (lambda s: s + 1)
+    rows = sorted(lines, key=lambda l: (-l.kills, l.deaths, l.slot))
+    h = 46 + ROW * 1.5 * len(rows)
+    top = -h / 2.0
+    ctx.rgba(*PANEL).rectangle(-hw, top, 2 * hw, h).fill()
+    y = top + 14
+    text(ctx, title, 0, y, 15, WIN_RGB)
+    y += 20
+    xn, xk, xd = -min(hw - 10, 110), min(hw * 0.4, 50), min(hw * 0.4, 50) + 40
+    text(ctx, "KILLS", xk, y, 9, cockpit.GREY)
+    text(ctx, "DEATHS", xd, y, 9, cockpit.GREY)
+    y += ROW * 1.3
+    for l in rows:
+        text(ctx, "%d %s" % (number(l.slot), _short(l.name, 12)), xn, y, 12, rgb_of(l.slot), -1)
+        text(ctx, str(l.kills), xk, y, 12, cockpit.WHITE)
+        text(ctx, str(l.deaths), xd, y, 12, cockpit.WHITE)
+        y += ROW * 1.5
+
+
 def title_for(spec, final):
     """The panel's title: the round's, or the game's at the end."""
     if final:
