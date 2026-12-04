@@ -1,4 +1,4 @@
-# Handover for the next session (updated 2026-12-04, after build 229)
+# Handover for the next session (updated 2026-12-04, after build 230)
 
 Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
 BUILD_NOTES.md.
@@ -36,7 +36,8 @@ BUILD_NOTES.md.
   player's device (`duel.DEV_*`), the host's FIELD line offers it when everyone is on a
   `DENSE_DEVICES` device ((DEV_PC,) until the CardputerZero is timed); DEBUG > DISPLAY > TEST
   FIELD flies a field alone, for timing. Build 228: rings are never filled (seen through).
-  Build 229: the badge's three fills go first to rocks hiding a ring or a ship.
+  Build 229: the badge's three fills go first to rocks hiding a ring or a ship. Build 230: a
+  rock partly behind you is cut at the near plane (drawn and filled; ships unchanged).
   Renders: `python3 tests/render_field.py`.
 - **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop

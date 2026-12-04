@@ -7,6 +7,8 @@
   field_hide_*.png     a blue ship behind a large rock: fill when behind (the badge), no
                        fills (FILLS_MAX 0), and always solid (the Pi's spectator and server)
   field_close.png      flying close past a large splinter
+  field_near.png       right by a large rock, part of it behind you (build 230: cut at the
+                       near plane, filled over the ship behind it)
   field_dense_*.png    DENSE (build 227, Pi-only games): the map, the view from red's start
                        and from red's ring, as the Pi draws them (rocks solid)
 
@@ -220,6 +222,12 @@ def main():
     rk = sp[0]
     g, _ = arena((rk.x - rk.far * 1.4, rk.y + 200, rk.z - rk.far * 1.2), (rk.x, rk.y, rk.z))
     frame(g, "field_close.png")
+    # right by a large lump, part of it behind you, a ship behind it (build 230)
+    rk = [r for r in rocks if r.size == field.LARGE and r.design == field.LUMP][0]
+    cam = (rk.x - 1150, rk.y + 150, rk.z - 650)
+    g, _ = arena(cam, (cam[0] + 900, cam[1], cam[2] + 4000),
+                 [(rk.x + 900, rk.y + 150, rk.z + 2600, 3, "CAT")])
+    frame(g, "field_near.png")
     # DENSE (build 227): the Pi draws the rocks solid
     field_map("field_dense_map.png", True)
     cockpit.SOLID_SHIPS = True

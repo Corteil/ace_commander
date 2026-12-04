@@ -2811,3 +2811,23 @@ what is now `ace.py` (renamed in build 50).
    ring's is filled, still 3 fills; checked to fail on build 228's code). The render
    `field_flag_home.png` keeps its camera clear of the rocks (`_clear_of`). PC only;
    cockpit.py compiles with mpy-cross 1.28.
+   **Build 230** (2026-12-04, Brian: what can be done for "a rock with a corner behind you isn't
+   filled"): **a rock partly behind you is cut at the near plane.** Before, a rock with any
+   corner behind you wasn't filled, and one whose middle was behind you wasn't drawn at all,
+   though its side could fill the view. Now (rocks only; ships and stations as before)
+   `draw_ship` treats a rock whose middle is nearer than its furthest corner as `near` and
+   draws it with `_draw_cut`: edges in front as before, an edge running behind you drawn to
+   where it crosses the near plane (`_cut`, whole numbers), and the fill round its corners in
+   front and those crossings (a convex rock's cut, `_fill_pts`). `_screen_box` gives such a
+   rock the box of its part in front of you (off the screen if that is, so a near rock to the
+   side takes no fill). Stardust through an unfilled rock is still a limit (Brian: not a worry).
+   Found on the way: `_fill_pts` with fewer than three points (a rock cut to almost nothing)
+   raised IndexError, and `draw_ship` on an object without `rock_r` (the tests' stand-ins, and
+   any caller's own object) raised AttributeError: both fixed before committing. Tests:
+   test_field (a rock beside you, its middle level or 300 ahead: lines drawn and filled over a
+   ship behind it, both failing on build 229's code; wholly behind: not drawn; far to the side:
+   off the screen; every distance from almost wholly behind to in front at two turns: no error).
+   Render: `field_near.png` (right by a large lump, part of it behind you, a ship hidden behind
+   it). PC only; cockpit.py compiles with mpy-cross 1.28. **Not measured on the badge:** the
+   cut's cost (a few more points in a near rock's fill) and drawing with points far off the
+   screen (a crossing can project thousands of pixels out).

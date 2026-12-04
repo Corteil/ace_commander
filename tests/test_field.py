@@ -327,6 +327,7 @@ class CountCtx:
         self.fills = []
         self.col = None
         self.line_width = 1
+        self.n_lines = 0
 
     def rgb(self, r, g, b):
         self.col = (r, g, b)
@@ -342,6 +343,7 @@ class CountCtx:
         return self
 
     def line_to(self, x, y):
+        self.n_lines += 1
         return self
 
     def rectangle(self, *a):
@@ -422,6 +424,40 @@ cockpit.SOLID_SHIPS = True
 g, o = rock_game(at=(0, 0, 3000))
 check("draw: SOLID_SHIPS (the Pi's spectator): filled always", draw_count(g) == 1)
 cockpit.SOLID_SHIPS = False
+
+# build 230: a rock partly behind you (its middle level with you, beside you) is cut at the
+# near plane: drawn, and filled over a ship behind it
+for zc in (0.0, 300.0):
+    g, o = rock_game(at=(1200.0, 0.0, zc))     # (outside it: its corners are 1000 out)
+    t = target(g, 6000)
+    t.x = 1300.0
+    lines = CountCtx()
+    cockpit.VIEW_HW = cockpit.VIEW_HH = 120
+    drawn = cockpit.draw_ship(lines, o, (1, 1, 1), cockpit.WIRE_MIN, False)
+    check("near: a rock beside you, its middle %d ahead: its lines drawn" % zc,
+          drawn and lines.n_lines > 0, lines.n_lines)
+    check("near: ... and filled over the ship behind it", draw_count(g) == 1, draw_count(g))
+g, o = rock_game(at=(1200.0, 0.0, -1200.0))
+check("near: a rock wholly behind you: not drawn", not cockpit.draw_ship(CountCtx(), o))
+g, o = rock_game(at=(5200.0, 0.0, 250.0))
+check("near: a rock beside you but far off to the side: off the screen (takes no fill)",
+      cockpit._screen_box(o) < 0)
+g, o = rock_game(at=(1200.0, 0.0, 250.0))
+check("near: one right beside you: on the screen", cockpit._screen_box(o) > 0)
+ok_cut = True
+for zc in range(-990, 1000, 15):    # every distance from almost wholly behind to in front
+    for xc in (1100.0, -1100.0, 0.0):
+        g, o = rock_game(at=(xc, 300.0, float(zc)))
+        if xc == 0.0:
+            o.y = 1100.0
+        for t_ in (0.0, 40.0):
+            o.m[:] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] if t_ == 0.0 else \
+                [0.6, 0.8, 0.0, -0.8, 0.6, 0.0, 0.0, 0.0, 1.0]
+            try:
+                cockpit.draw_ship(CountCtx(), o, (1, 1, 1), cockpit.WIRE_MIN, True)
+            except Exception as e:
+                ok_cut = False
+check("near: cut and filled at every distance, no error (fewer than 3 points too)", ok_cut)
 
 # build 229: a rock in front of a ring is filled before nearer rocks that cover only rocks
 g, front = rock_game(at=(0, 0, 9000))
