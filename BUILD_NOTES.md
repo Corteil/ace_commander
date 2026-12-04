@@ -2867,3 +2867,24 @@ what is now `ace.py` (renamed in build 50).
    says nothing; a fitted bomb isn't used up. B was already the ECM in multiplayer. Single
    player unchanged. Tests: test_duel_combat (both refused in a duel, both still work alone). PC
    only; game.py compiles with mpy-cross 1.28.
+   **Build 233** (2026-12-04, the field on the badge; Brian chose 1, 2 and 4 of the options):
+   first timed on badge 7c4fad with `tools/badge_field_bench.py` (new; REPL, three places in
+   NORMAL's field, the camera turning, seed 1234). Before: the same views without rocks draw in
+   about 30 ms (HUD 13) plus `end_frame` 25; with the 24 rocks 101-120 ms at FILLS_MAX 0, 107-130
+   at 1, 114-148 at 3 (each fill 6-9 ms, not 1-1.5). Per rock: a far one's dot through
+   `draw_ship` 1.3 ms, a wireframe 5-7 ms, `_screen_box` about 0.3 ms and run twice an object.
+   Placing all 24 rocks 70 ms (a game places 2 a frame, about 6 ms). The field's heap 61 KB.
+   `ctx.clip()` exists (with save / restore) but one screen-minus-outline clip costs 29 ms and
+   lines drawn after it about 22 ms more: masking is ruled out. The badge's Python: an empty loop
+   step 2 us, a call 11 us, at 240 MHz.
+   - `_draw_field` works out each box once (pass 1 keeps the object, its size and middle in
+     `_FOBJ` / `_FVX` / `_FVY`); a rock smaller than `ROCK_WIRE` (`config.rock_wire`, 24 px) on
+     screen is a diamond (or a 2 x 2 dot under 3 px), never through `draw_ship`, queued and
+     drawn in one path just before the next filled rock (only a fill hides anything) or at the
+     end. A rock picked for the fill is drawn in full whatever its size (a big rock far off
+     hiding a ring). `FILLS_MAX` is `config.rock_fills`, 1 (was 3). The Pi's `run.load_game`
+     sets 0 and 3 (every rock a wireframe, as before), so the CardputerZero has them too.
+   - After, on the badge (FILLS_MAX 1): 84-89 ms (from 107-130). With ROCK_WIRE 40: 57-65 ms;
+     60 is no better. Runs vary by 10-20 ms. Not yet decided: 24 or 40 (Brian to look).
+   - Tests: test_field (far rocks: no draw_ship, 4 lines each; ROCK_WIRE 0: all through
+     draw_ship; a small-looking rock hiding a ship still filled). Renders checked.

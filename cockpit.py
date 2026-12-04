@@ -1277,10 +1277,18 @@ def _draw_obj(ctx, g, o):
         _enemy_beam(ctx, o)
 
 
-FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
-                    # on the badge; to set by measuring)
+FILLS_MAX = config.rock_fills  # rocks filled a frame at most, the nearest (build 224; build 233:
+                    # each fill costs 6-9 ms on the badge, so 1 there, 3 on the Pi)
+ROCK_WIRE = config.rock_wire    # a rock that looks smaller than this (pixels) is a diamond or a
+                    # dot, all of them drawn in one go (build 233: a rock's wireframe is 5-7 ms
+                    # on the badge, and even its dot through draw_ship 1.3 ms); 0: as ships
 _BOXR = [0] * 128       # and whether each was a rock (build 229: covering a ring or ship first)
 _BOX = [0] * 4 * 128     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+_FOBJ = [None] * 128    # what is on screen this frame, far to near (build 233: each object's
+_VPR = [0] * 128        # box worked out once), how big it looks,
+_FVX = [0] * 128        # and its middle on screen
+_FVY = [0] * 128
+_MARKS = [0] * 3 * 128  # rocks waiting to be drawn as diamonds / dots: x, y, size
 
 
 _SB = [0, 0, 0, 0]      # _screen_box's box: x0, y0, x1, y1
@@ -1334,6 +1342,35 @@ def _far(o):
     return -o.z
 
 
+def _marks(ctx, q, n, rgb):
+    """The rocks waiting in q (n numbers: x, y, size a rock) drawn at once (build 233): a
+    diamond each in one path, then a dot each for those too small for one."""
+    ctx.rgb(*rgb)
+    ctx.begin_path()
+    dots = False
+    i = 0
+    while i < n:
+        r = q[i + 2]
+        if r < 3:
+            dots = True
+        else:
+            x = q[i]
+            y = q[i + 1]
+            ctx.move_to(x, y - r)
+            ctx.line_to(x + r, y)
+            ctx.line_to(x, y + r)
+            ctx.line_to(x - r, y)
+            ctx.line_to(x, y - r)
+        i += 3
+    ctx.stroke()
+    if dots:
+        i = 0
+        while i < n:
+            if q[i + 2] < 3:
+                ctx.rectangle(q[i] - 1, q[i + 1] - 1, 2, 2).fill()
+            i += 3
+
+
 def _draw_field(ctx, g):
     """Every object far to near; a big rock (o.rock_fill) is filled black, hiding what is
     behind it, only when its box on screen overlaps something farther, and only the
@@ -1344,16 +1381,23 @@ def _draw_field(ctx, g):
     the drawing (build 226: the nearest big rocks that cover something, not the nearest
     big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring).
     Build 229: a rock covering a ring or a ship (not only other rocks) comes first: the
-    nearest FILLS_MAX of those, then any fills left to the nearest covering only rocks."""
+    nearest FILLS_MAX of those, then any fills left to the nearest covering only rocks.
+    Build 233 (the badge's speed): each box worked out once, in pass 1; a rock smaller than
+    ROCK_WIRE on screen is a diamond or a dot (unless it is to be filled), drawn together,
+    just before the next filled rock (only a fill hides anything) or at the end."""
     objs = sorted(g.objs, key=_far)
     box = _BOX
     rockb = _BOXR
+    vis = _FOBJ
+    vpr = _VPR
+    vx = _FVX
+    vy = _FVY
     nb = 0
-    hw = VIEW_HW
-    hh = VIEW_HH
+    nv = 0
     fills = None            # rocks covering a ring or a ship, far to near
     lesser = None           # rocks covering only rocks
     sb = _SB
+    rw = ROCK_WIRE
     for o in objs:          # pass 1: each object's box on screen (None off it)
         pr = _screen_box(o)
         if pr < 0:
@@ -1362,6 +1406,17 @@ def _draw_field(ctx, g):
         y0 = sb[1]
         x1 = sb[2]
         y1 = sb[3]
+        if nv < len(vis):
+            vis[nv] = o
+            vpr[nv] = pr
+            vx[nv] = (x0 + x1) >> 1
+            vy[nv] = (y0 + y1) >> 1
+        else:
+            vis.append(o)
+            vpr.append(pr)
+            vx.append((x0 + x1) >> 1)
+            vy.append((y0 + y1) >> 1)
+        nv += 1
         if o.rock_fill and not SOLID_SHIPS and FILLS_MAX > 0 and pr >= WIRE_MIN:
             i = 0
             over = 0            # 1: covers rocks only, 2: covers a ring or a ship
@@ -1398,14 +1453,32 @@ def _draw_field(ctx, g):
         while len(fills) < FILLS_MAX and k > 0:
             k -= 1
             fills.append(lesser[k])
-    for o in objs:          # pass 2: draw
-        if _screen_box(o) < 0:
-            continue
+    q = _MARKS
+    nq = 0
+    mrgb = None
+    for j in range(nv):     # pass 2: draw
+        o = vis[j]
+        vis[j] = None       # (holds nothing past the frame)
         if o.rock_r:
             solid = (SOLID_SHIPS and o.rock_fill) or (fills is not None and o in fills)
+            if vpr[j] < rw and not solid:
+                if nq + 3 > len(q):
+                    _marks(ctx, q, nq, mrgb)
+                    nq = 0
+                q[nq] = vx[j]
+                q[nq + 1] = vy[j]
+                q[nq + 2] = vpr[j]
+                nq += 3
+                mrgb = o.rgb or COLOUR[o.kind]
+                continue
+            if solid and nq:    # what is behind it first, so the fill hides it
+                _marks(ctx, q, nq, mrgb)
+                nq = 0
             draw_ship(ctx, o, o.rgb, WIRE_MIN, solid)
         else:
             _draw_obj(ctx, g, o)
+    if nq:
+        _marks(ctx, q, nq, mrgb)
 
 
 def _draw_world(ctx, g, station_wire=WIRE_MIN):

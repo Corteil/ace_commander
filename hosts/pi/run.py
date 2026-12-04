@@ -124,6 +124,8 @@ def load_game(d, debug=False):
         config.debug_menu = want
         config.perf_log = 60 if want else 0     # the badge's timing lines, a line a second in flight
         config.wire_min = WIRE_MIN
+        config.rock_wire = 0        # every rock a wireframe, up to 3 filled (build 233)
+        config.rock_fills = 3
         for k, v in CONFIG.items():
             setattr(config, k, v)
         spec.loader.exec_module(pkg)

@@ -12,7 +12,7 @@ import badge_stubs as bs
 
 bs.install()
 import ace_commander
-from ace_commander import cockpit, duel, field, game, rules, rock_ships
+from ace_commander import config, cockpit, duel, field, game, rules, rock_ships
 duel.COUNTDOWN = 0.0
 SHIPS = ace_commander.ace.SHIPS
 DT = 0.04
@@ -676,6 +676,39 @@ ds, gs = ctf(2, [PI, BADGE], dense=True)
 put(gs[1], 0.0, R + 5000, 0.0)
 fly(ds, gs, int((duel.EDGE_TIME + 1) / DT))
 check("edge: NORMAL field: no edge, no count", ds[1].edge == 0 and not gs[1].over and not ds[1].dq)
+
+# build 233 (the badge's speed): a rock smaller than ROCK_WIRE on screen is a diamond or a dot,
+# drawn without draw_ship, all in one go; one to be filled is still drawn in full
+check("233: the badge's defaults: ROCK_WIRE 24, FILLS_MAX 1",
+      config.rock_wire == 24 and config.rock_fills == 1)
+cockpit.SOLID_SHIPS = False
+g = flight(4)
+g.objs[:] = []
+g.field = []
+for i in range(5):          # five big rocks far off side by side (each about 10 px): markers
+    _, r = rock_game(at=(0, 0, 0))
+    r.x = -8000.0 + 4000.0 * i
+    r.z = 20000.0
+    g.objs.append(r)
+    g.field.append(r)
+seen = {}
+cockpit.draw_ship = spy
+c = CountCtx()
+cockpit.VIEW_HW = cockpit.VIEW_HH = 120
+cockpit._draw_world(c, g)
+cockpit.draw_ship = real
+check("233: far rocks: no draw_ship", not seen, len(seen))
+check("233: ... a diamond each (4 lines)", c.n_lines == 4 * 5, c.n_lines)
+cockpit.ROCK_WIRE = 0
+seen = {}
+cockpit.draw_ship = spy
+cockpit._draw_world(CountCtx(), g)
+cockpit.draw_ship = real
+check("233: ROCK_WIRE 0 (the Pi): every rock through draw_ship", len(seen) == 5, len(seen))
+cockpit.ROCK_WIRE = config.rock_wire
+g, o = rock_game(at=(0, 0, 9000))       # about 23 px: under ROCK_WIRE, but hides a ship
+t = target(g, 30000)
+check("233: a small-looking rock hiding a ship: still filled", draw_count(g) == 1, draw_count(g))
 
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)
