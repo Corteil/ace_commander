@@ -93,7 +93,8 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   the badge's `net_espnow.py` is that library's `radio.Link` plus the envelope (`espnow_bridge/`
   at the top, a copy: `tools/vendor.py .`; test_net_espnow checks it; the build takes that
   one folder). Measured first: the same garbage and time a recv() (BUILD_NOTES, build 197). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
-  on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
+  on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key), and no
+  energy bomb or escape pod (build 232: `Game.net` set).
   **Builds 178-179 (spectator, Pi and PC only, plans/SPECTATOR.md):** `hosts/pi/spectate.py`
   hears a game with no ship and never sends; it reads duel.py's packet formats (a packet change
   there must follow here) and flies its own copy of each missile. `hosts/pi/spectate_view.py`

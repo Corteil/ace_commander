@@ -1721,8 +1721,9 @@ class Game:
 
     def energy_bomb(self):
         """Set off the energy bomb, if there is one: every ship, missile and
-        rock within BOMB_RANGE is destroyed. Returns True if it went off."""
-        if self.weapons_off:
+        rock within BOMB_RANGE is destroyed. Returns True if it went off. Never in a
+        multiplayer game (build 232, Brian)."""
+        if self.weapons_off or self.net is not None:
             return False
         if self.bombs <= 0 or self.over:
             if not self.over:
@@ -2874,8 +2875,9 @@ class Game:
         """Launch the escape pod by choice (Elite's ESCAPE key, Brian): the ship
         is lost as if destroyed and you wake up docked (ace.py does that, as
         for a pod launched as the ship dies). Not from witchspace: there is no
-        station to reach. Returns True if it went."""
-        if self.over:
+        station to reach. Returns True if it went. Never in a multiplayer game (build
+        232, Brian: Esc does nothing there)."""
+        if self.over or self.net is not None:
             return False
         if not self.pod:
             self.say("NO ESCAPE POD", 1.0)

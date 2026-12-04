@@ -2860,3 +2860,10 @@ what is now `ace.py` (renamed in build 50).
      loses; NORMAL: no edge). Renders: `field_dense_map.png` (the edge in red, FIELD EDGE in
      amber), `field_dense_edge.png` (outside, the count on screen). PC only; field.py and duel.py
      compile with mpy-cross 1.28. Not measured: 108 rocks' frame time on any Pi.
+   **Build 232** (2026-12-04, Brian: "during multiplayer play, the energy bomb and escape
+   buttons should be disabled"): `Game.energy_bomb()` and `Game.eject()` do nothing while
+   `Game.net` is set (a multiplayer game), whatever asks: the keyboard's Tab / Backspace (bomb)
+   and Esc (escape pod), the Pi pad's held Home / Xbox button. Silent, so Esc pressed out of habit
+   says nothing; a fitted bomb isn't used up. B was already the ECM in multiplayer. Single
+   player unchanged. Tests: test_duel_combat (both refused in a duel, both still work alone). PC
+   only; game.py compiles with mpy-cross 1.28.

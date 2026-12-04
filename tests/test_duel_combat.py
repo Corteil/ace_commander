@@ -403,6 +403,19 @@ da.stop(ga)
 db.stop(gb)
 duel.COUNTDOWN = 0.0
 
+# build 232 (Brian): no energy bomb and no escape pod in a multiplayer game
+air, da, ga, db, gb = pair()
+ga.bombs, ga.pod = 1, True
+frames(3)
+check("multiplayer: the energy bomb does nothing (kept)", not ga.energy_bomb() and ga.bombs == 1)
+check("multiplayer: Esc's escape pod does nothing", not ga.eject() and not ga.over and ga.pod)
+da.stop(ga)
+db.stop(gb)
+g = flight(9)
+g.bombs, g.pod = 1, True
+check("single player: the energy bomb still goes off", g.energy_bomb())
+check("single player: the escape pod still launches", g.eject() and g.ejected)
+
 print()
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))
