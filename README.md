@@ -41,7 +41,7 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   its pirates still about leave, and the next wave comes after a 5 second countdown. Pick the level
   (EASY, NORMAL, HARD) and HARDCORE on its page before you fly; practice's HARDCORE is
   its own, apart from your commander's. The practice ship has an E.C.M.
-- **Multiplayer**: up to four badges play over the badge's own radio (ESP-NOW: no Wi-Fi
+- **Multiplayer**: up to eight badges play over the badge's own radio (ESP-NOW: no Wi-Fi
   network needed; tested to 10 m through a door). Everyone on the MULTIPLAYER page is listed
   with their commander's name and ship colour. One player picks **HOST A GAME** and a mode
   (left / right), up to three others **JOIN** the host's name, and the host presses C to
@@ -67,7 +67,7 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
     other team's ring to take its flag (the ring goes grey and your name shows *FLAG*), then
     back through your own ring to score. A carrier destroyed drops the flag: it goes home.
     3 captures wins. The compass points at the ring to fly to.
-  - **CONVOY CO-OP**: 1 to 4 players guard a big freighter on its way to a station
+  - **CONVOY CO-OP**: 1 to 8 players guard a big freighter on its way to a station
     (2½ minutes) from waves of pirates; it must arrive. The compass points at the convoy.
     The host picks the pirates' skill (PIRATES: EASY, NORMAL or HARD).
   - **CONVOY RAID**: red guards the convoy, blue raids it, player against player. The host
@@ -75,7 +75,7 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
     fewer players).
     So the defenders aren't overwhelmed, they come back after 3 seconds, and for each raider
     more than there are defenders the convoy is tougher and the raiders wait 2 seconds longer.
-  - **STATION CO-OP**: 1 to 4 players defend a space station at the middle of the arena
+  - **STATION CO-OP**: 1 to 8 players defend a space station at the middle of the arena
     from pirates coming from every side. Its shield takes hits first; pirates that mean to
     dock attack it until the shield is down, then fly in. Left alone for a few seconds the
     shield recharges, and they go back to attacking. The game is lost if the station is

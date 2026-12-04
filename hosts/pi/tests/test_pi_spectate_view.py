@@ -398,7 +398,11 @@ for mode, n, want in ((duel.COOP, 2, ("convoy", "mark")), (duel.SCOOP, 2, ("mark
     check("%s: its marks in the scene" % duel.MODE_NAMES[mode], sorted(kinds) == sorted(want), kinds)
     shot("spectate_" + duel.MODE_NAMES[mode].lower().replace(" ", "_"))
 # ---- Capture Flag's rocks (build 224): the same field everywhere, solid here --------------
-M = Match(duel.CTF, 4, seed=6)
+M = Match(duel.CTF, 2, seed=7)      # badges: no rocks (build 235)
+frame(sv.View(M.s, pkg.ace.SHIPS, surf), 3, M)
+check("ctf rocks: badges playing: none heard, none in the scene",
+      M.s.field_size == duel.FIELD_NONE and not M.s.field and not M.d[0].field)
+M = Match(duel.CTF, 4, seed=6, device=duel.DEV_PC)
 v = sv.View(M.s, pkg.ace.SHIPS, surf)
 v.director.on = False
 frame(v, 5, M)

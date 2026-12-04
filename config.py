@@ -41,6 +41,11 @@ wide = 0                # a screen wider than tall (the CardputerZero): how many
 menu_k = 1             # list menus' lines this many times further apart, fewer of them shown
                         # (they scroll): a small screen with bigger text (the CardputerZero)
 wire_min = 8.0          # ships that look smaller than this (pixels) are drawn as a marker
+rock_wire = 40          # Capture Flag's rocks that look smaller than this (pixels) are drawn as
+                        # a diamond or a dot, not a wireframe (build 233: on the badge a rock's
+                        # wireframe costs 5-7 ms); 0: as ships (the Pi)
+rock_fills = 1          # rocks filled black a frame at most, the nearest covering something
+                        # (build 233: each fill costs 6-9 ms on the badge; the Pi 3)
 
 # the game's input (platform layer, step 2): None on the badge, where
 # platform_tildagon.Input matches the firmware's button events; a host sets
@@ -93,7 +98,7 @@ def data(name):
     return (data_dir or app_dir()) + "/" + name
 
 
-# players in a multiplayer game (duel.MAX_PLAYERS; build 186): 4 on the badges. A host may
-# set more for a test (hosts/pi --players, fakes.py): every player in one game must agree,
-# since the packets' sizes follow it
-max_players = 4
+# players in a multiplayer game (duel.MAX_PLAYERS; build 186; 8 since build 238, Brian, was 4).
+# A host may set another for a test (hosts/pi --players, fakes.py): every player in one game
+# must agree, since the packets' sizes follow it
+max_players = 8

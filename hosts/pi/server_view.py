@@ -71,6 +71,8 @@ def row_text(d, row, on=True):
         return "PARTY: " + ("ON" if d.party_on else "OFF")
     if row == "ff":
         return "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
+    if row == "starts":
+        return "STARTS: " + ("3D" if d.starts3d else "RING")
     if row == "field":
         return d.field_text()
     if row == "convoy":
@@ -109,6 +111,8 @@ def change(srv, row, step):
         d.set_party(not d.party_on)
     elif row == "ff":
         d.set_ff(not d.ff_on)
+    elif row == "starts":
+        d.set_starts3d(not d.starts3d)
     elif row == "field":
         d.step_field(step)
     elif row == "convoy":
@@ -275,32 +279,45 @@ class ServerApp:
             y += 16
             mode = d.mode
             party = d.party()               # players 1 on (the server is 0)
-            if duel.TEAMED[mode]:           # by side (Brian: "sides in the server lobby")
-                sz = d.sides()
+            devs = d.devices()
+            cols = (-hw + 14, 8)            # two columns (build 238: eight players)
+
+            def entry(i, x, y, rgb):
+                pname, colour, slot, _ = party[i]
+                dev = devs[i] if i < len(devs) else None
+                tag = duel.DEV_TAGS[dev] if dev is not None and dev < len(duel.DEV_TAGS) else "?"
+                w = cockpit.dev_tag(ctx, tag, x, y, 9)
+                text(ctx, "%d %s" % (slot, pname), x + w + 4, y, 10, rgb, -1)
+
+            if duel.TEAMED[mode]:           # by side (Brian: "sides in the server lobby"),
+                sz = d.sides()              # one side a column
+                low = y
                 for t in (0, 1):
-                    side = [e for e in party if e[3] == t]
+                    yy = y
                     rgb = d.team_rgb(t)
                     name = duel.team_label(mode, t)
                     if duel.RAIDED[mode]:
                         name = "%s: %s" % (duel.TEAM_NAMES[(t ^ d.defend_colour) & 1], name)
+                    side = [i for i, e in enumerate(party) if e[3] == t]
                     room = ("%d / %d" % (len(side), sz[t])) if sz else str(len(side))
-                    text(ctx, "%s  %s" % (name, room), -hw + 14, y, 11, rgb, -1)
-                    y += 15
-                    for pname, colour, slot, _ in side:
-                        text(ctx, "%d %s" % (slot, pname), -hw + 26, y, 10, rgb, -1)
-                        y += 13
-                    y += 4
-                drawn = [e for e in party if e[3] == duel.UNKNOWN]
+                    text(ctx, "%s  %s" % (name, room), cols[t], yy, 11, rgb, -1)
+                    yy += 15
+                    for i in side:
+                        entry(i, cols[t] + 8, yy, rgb)
+                        yy += 14
+                    low = max(low, yy)
+                y = low + 4
+                drawn = [i for i, e in enumerate(party) if e[3] == duel.UNKNOWN]
                 if drawn:
                     text(ctx, "SIDES DRAWN AT THE START", -hw + 14, y, 10, cockpit.YELLOW, -1)
                     y += 14
-                    for pname, colour, slot, _ in drawn:
-                        text(ctx, "%d %s" % (slot, pname), -hw + 26, y, 10, cockpit.GREY, -1)
-                        y += 13
+                    for k, i in enumerate(drawn):
+                        entry(i, cols[k & 1] + 8, y + (k >> 1) * 14, cockpit.GREY)
+                    y += ((len(drawn) + 1) >> 1) * 14
             else:
-                for pname, colour, slot, _ in party:
-                    text(ctx, "%d %s" % (slot, pname), -hw + 18, y, 11, cockpit.ship_rgb(colour), -1)
-                    y += 15
+                for k in range(len(party)):
+                    entry(k, cols[k & 1], y + (k >> 1) * 15, cockpit.ship_rgb(party[k][1]))
+                y += ((len(party) + 1) >> 1) * 15
             if not d.guests:
                 text(ctx, "nobody yet: JOIN SERVER on a badge", -hw + 18, y, 10, cockpit.GREY, -1)
                 y += 15

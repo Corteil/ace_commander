@@ -1,4 +1,4 @@
-"""Multiplayer (plans/MULTIPLAYER.md): up to four players in combat practice's
+"""Multiplayer (plans/MULTIPLAYER.md): up to eight players (four until build 238) in combat practice's
 arena, each seeing the others' ships with their names. Rules only: the radio is
 a link the platform gives (platform.radio(), e.g. net_espnow.Link on the badge):
 
@@ -59,8 +59,8 @@ import struct
 
 from . import config, field, game, netplay
 
-MAX_PLAYERS = getattr(config, "max_players", 4) or 4  # players in a game (config.max_players:
-                            # 4 on the badges; a test host may set more, build 186)
+MAX_PLAYERS = getattr(config, "max_players", 8) or 8  # players in a game (config.max_players:
+                            # 8 since build 238; a test host may set another, build 186)
 MAX_SLOTS = MAX_PLAYERS + 1     # slots: 0 the host (a server, with no ship: build 184's second
                                 # pass, Brian: "Players should start at 1, server at zero, so
                                 # number of players could be increased"), then the players.
@@ -124,13 +124,24 @@ NO_TEAM = 255
 # The sender's device (build 227, config.device_type, set by each host): who can draw a DENSE field
 DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
 DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
-DEV_PC = 2                  # a Raspberry Pi 4 / 5 or a computer
-DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): not yet measured
-DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
+DEV_PC = 2                  # a Raspberry Pi 4 (a Pi 5 or a computer: DEV_FAST since build 237)
+DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): DENSE since build 236
+DEV_FAST = 4                # a Raspberry Pi 5 or a computer (build 237: can draw HUGE)
+DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO", "PI 5")
+DEV_TAGS = ("B", "T", "P4", "CZ", "P5")     # each device's tag in the lobbies (build 238)
 DEV_MASK = 7
 FIELD_SHIFT = 3
-FIELD_NAMES = ("NORMAL", "DENSE")   # Capture Flag's field (field.make: dense)
-DENSE_DEVICES = (DEV_PC,)   # every player on one of these, or the host can't pick DENSE
+FIELD_NAMES = ("NORMAL", "DENSE", "NONE", "HUGE")  # Capture Flag's field (field.make's kind);
+                            # NONE: no rocks (build 235); HUGE: 4 x DENSE (build 237)
+FIELD_NONE = 2
+FIELD_HUGE = 3
+FIELD_ORDER = (0, 1, 3, 2)  # the FIELD line's order: NORMAL, DENSE, HUGE, NONE
+HUGE_DEVICES = (DEV_FAST,)  # every player (and a server: it draws them all) on one of these, or
+                            # no HUGE (build 237, Brian: "max size for pi5", 432 rocks)
+DENSE_DEVICES = (DEV_PC, DEV_ZERO, DEV_FAST)   # every player on one of these, or the host can't pick DENSE
+                            # (build 236: the CardputerZero too, Brian; ~39 fps, dips to 21)
+ROCK_DEVICES = (DEV_PC, DEV_ZERO, DEV_FAST)   # every player on one of these, or no rocks at all (build 235,
+                            # Brian: no asteroids on the badge or the Tufty, too slow to draw)
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
 # (game.LEVELS: how well they aim, how hard they hit, how tough they are), in options bits 1-2
@@ -187,7 +198,8 @@ DEFEND_COLOUR = 1
 # freely, at most MAX_PLAYERS) or red / defenders v blue / raiders, which caps the game at
 # their sum; and "random player colour selection": PICK RANDOM puts the players on the
 # teams at random when the host starts (within the sizes), CHOOSE lets each pick
-SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1))
+SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1),
+                 (2, 3), (3, 2), (3, 3), (4, 4))    # (build 238: up to eight players; 4 bits)
 RANDOM_TEAMS = 16           # in the team set-up byte
 SERVED = 64                 # and: a server's game (build 184), in every HELLO and START
 FRIENDLY_FIRE = 128         # and FRIENDLY FIRE (build 219, the host's): team-mates can be hit
@@ -241,6 +253,7 @@ CONVOY_TIMES = (90.0, 150.0, 240.0)
 FIGHT_TIMES = (0.0, 180.0, 300.0, 600.0)    # the fights' TIME (build 182): OFF, 3, 5, 10 min
 CONVOY_ENERGY = 1500.0      # (before build 223; now CONVOY_ENERGIES by the host's CONVOY line)
 CONVOY_ENERGIES = (9000.0, 4500.0, 2250.0)  # EASY, NORMAL, HARD (Brian, 2026-12-04: NORMAL 3x)
+COPT_3D = 16                # in the convoy options byte: free for all's 3D starts (build 239)
 PIRATES_MAXES = (2, 4, 6, 8)    # the host's PIRATES MAX (convoy modes): the waves grow to it
 PIRATES_MAX_I = 2               # 6 by default
 V_STEP = 350.0              # the escorts' V (build 223, Brian: "like birds fly"): each pair this
@@ -348,10 +361,18 @@ def rounds_name(n):
     return str(n) if n else "UNLIMITED"
 
 
-def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
+# free for all's 3D starts (build 239, Brian: "n, s, e, w, up, down, all facing inwards"): up to
+# six players on the axes (opposites first), seven or eight on a cube's corners; FFA_R out
+_AXES6 = ((0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))
+_CUBE8 = ((-1, -1, -1), (1, 1, 1), (1, -1, -1), (-1, 1, 1), (-1, 1, -1), (1, -1, 1),
+          (1, 1, -1), (-1, -1, 1))
+
+
+def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME, ships=4, three_d=False):
     """Where slot starts (and comes back after being destroyed): (x, y, z, axes). team:
     its team (as chosen), mate: how many of its team have a lower slot (by default, as
-    the slots alternate red, blue)."""
+    the slots alternate red, blue); ships: how many fly in this game (free for all); three_d:
+    free for all's 3D starts (the host's STARTS: 3D)."""
     if mode == DUEL:
         return start_pose(slot if slot < 2 else 1)
     if team is None:
@@ -359,8 +380,17 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
     if mate is None:
         mate = slot >> 1
     mx = _mate_x(mate)
-    if mode == FFA:                     # round a circle (four places; more if more play)
-        a = slot * 2 * math.pi / max(4, MAX_PLAYERS)
+    if mode == FFA and three_d:         # (build 239) on the axes, or a cube's corners past six
+        if ships <= 6:
+            ux, uy, uz = _AXES6[slot % 6]
+            k = FFA_R
+        else:
+            ux, uy, uz = _CUBE8[slot % 8]
+            k = FFA_R / math.sqrt(3.0)
+        x, y, z = ux * k, uy * k, uz * k
+        return _pose(x, y, z, -x, -y, -z)
+    if mode == FFA:                     # round a circle (four places; more if more play: build
+        a = slot * 2 * math.pi / max(4, ships)  # 238, the game's own count, not MAX_PLAYERS)
         x, z = FFA_R * math.sin(a), -FFA_R * math.cos(a)
         return _pose(x, 0.0, z, -x, 0.0, -z)
     s = -1.0 if team == 0 else 1.0
@@ -541,6 +571,7 @@ class Player:
         self.defend_colour = DEFEND_COLOUR
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
         self.device = DEV_BADGE     # their device (build 227, DEV_*)
+        self.copt = 0               # a host's convoy options byte (COPT_3D: build 239)
         self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
@@ -582,6 +613,7 @@ class Duel:
         self.growing = True     # and whether the waves grow
         self.station_i = 0      # and which station (STATIONS)
         self.convoy_level = 1   # the convoy's energy, CONVOY_ENERGIES (build 223: NORMAL)
+        self.starts3d = False   # free for all's STARTS: 3D (build 239; the host's, copt bit 16)
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
@@ -849,6 +881,24 @@ class Duel:
                             i + 1, h.teams[i + 1]))
         return out
 
+    def devices(self):
+        """Each player's device (DEV_*), in party()'s order (build 238: the lobbies' tags)."""
+        if self.role == HOST:
+            out = [self.device] if self.seat() else []
+            return out + [p.device for p in self.guests]
+        h = self.host_p
+        if h is None:
+            return []
+        served = h.role == SERVER or h.teamopt & SERVED
+        out = [] if served else [h.device]
+        for gid in h.guests:
+            if gid == self.link.id:
+                out.append(self.device)
+            else:
+                p = self.players.get(gid)
+                out.append(p.device if p is not None else None)
+        return out
+
     def sides(self):
         """The team sizes the host set: (red / defenders, blue / raiders), or None (ANY)."""
         return SIDES_CHOICES[self.sides_i] if TEAMED[self.mode] else None
@@ -901,21 +951,58 @@ class Duel:
                 return False
         return True
 
+    def rocks_ok(self):
+        """Every player can draw rocks (build 235): us (unless a server) and every guest on a
+        ROCK_DEVICES device; a badge or a Tufty in the game: no field."""
+        if not self.is_server and self.device not in ROCK_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in ROCK_DEVICES:
+                return False
+        return True
+
+    def huge_ok(self):
+        """Every player can draw HUGE (build 237): us and every guest on a HUGE_DEVICES device,
+        a server too (it draws every rock, in several views)."""
+        if self.device not in HUGE_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in HUGE_DEVICES:
+                return False
+        return True
+
     def field_now(self):
-        """The field a game started now would have: the FIELD picked if every player can."""
-        return self.field_pick if self.mode == CTF and self.dense_ok() else 0
+        """The field a game started now would have: the FIELD picked if every player can draw
+        it, else the biggest below it they can (HUGE, DENSE, NORMAL), NONE if some can't draw
+        rocks at all."""
+        if self.mode != CTF:
+            return 0
+        if not self.rocks_ok():
+            return FIELD_NONE
+        pick = self.field_pick
+        if pick == FIELD_HUGE and not self.huge_ok():
+            pick = 1
+        if pick == 1 and not self.dense_ok():
+            return 0
+        return pick
 
     def can_dense(self):
-        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw DENSE
+        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw rocks
         (or a server)."""
-        return self.mode == CTF and (self.is_server or self.device in DENSE_DEVICES)
+        return self.mode == CTF and (self.is_server or self.device in ROCK_DEVICES)
 
     def step_field(self, step=1):
-        self.field_pick = (self.field_pick + step) % len(FIELD_NAMES)
+        i = FIELD_ORDER.index(self.field_pick)
+        self.field_pick = FIELD_ORDER[(i + step) % len(FIELD_ORDER)]
 
     def field_text(self):
-        """The FIELD line: DENSE waits for every player to be on a Pi (DENSE_DEVICES)."""
-        if self.field_pick and not self.dense_ok():
+        """The FIELD line: rocks wait for every player to be on a Pi or a computer
+        (ROCK_DEVICES), DENSE for every player on a Pi 4 / 5 or a computer (DENSE_DEVICES)."""
+        if self.field_pick != FIELD_NONE and not self.rocks_ok():
+            return "FIELD: NONE (NOT ALL PIS)"
+        if self.field_pick == FIELD_HUGE and not self.huge_ok():
+            return "FIELD: HUGE (NOT ALL PI 5S)"
+        if self.field_pick == 1 and not self.dense_ok():
             return "FIELD: NOT ALL PIS"
         return "FIELD: " + FIELD_NAMES[self.field_pick]
     def friendly_fire(self):
@@ -995,12 +1082,19 @@ class Duel:
                 | (OPT_GROW if self.growing else 0) | (self.station_i << 6))
 
     def copt(self):
-        """The host's convoy options as one byte (build 223, HELLO and START)."""
-        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2)
+        """The host's convoy options as one byte (build 223, HELLO and START), and free for
+        all's STARTS: 3D (build 239)."""
+        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2) | (COPT_3D if self.starts3d else 0)
 
     def _take_copt(self, b):
         self.convoy_level = min(2, b & 3)
         self.pmax_i = (b >> 2) & 3
+        self.starts3d = bool(b & COPT_3D)
+
+    def set_starts3d(self, on):
+        """The STARTS line (free for all, build 239): RING or 3D."""
+        self.starts3d = bool(on)
+        self.hello_t = 0.0
 
     def step_convoy(self, step):
         """The CONVOY line: EASY / NORMAL / HARD (its energy)."""
@@ -1361,6 +1455,7 @@ class Duel:
                 p.rounds = rounds
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
+                p.copt = copt           # (build 239: STARTS: 3D on a guest's page)
                 p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
@@ -2279,7 +2374,8 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = field.make(self.field_seed, self.field_size == 1) if self.mode == CTF else []
+            self.field = (field.make(self.field_seed, self.field_size)
+                          if self.mode == CTF and self.field_size != FIELD_NONE else [])
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
@@ -2341,7 +2437,9 @@ class Duel:
         else:                   # (a server's game: players 1-4 start where 0-3 would)
             ps = self.slot - 1 if self.served else self.slot
             g.set_anchor(*spawn_pose(self.mode, ps, self.mtime, self.team_of(self.slot),
-                                     self._mate(self.slot), total=self.guard_time()))
+                                     self._mate(self.slot), total=self.guard_time(),
+                                     ships=len(self.start_ids) + (0 if self.served else 1),
+                                     three_d=self.starts3d))
         self.loadout(g)
         self.ghosts = {}
         self.incoming = {}
@@ -2480,7 +2578,7 @@ class Duel:
         """DENSE (build 231): the sphere is the playing field's edge, never drawn. Near it a
         warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at 0 we are out of the
         match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
-        if (self.field_size != 1 or self.mode != CTF or self.is_server or g.over
+        if (self.field_size not in (1, FIELD_HUGE) or self.mode != CTF or self.is_server or g.over
                 or self.result or self._is_out(self.slot)):
             self.edge = 0
             self.edge_t = EDGE_TIME
@@ -2488,7 +2586,7 @@ class Duel:
         pose = g.world_pose()
         if pose is None:
             return
-        r = field.SPHERE_R
+        r = field.sphere_r(self.field_size)
         d2 = pose[0] * pose[0] + pose[1] * pose[1] + pose[2] * pose[2]
         if d2 > r * r:
             if self.edge != 2:

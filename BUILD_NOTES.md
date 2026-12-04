@@ -2867,3 +2867,114 @@ what is now `ace.py` (renamed in build 50).
    says nothing; a fitted bomb isn't used up. B was already the ECM in multiplayer. Single
    player unchanged. Tests: test_duel_combat (both refused in a duel, both still work alone). PC
    only; game.py compiles with mpy-cross 1.28.
+   **Build 233** (2026-12-04, the field on the badge; Brian chose 1, 2 and 4 of the options):
+   first timed on badge 7c4fad with `tools/badge_field_bench.py` (new; REPL, three places in
+   NORMAL's field, the camera turning, seed 1234). Before: the same views without rocks draw in
+   about 30 ms (HUD 13) plus `end_frame` 25; with the 24 rocks 101-120 ms at FILLS_MAX 0, 107-130
+   at 1, 114-148 at 3 (each fill 6-9 ms, not 1-1.5). Per rock: a far one's dot through
+   `draw_ship` 1.3 ms, a wireframe 5-7 ms, `_screen_box` about 0.3 ms and run twice an object.
+   Placing all 24 rocks 70 ms (a game places 2 a frame, about 6 ms). The field's heap 61 KB.
+   `ctx.clip()` exists (with save / restore) but one screen-minus-outline clip costs 29 ms and
+   lines drawn after it about 22 ms more: masking is ruled out. The badge's Python: an empty loop
+   step 2 us, a call 11 us, at 240 MHz.
+   - `_draw_field` works out each box once (pass 1 keeps the object, its size and middle in
+     `_FOBJ` / `_FVX` / `_FVY`); a rock smaller than `ROCK_WIRE` (`config.rock_wire`, 40 px, Brian's choice; first 24) on
+     screen is a diamond (or a 2 x 2 dot under 3 px), never through `draw_ship`, queued and
+     drawn in one path just before the next filled rock (only a fill hides anything) or at the
+     end. A rock picked for the fill is drawn in full whatever its size (a big rock far off
+     hiding a ring). `FILLS_MAX` is `config.rock_fills`, 1 (was 3). The Pi's `run.load_game`
+     sets 0 and 3 (every rock a wireframe, as before), so the CardputerZero has them too.
+   - After, on the badge (FILLS_MAX 1): 84-89 ms (from 107-130). With ROCK_WIRE 40: 57-65 ms;
+     60 is no better. Runs vary by 10-20 ms. Brian: "use 40".
+   - Tests: test_field (far rocks: no draw_ship, 4 lines each; ROCK_WIRE 0: all through
+     draw_ship; a small-looking rock hiding a ship still filled). Renders checked.
+   **Build 234** (2026-12-04, Brian on badge 7c4fad, TEST FIELD: now and then "a rock coloured
+   line across the display"): the badge's ctx keeps coordinates times 8 in 16 bits
+   (`CTX_SUBDIV 8` in the firmware's ctx.h: "max framebuffer width 4095"). A big rock's corner
+   just past the near plane (z 30) lands thousands of pixels out (26,852 seen in the test), wraps
+   round, and its line crosses the screen. The PC's renders never wrap, so no test saw it.
+   `draw_ship` works out per object whether any corner could go past `LIM` (2000):
+   `(|x| + |y| + isize) * IFOCAL >= LIM * (z - isize)`, or a rock cut at the near plane; only then
+   its lines go through `_line` (cut to the square +-LIM, Liang-Barsky), the cut edges too. A
+   fill's outline past it is cut by `_clip_poly` (Sutherland-Hodgman). Far objects keep the plain
+   loop. Tests: test_field (a large rock swept round and past you, turned, wire and solid: nothing
+   past LIM, and with the clipping off it fails; `_line`, `_clip_poly`). Badge (ROCK_WIRE 40,
+   1 fill): draw 70-79 ms in two runs, against 57-65 before: the clipping on close rocks may
+   cost up to ~10 ms (runs vary by 10-20 ms). Not yet seen by Brian.
+   **Build 235** (2026-12-04, Brian after flying the field on badge 7c4fad: "I don't like how
+   quick the change is" (the diamonds turning into wireframes at 40 px), "badge version not to
+   have asteroids in"; then: no rocks for anyone with a badge in the game, none on the Tufty
+   either): `duel.FIELD_NAMES` gets NONE (2, `FIELD_NONE`, sent in the same bits 3-4 of HELLO /
+   START's device byte: no packet change, but a build before 235 would make NORMAL rocks from it,
+   so every device updates together). `ROCK_DEVICES` (DEV_PC, DEV_ZERO): `rocks_ok()` needs the
+   host (unless a server) and every guest on one, else `field_now()` is NONE; DENSE still needs
+   DENSE_DEVICES (else NORMAL). No rocks: `field.make` isn't called (duel and the spectator),
+   Capture Flag is the rings in open space. The FIELD line (on a Pi / computer host or a server)
+   offers NORMAL / DENSE / NONE and says "FIELD: NONE (NOT ALL PIS)" with a badge or a Tufty in.
+   DEBUG > DISPLAY > TEST FIELD only on a Pi or a computer (`config.device_type` 2 or 3). Builds
+   233-234 stay: the Pi draws every rock as a wireframe (rock_wire 0), and 234's clipping helps
+   any big object close by. The CardputerZero (DEV_ZERO) gets NORMAL rocks: not yet timed.
+   Tests: test_field (a badge, a Tufty, badges alone: NONE, the game still runs with its rings;
+   a Pi Zero 2: NORMAL; the FIELD line's texts; NONE can be picked; `ctf()` now uses Pis),
+   test_pi_spectate_view (badges: no field heard; the rock checks with Pis).
+   **Build 236** (2026-12-04, Brian: "cardputer can play dense"): `duel.DENSE_DEVICES` is
+   (DEV_PC, DEV_ZERO). Timed on the CardputerZero first (its launcher's --perf log, TEST FIELD:
+   DENSE, branch build-233-field-speed rsynced there): frames 25.8 ms on average (~39 fps), 21-25
+   fps for a few seconds at a time facing the middle of the field (34-44 ms, one of 62; world up
+   to 27 ms, HUD 10 against 5.5 with no field, update 3-8 ms); 20.5 ms (~49 fps) with no field. On
+   the desk at 240 px: NORMAL draws in 6-8 ms, DENSE 9-19, 216 rocks 12-24. The Pi 5 class (CM5,
+   desk): 108 rocks 2-3 ms, 864 5.5-8 ms + 4 ms step, 1,728 9-12 ms + 9 ms step. Tests: test_field
+   (a CardputerZero in the game: DENSE; the FIELD line says DENSE).
+   **Build 237** (2026-12-04, Brian: "max size for pi5", then 432 rocks from the timings):
+   Capture Flag's FIELD gets HUGE (`duel.FIELD_HUGE` 3, in the same 2 bits as before):
+   `field.make(seed, 3)` is DENSE times `HUGE_K` (4) at the same crowding inside `HUGE_R` (15874,
+   a whole number so every device makes the same field), 432 rocks, 0.06 s to make on the CM5;
+   the sphere is the playing field's edge as DENSE's (`field.sphere_r`). New device `DEV_FAST` (4,
+   "PI 5"): the Pi host's `device_type` gives it on a Pi 5 / 500 / CM5 and on a computer (no board
+   model); a Pi 4 / 400 / CM4 stays `DEV_PC`. `HUGE_DEVICES` (DEV_FAST): every player and a server
+   too (it draws every rock, in several views) or the field drops to DENSE (or NORMAL, or NONE as
+   before). The FIELD line goes NORMAL, DENSE, HUGE, NONE (`FIELD_ORDER`) and says
+   "FIELD: HUGE (NOT ALL PI 5S)" when someone can't. DEBUG > DISPLAY > TEST FIELD has HUGE.
+   Timed first in the real Pi host on this CM5 (headless, HD and wide, 480 px view, the ship
+   turning; the Pi aims for 60 FPS): no field 2.3 ms a frame, DENSE 8.7 (worst 13.7), 432 rocks
+   19.3 (worst 25.4), 648 26.7 (35.4), 864 30.8 (44.5), 1296 41.1 (50.3). A full screen costs more.
+   Not timed: a real Pi 4 (estimated 2-3 times slower), a full-screen window.
+   Tests: test_field (432 inside HUGE_R, the same from a seed; sphere_r; the FIELD line's order;
+   a Pi 5 alone HUGE, a Pi 4 / CardputerZero DENSE, a badge NONE, a server on a Pi 4 DENSE; two
+   Pi 5s get the same 432 rocks through START; a Pi 5 and a Pi 4 DENSE; the model names; TEST
+   FIELD HUGE).
+   Build 237, the server / spectator view with HUGE (timed on the CM5, headless, 4 players on Pi
+   5s flying): 960 x 540 none 6.5 ms, DENSE 12.1, HUGE 30.8 (worst 44.5); 1920 x 1080 none 15.8,
+   DENSE 19.7, HUGE 42.4 (worst 76.2). With the rocks drawn as a player's (not solid, 3 fills a
+   view) HUGE was 18.8 / 27.3 ms. Brian: keep them solid ("solid as now").
+   **Build 238** (2026-12-04, Brian: "in the lobby show client type as an icon next to name,
+   players should be in two columns so 8 players can be seen", then "raise the limit to 8 too",
+   both lobbies, and "inverted text would be OK for the icons"):
+   - `config.max_players` 8 (was 4) on every device; `duel.MAX_PLAYERS` follows it, and so do
+     the packets (HELLO 99 bytes with the envelope at 8, ESP-NOW's limit 250: build 186), so the
+     envelope is **0xA5** (was 0xA4): an older build shows UPDATE REQUIRED. Old replays refused.
+   - Free for all's circle has max(4, the ships in this game) places (`spawn_pose(ships=)`, was
+     MAX_PLAYERS): up to four players start exactly where they did.
+   - SIDES gets 2 v 3, 3 v 2, 3 v 3 and 4 v 4 (the team byte's 4 bits hold 16).
+   - The device tags (`duel.DEV_TAGS`: B badge, T Tufty, P4 Pi 4, CZ CardputerZero, P5 Pi 5 or
+     a computer; `cockpit.dev_tag`: black letters on a light box), `Duel.devices()` in
+     `party()`'s order (a player's device from their HELLO).
+   - The player lobby (`ace._draw_party`, every device): two columns, names to 10 letters; in a
+     team mode one team a column (red / defenders left; a not-yet-drawn team fills the shorter);
+     the team's name is no longer written after each name (the column and colour say it). The
+     server lobby (`server_view._draw_lobby`): two columns, each side a column in team modes.
+   - `tests/render_lobby.py` renders the badge's pages with eight players (lobby_*.png).
+   - Not measured: a badge or a Tufty in an eight-player game (frame time, radio loss; build
+     186 had a badge host eight over the link badge once, with no frame times).
+   - Tests: test_duel (full at MAX_PLAYERS), test_multiplayer (eight in one free for all, apart,
+     each sees seven; the lobby's tags and columns), test_pi_server (eight places), the
+     envelope tests (0xA5; 0xA6 as the newer one).
+   **Build 239** (2026-12-04, Brian: "the start points could be n, s, e, w, up, down all facing
+   inwards as a 3D option as well"): free for all's STARTS line on the HOSTING page and the
+   server's SETUP: RING (as before) or 3D (`Duel.starts3d`, bit 16 of the convoy options byte
+   `COPT_3D`, in HELLO and START: no packet change). 3D: up to six players on the axes FFA_R out
+   (north / south first, so two face each other; then east, west, up, down), seven or eight on a
+   cube's corners; all facing the middle (`spawn_pose(three_d=)`). A guest's page says STARTS: 3D
+   (`Player.copt` from the host's HELLO). Tests: test_multiplayer (2, 4, 6 on the axes, apart,
+   facing in; two face each other; eight on the cube; RING by default; through START, someone
+   starts above and below).

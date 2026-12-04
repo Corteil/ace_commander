@@ -277,7 +277,8 @@ class Spectator:
         self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
         self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
-        self.field = field.make(self.field_seed, self.field_size == 1) if mode == duel.CTF else []
+        self.field = (field.make(self.field_seed, self.field_size)
+                      if mode == duel.CTF and self.field_size != duel.FIELD_NONE else [])
         self.served = served
         self.roster = {} if served else {0: host}
         host.slot = 0               # (a server: heard, no ship, so not in the roster)

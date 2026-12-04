@@ -33,7 +33,7 @@ BUILD_NOTES.md.
   (no direct flight), and the fills go to the nearest big rocks with something behind them.
   Build 227: DENSE (a sphere since build 231) for Pi-only games: HELLO says each
   player's device (`duel.DEV_*`), the host's FIELD line offers it when everyone is on a
-  `DENSE_DEVICES` device ((DEV_PC,) until the CardputerZero is timed); DEBUG > DISPLAY > TEST
+  `DENSE_DEVICES` device ((DEV_PC, DEV_ZERO) since build 236); DEBUG > DISPLAY > TEST
   FIELD flies a field alone, for timing. Build 228: rings are never filled (seen through).
   Build 229: the badge's three fills go first to rocks hiding a ring or a ship. Build 230: a
   rock partly behind you is cut at the near plane (drawn and filled; ships unchanged).
@@ -70,8 +70,8 @@ updated at once (0xA4). With Brian's OK to copy:
 - **The convoy (223):** the V at the start and after being destroyed; waves from ahead then round
   about; bumping the convoy (pushed out, hurt, never through); the frame rate with the convoy in
   view (one more box test a frame); whether NORMAL's 4500 and PIRATES MAX feel right.
-- **Time DENSE on the CardputerZero** (`run_cz.py --perf`, DEBUG > DISPLAY > TEST FIELD: DENSE):
-  if it keeps up, add `duel.DEV_ZERO` to `duel.DENSE_DEVICES`.
+- **DENSE on the CardputerZero: timed (2026-12-04),** ~39 fps, dips to 21 facing the field; Brian:
+  it plays DENSE (build 236).
 - **The field (224-225), with Brian's OK, on the badge:**
   - The frame time in the middle of the field (24 more objects a frame, the sort, up to 3 fills),
     with `cockpit.FILLS_MAX` 0, 1 and 3; heap with the rocks loaded. Fewer rocks if slow.
@@ -86,8 +86,9 @@ updated at once (0xA4). With Brian's OK to copy:
 
 ## Next: the multiplayer extras plan (`plans/MULTIPLAYER_EXTRAS.md`)
 Builds A (208-214), B (219-222), C (223) and D (224-225, on the PC) are done. Still to do:
-1. **Build D's last step:** measure the field on the badge and decide how rocks are drawn there
-   (fills, masking or none) with Brian; stardust showing through an unfilled rock is still open.
+1. **Build D's last step: done (builds 233-235, 2026-12-04).** Measured on the badge (BUILD_NOTES
+   233): too slow even with diamonds; Brian: no rocks on the badge or the Tufty (build 235, FIELD
+   NONE whenever one is in the game). The CardputerZero plays DENSE (build 236).
 2. Then a release with every badge updated: older ones show UPDATE REQUIRED.
 
 ## Still open from before
