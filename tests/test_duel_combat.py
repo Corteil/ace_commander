@@ -231,8 +231,11 @@ frames(3)
 lines = [l[0] for l in db.over_lines()]
 check("match won: B out of lives: ANN WINS, match 1 of 3", da.result == 10 and db.result == 10
       and lines[0] == "ANN WINS" and any(l.startswith("ROUND 1 OF 3: NEXT IN") for l in lines), str(lines))
-check("match won: your kills and deaths this round (build 216)", lines[1] == "KILLS 0  DEATHS 1"
-      and [l[0] for l in da.over_lines()][1] == "KILLS 1  DEATHS 0", str((lines, da.over_lines())))
+la = [l[0] for l in da.over_lines()]
+check("match won: this round's and the game's tallies, the nemesis (build 217)",
+      lines[1:4] == ["ROUND: KILLS 0  DEATHS 1", "GAME: KILLS 0  DEATHS 1", "NEMESIS: ANN (1)"]
+      and la[1:3] == ["ROUND: KILLS 1  DEATHS 0", "GAME: KILLS 1  DEATHS 0"]
+      and not any(l.startswith("NEMESIS") for l in la), str((lines, la)))
 check("match won: one win to ANN, both know", da.wins[0] == 1 and db.wins[0] == 1 and not db.final)
 # MATCH OVER (build 187): everyone held, guns quiet, no harm till the next match
 frames(5, a_ctl=(0.5, 0.3, 1.0, True, False))
@@ -257,7 +260,8 @@ check("round 2: A's loadout fresh (shields, energy, missiles, ECM)",
       ga.shield == 100.0 and ga.hull == 100.0 and ga.missiles == ga.max_missiles and ga.ecm)
 check("round 2: both say ROUND 2", ga.msg == "ROUND 2" and gb.msg == "ROUND 2" and da.match == 1
       and db.match == 1, "%s / %s" % (ga.msg, gb.msg))
-check("round 2: the deaths start again from 0", db.my_deaths == 0 and da.my_deaths == 0,
+check("round 2: the round's tally starts again from 0, the game's kept", db.my_deaths == 0
+      and da.my_kills == 0 and db.game_deaths == 1 and da.game_kills == 1,
       str((da.my_deaths, db.my_deaths)))
 check("round 2: each sees the other again", len(player(ga)) == 1 and len(player(gb)) == 1)
 # round 2 to BEN, round 3 to ANN: the game is ANN's 2-1
@@ -272,7 +276,9 @@ frames(3)
 lines = [l[0] for l in db.over_lines()]
 check("round 3, the last: GAME OVER, ANN WINS THE GAME, 2 OF 3 ROUNDS (build 215)", db.final
       and da.final and lines[:4] == ["ANN WINS THE ROUND", "GAME OVER", "ANN WINS THE GAME", "2 OF 3 ROUNDS"]
-      and lines[4].startswith("LOBBY IN"), str(lines))
+      and lines[-1].startswith("LOBBY IN"), str(lines))
+check("the game's end: the whole game's tally and the nemesis (build 217)",
+      lines[4:6] == ["KILLS 1  DEATHS 2", "NEMESIS: ANN (2)"], str(lines))
 lines_a = [l[0] for l in da.over_lines()]
 check("the winner's: YOU WIN (not WINS)", lines_a[:3] == ["YOU WIN THE ROUND", "GAME OVER",
                                                           "YOU WIN THE GAME"], str(lines_a))

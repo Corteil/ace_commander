@@ -2582,3 +2582,23 @@ what is now `ace.py` (renamed in build 50).
    a free for all's round screen says "KILLS 2  DEATHS 1" (it said YOUR KILLS 2): this round's,
    your own (`Duel.my_deaths`, counted as your ship is destroyed, back to 0 each round).
    Tests: test_duel_combat, test_multiplayer. PC only.
+   **Build 217** (2026-12-04, Brian: "There should be tallys for each rounds kills, deaths and
+   overall tally for the match. Also be fun to say who the players nemesis is after the first
+   round and match end"):
+   - Each player's own tally (`duel.Duel._tally_kill`, from the KILLED every game hears): kills
+     (other players, not team-mates) and deaths this round (`my_kills`, `my_deaths`) and this
+     game (`game_kills`, `game_deaths`), and who destroyed them how often (`killed_by`, pirates
+     as NPC_SRC). Replaces build 216's line, which took the kills from the host's score.
+   - The nemesis (`Duel.nemesis`): who destroyed you most this game; a tie goes to the one who
+     did it last; the pirates can be it ("THE PIRATES"); a crash is nobody's; none, no line.
+   - The end screens (`_result_lines`): a round of several says "ROUND: KILLS 1  DEATHS 2",
+     "GAME: KILLS 3  DEATHS 4" and "NEMESIS: CAT (2)" in the nemesis's colour (co-op: deaths
+     only); a one-round game "KILLS 1  DEATHS 2" and the nemesis; the last round of several the
+     game's tally and the nemesis under "2 OF 3 ROUNDS". "F: leave game" only where there's room
+     (seven lines at most). `cockpit.draw_duel_over` spaces and lifts more lines to fit the
+     badge, the Pi and the Tufty.
+   - The server (`tally.py`): each `Stat` keeps who destroyed it (`killed_by`, `last_by`), each
+     `Line` its `nemesis` (name, times; "PIRATES"). A round's table of several rounds has ROUND K D,
+     GAME K D (`Spectator.game_so_far`) and NEMESIS; a one-round game's KILLS, DEATHS, NEMESIS;
+     the final table a NEMESIS column.
+   - Tests: test_duel_combat, test_multiplayer (the nemesis rules), test_pi_tally. PC only.

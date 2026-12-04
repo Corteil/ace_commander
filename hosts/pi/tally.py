@@ -82,6 +82,8 @@ class Stat:
             setattr(self, f, 0)
         self.life = 0.0             # this life so far (seconds)
         self.victims = {}           # slot -> times destroyed by us
+        self.killed_by = {}         # slot or duel.NPC_SRC -> times they destroyed us (build 217)
+        self.last_by = None         # who did it last (a nemesis tie)
 
     def mean_speed(self):
         """Average speed while alive (world units a second)."""
@@ -126,8 +128,9 @@ class Stat:
 class Line:
     """One player's results, as shown."""
 
-    def __init__(self, st, awards, order):
+    def __init__(self, st, awards, order, nemesis=None):
         self.slot = st.slot
+        self.nemesis = nemesis      # (name, times) of who destroyed them most, or None
         self.name = st.name
         self.team = st.team
         self.kills = st.kills
@@ -182,6 +185,9 @@ class Tally:
         v.life = 0.0
         if speed <= SLOW:
             v.slow_deaths += 1
+        if by == duel.NPC_SRC or (by in self.stats and by != victim):
+            v.killed_by[by] = v.killed_by.get(by, 0) + 1    # (a team-mate too: the nemesis)
+            v.last_by = by
         if by == duel.NPC_SRC:
             v.pirate_deaths += 1
             return
@@ -302,6 +308,10 @@ class Tally:
                     setattr(st, f, getattr(st, f) + getattr(o, f))
             for v, n in o.victims.items():
                 st.victims[v] = st.victims.get(v, 0) + n
+            for v, n in o.killed_by.items():
+                st.killed_by[v] = st.killed_by.get(v, 0) + n
+            if o.last_by is not None:
+                st.last_by = o.last_by
 
     # ---- the results ------------------------------------------------------------------
 
@@ -364,11 +374,25 @@ class Tally:
                 out[s.slot].append(min(near[s.slot])[2])
         return out
 
+    def nemesis(self, slot):
+        """(name, times): who destroyed this player most (a tie: who did it last, else the lower
+        slot); "PIRATES" for the host's pirates; None if nobody did (build 217)."""
+        st = self.stats.get(slot)
+        if st is None or not st.killed_by:
+            return None
+        most = max(st.killed_by.values())
+        top = sorted(k for k, n in st.killed_by.items() if n == most)
+        who = st.last_by if st.last_by in top else top[0]
+        if who == duel.NPC_SRC:
+            return "PIRATES", most
+        k = self.stats.get(who)
+        return (k.name if k is not None else "?"), most
+
     def results(self, rng=None):
         """One Line a player, the highest score first (ties: more kills, then the slot).
         rng: the random order the awards are picked in (tests give a seeded one)."""
         order = sorted(self.stats)
         aw = self._awards(rng)
-        lines = [Line(self.stats[s], aw[s], order) for s in order]
+        lines = [Line(self.stats[s], aw[s], order, self.nemesis(s)) for s in order]
         lines.sort(key=lambda l: (-l.points, -l.kills, l.slot))
         return lines

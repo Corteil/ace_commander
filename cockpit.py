@@ -504,11 +504,16 @@ RAINBOW = (2, 3, 4, 5, 6, 8, 7, 1)
 def draw_duel_over(ctx, g, top):
     """A duel's end screen when you are destroyed (duel.Duel.over_lines), in a dark box
     from y = top: the badge's HUD and both dashboards (dash_pi, dash_tufty) draw it."""
-    ctx.rgba(0, 0, 0, 0.8).rectangle(-100, top, 200, 120).fill()
+    lines = g.net.over_lines()
+    n = len(lines)
+    gap = 8 if n <= 4 else (5 if n <= 6 else 3)     # more lines (build 217): closer, and higher
+    top -= 6 * max(0, n - 4)
+    h = 24 + sum(size + gap for _, size, _ in lines)
+    ctx.rgba(0, 0, 0, 0.8).rectangle(-100, top, 200, max(120, h)).fill()
     y = top + 20
-    for s, size, rgb in g.net.over_lines():
+    for s, size, rgb in lines:
         text(ctx, s, 0, y, size, rgb)
-        y += size + 8
+        y += size + gap
 
 
 # a multiplayer laser colour (duel.py, party mode): STANDARD (by laser type; others see

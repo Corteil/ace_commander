@@ -101,6 +101,23 @@ check("a team kill: no kill, TRAITOR, points off", t.stats[0].kills == 0 and t.s
 check("MOSTLY HARMLESS / GHOST: no kills, no deaths", {"MOSTLY HARMLESS", "GHOST"} & ever(t)["CAT"],
       ever(t))
 
+# build 217: each player's nemesis (who destroyed them most; a tie, the latest; the pirates too)
+t = tally.Tally(duel.FFA)
+for s_, n in enumerate(("ANN", "BEN", "CAT")):
+    t.player(s_, n)
+t.kill(1, 0)
+t.kill(1, 2)
+t.kill(1, 2)
+t.kill(1, 0)                                # BEN: ANN 2, CAT 2, ANN last
+t.kill(2, duel.NPC_SRC)
+t.kill(0, duel.NOBODY)                      # ANN crashed: nobody's
+t.end()
+g = tally.Tally(duel.FFA)
+g.add(t)
+nem = {l.name: l.nemesis for l in g.results(random.Random(1))}
+check("nemesis: the most, a tie to the latest; the pirates; none for a crash",
+      nem == {"BEN": ("ANN", 2), "CAT": ("PIRATES", 1), "ANN": None}, nem)
+
 # build 210: an award passes to the runner-up when the winner has MAX_AWARDS
 t = tally.Tally(duel.FFA)
 t.player(0, "ANN")

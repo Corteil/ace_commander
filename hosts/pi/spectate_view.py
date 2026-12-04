@@ -647,8 +647,9 @@ class View:
         else:                       # a round's end: kills and deaths only
             by = {l.slot: l for l in s.round_results}
             results_pane.draw_round(ctx, s.round_results, results_pane.title_for(s, False),
-                                    hw * 0.6, hh, lambda k: getattr(by.get(k), "rgb", cockpit.WHITE),
-                                    lambda k: getattr(by.get(k), "number", k + 1))
+                                    hw * 0.7, hh, lambda k: getattr(by.get(k), "rgb", cockpit.WHITE),
+                                    lambda k: getattr(by.get(k), "number", k + 1),
+                                    s.game_so_far if s.rounds != 1 else None)
 
     def _draw_rec(self):
         """Top middle: REC and how long while recording; the file's name once saved."""
