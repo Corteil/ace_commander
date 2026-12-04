@@ -2898,4 +2898,6 @@ what is now `ace.py` (renamed in build 50).
    its lines go through `_line` (cut to the square +-LIM, Liang-Barsky), the cut edges too. A
    fill's outline past it is cut by `_clip_poly` (Sutherland-Hodgman). Far objects keep the plain
    loop. Tests: test_field (a large rock swept round and past you, turned, wire and solid: nothing
-   past LIM, and with the clipping off it fails; `_line`, `_clip_poly`).
+   past LIM, and with the clipping off it fails; `_line`, `_clip_poly`). Badge (ROCK_WIRE 40,
+   1 fill): draw 70-79 ms in two runs, against 57-65 before: the clipping on close rocks may
+   cost up to ~10 ms (runs vary by 10-20 ms). Not yet seen by Brian.
