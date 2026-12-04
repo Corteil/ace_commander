@@ -2548,3 +2548,6 @@ what is now `ace.py` (renamed in build 50).
      (`SHOT_ON`, game.py's beam), so shots = firing seconds / 0.07. Near enough at 15 poses a
      second; an exact count would need a shot counter in the pose (envelope change: Build B).
    - Tests: test_pi_tally (GRIM REAPER, MOSTLY HARMLESS, shots, accuracy, too few shots). PC only.
+   **Build 212** (2026-12-04, Brian: SPRAY AND PRAY on accuracy too): the worst laser accuracy
+   (build 211's shots), at least `SPRAY_SHOTS` (20) shots; it was seconds of firing less 10 a
+   hit. Tests: test_pi_tally. PC only.

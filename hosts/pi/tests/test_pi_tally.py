@@ -61,7 +61,7 @@ check("SITTING DUCK to the one destroyed standing still", "SITTING DUCK" in aw["
 check("KAMIKAZE to the crash", "KAMIKAZE" in aw["DAN"], aw)
 check("MISSILE MAGNET and ECM WIZARD", "MISSILE MAGNET" in aw["ANN"] and "ECM WIZARD" in aw["ANN"], aw)
 check("SHARPSHOOTER: the best hit rate", "SHARPSHOOTER" in aw["ANN"], aw)
-check("SPRAY AND PRAY: firing, few hits", "SPRAY AND PRAY" in aw["BEN"], aw)
+check("SPRAY AND PRAY: the worst accuracy", "SPRAY AND PRAY" in aw["BEN"], aw)
 check("an award only to who earned it most", "GRIM REAPER" not in aw["BEN"] | aw["CAT"] | aw["DAN"]
       and "KAMIKAZE" not in aw["ANN"] | aw["BEN"] | aw["CAT"], aw)
 for k in range(50):
@@ -179,6 +179,11 @@ sharp = all("SHARPSHOOTER" in l.award_names() for k in range(50)
             for l in t.results(random.Random(k)) if l.name == "ANN")
 tally.MAX_AWARDS = keep
 check("SHARPSHOOTER: the best accuracy, not the most hits", sharp)
+keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
+spray = all("SPRAY AND PRAY" in l.award_names() for k in range(50)
+            for l in t.results(random.Random(k)) if l.name == "BEN")
+tally.MAX_AWARDS = keep
+check("SPRAY AND PRAY: the worst accuracy, though the most hits (build 212)", spray)
 few = tally.Tally(duel.FFA)
 few.player(0, "ANN")
 few.tick(0.7, {0}, {0})                     # 10 shots, one hit: too few to count

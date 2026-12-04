@@ -40,7 +40,7 @@ SHOT_ON = 0.07              # seconds a pulse laser shot shows as FIRING (game.p
                             # every multiplayer ship has the pulse laser): firing / SHOT_ON is
                             # the shots, near enough (poses come SEND_HZ 15 a second)
 SHARP_SHOTS = 20            # shots to count for SHARPSHOOTER
-SPRAY_MIN = 10.0            # and for SPRAY AND PRAY
+SPRAY_SHOTS = 20            # and for SPRAY AND PRAY (the worst accuracy; build 212)
 FINAL_DELAY = 10.0          # seconds after the last round ends before the full results
 MAX_AWARDS = 2              # awards a player can have (Brian, 2026-12-04: "max 2 per player")
 GHOST_MIN = 30.0            # seconds alive for GHOST
@@ -58,7 +58,7 @@ AWARD_NAMES = ("GRIM REAPER", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET",
                "MARATHON RUNNER")
 AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
              "the most missiles taken", "the most missiles beaten by ECM",
-             "the best laser accuracy", "the most firing for the fewest hits",
+             "the best laser accuracy", "the worst laser accuracy",
              "the longest life", "the most crashes", "the most pirates destroyed",
              "the most flags captured", "the most pirates stopped near the convoy",
              "destroyed a team-mate", "no hits taken", "the fewest kills",
@@ -314,7 +314,7 @@ class Tally:
             (MISSILE_MAGNET, lambda s: s.missiles_taken, lambda s: s.missiles_taken > 0),
             (ECM_WIZARD, lambda s: s.ecm, lambda s: s.ecm > 0),
             (SHARPSHOOTER, lambda s: s.accuracy(), lambda s: s.shots() >= SHARP_SHOTS and s.hits > 0),
-            (SPRAY, lambda s: s.firing - 10.0 * s.hits, lambda s: s.firing >= SPRAY_MIN),
+            (SPRAY, lambda s: -s.accuracy(), lambda s: s.shots() >= SPRAY_SHOTS),
             (SURVIVOR, lambda s: s.longest, lambda s: s.longest > 0),
             (KAMIKAZE, lambda s: s.crashes, lambda s: s.crashes > 0),
             (PIRATE_HUNTER, lambda s: s.pirates, lambda s: s.pirates > 0),
