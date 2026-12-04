@@ -1213,33 +1213,20 @@ def _far(o):
 
 def _draw_field(ctx, g):
     """Every object far to near; a big rock (o.rock_fill) is filled black, hiding what is
-    behind it, only when its box on screen overlaps something already drawn, and only
-    the nearest FILLS_MAX such rocks (or always with SOLID_SHIPS: the Pi's spectator
+    behind it, only when its box on screen overlaps something farther, and only the
+    nearest FILLS_MAX such rocks (or every big rock with SOLID_SHIPS: the Pi's spectator
     and server). Small rocks never fill. Stardust is drawn first, so a speck can show
-    through a rock that had nothing else behind it (plans/MULTIPLAYER_EXTRAS.md 4)."""
+    through a rock that had nothing else behind it (plans/MULTIPLAYER_EXTRAS.md 4).
+    Two passes: the boxes on screen far to near (which big rocks cover something), then
+    the drawing (build 226: the nearest big rocks that cover something, not the nearest
+    big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring)."""
     objs = sorted(g.objs, key=_far)
-    fills = None
-    if not SOLID_SHIPS and FILLS_MAX > 0:
-        n = 0
-        for o in reversed(objs):    # the nearest big rocks on screen, big enough to be lines
-            if o.rock_fill and o.z > INEAR:
-                z = int(o.z)
-                pr = o.bp.isize * IFOCAL // z
-                sx = int(o.x) * IFOCAL // z
-                sy = int(o.y) * IFOCAL // z
-                if (pr >= WIRE_MIN and sx - pr < VIEW_HW and sx + pr > -VIEW_HW
-                        and sy - pr < VIEW_HH and sy + pr > -VIEW_HH):
-                    if fills is None:
-                        fills = []
-                    fills.append(o)
-                    n += 1
-                    if n >= FILLS_MAX:
-                        break
     box = _BOX
     nb = 0
     hw = VIEW_HW
     hh = VIEW_HH
-    for o in objs:
+    fills = None
+    for o in objs:          # pass 1: each object's box on screen (None off it)
         z = int(o.z)
         if z < INEAR:
             continue
@@ -1252,24 +1239,37 @@ def _draw_field(ctx, g):
         y0 = sy - pr
         x1 = sx + pr
         y1 = sy + pr
-        if o.rock_r:
-            solid = SOLID_SHIPS and o.rock_fill
-            if not solid and fills is not None and o in fills:
-                i = 0
-                while i < nb:       # something drawn behind it, under it on screen?
-                    if box[i] < x1 and box[i + 2] > x0 and box[i + 1] < y1 and box[i + 3] > y0:
-                        solid = True
-                        break
-                    i += 4
-            draw_ship(ctx, o, o.rgb, WIRE_MIN, solid)
-        else:
-            _draw_obj(ctx, g, o)
+        if o.rock_fill and not SOLID_SHIPS and FILLS_MAX > 0 and pr >= WIRE_MIN:
+            i = 0
+            while i < nb:       # something farther, under it on screen?
+                if box[i] < x1 and box[i + 2] > x0 and box[i + 1] < y1 and box[i + 3] > y0:
+                    if fills is None:
+                        fills = []
+                    fills.append(o)     # far to near: the last FILLS_MAX are the nearest
+                    if len(fills) > FILLS_MAX:
+                        fills.pop(0)
+                    break
+                i += 4
         if nb < len(box):
             box[nb] = x0
             box[nb + 1] = y0
             box[nb + 2] = x1
             box[nb + 3] = y1
             nb += 4
+    for o in objs:          # pass 2: draw
+        z = int(o.z)
+        if z < INEAR:
+            continue
+        sx = int(o.x) * IFOCAL // z
+        sy = -(int(o.y) * IFOCAL // z)
+        pr = o.bp.isize * IFOCAL // z
+        if sx - pr > hw or sx + pr < -hw or sy - pr > hh or sy + pr < -hh:
+            continue
+        if o.rock_r:
+            solid = (SOLID_SHIPS and o.rock_fill) or (fills is not None and o in fills)
+            draw_ship(ctx, o, o.rgb, WIRE_MIN, solid)
+        else:
+            _draw_obj(ctx, g, o)
 
 
 def _draw_world(ctx, g, station_wire=WIRE_MIN):

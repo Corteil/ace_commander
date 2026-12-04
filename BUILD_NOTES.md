@@ -2744,3 +2744,19 @@ what is now `ace.py` (renamed in build 50).
    Tufty's right of E. The rings on every scanner are a hollow 7 x 7 square in their colour on
    their stick (`cockpit.radar_kind`: "ring", "rock"). No text drawn (the screen reader). Tests:
    test_field (the lamp, the radar). PC only.
+   **Build 226** (2026-12-04, Brian: "the path between the rings should be blocked by rocks so
+   you can't take a direct flight to it"): **the blocker.** `field.make` puts the first large
+   rock, always a lump, within `BLOCK_XY` (100) of the line between the rings and `BLOCK_Z` (300)
+   of the middle; the other three large rocks are placed as before. Every straight line from
+   one ring's disc to the other's crosses the middle within a ring's radius (480) of that line;
+   the large lump's faces are at least 636 from its middle (the game's sphere is 881), so with
+   the offset (141 at worst, diagonally) the rock covers every ring-to-ring line, to the eye as
+   well as to the collision test. Fields differ from build 225's for the same seed (all players
+   on the same build, as always). The fills (`cockpit._draw_field`) now take the nearest
+   `FILLS_MAX` big rocks *that have something behind them*, in two passes (boxes far to near,
+   then drawing); before, the nearest big rocks on screen took the fills, and from a ring the
+   medium rocks at the edges took them all, so blue's ring showed through the blocker. Tests:
+   test_field (the blocker's place over six seeds; 81 ring-to-ring lines through its real faces
+   at three match times; checked to fail with the blocker moved 400 aside). Render:
+   `field_ring_view.png` (from red's ring at blue's). PC only; field.py and cockpit.py compile
+   with mpy-cross 1.28.

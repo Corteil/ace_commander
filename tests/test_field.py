@@ -130,6 +130,47 @@ check("field: the starts and the rings clear of every rock",
       all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in starts + rings for r in f1))
 check("field: the large rocks near the middle", all(abs(r.z) <= field.LARGE_Z for r in f1
                                                      if r.size == field.LARGE))
+
+
+def _inside(rk, t, p):
+    """p (world) inside rock rk's real faces at match time t."""
+    bp = field.blueprints()[rk.shape]
+    m = rk.axes_at(t)
+    d = (p[0] - rk.x, p[1] - rk.y, p[2] - rk.z)
+    q = [(d[0] * m[i] + d[1] * m[i + 1] + d[2] * m[i + 2]) / 16384.0 for i in (0, 3, 6)]
+    for n in bp.normals:
+        if n[0] * q[0] + n[1] * q[1] + n[2] * q[2] > max(n[0] * v[0] + n[1] * v[1] + n[2] * v[2]
+                                                          for v in bp.verts):
+            return False
+    return True
+
+
+def _blocked(rocks, a, b, t):
+    """The straight flight from a to b passes through a rock (its faces), sampled every 40."""
+    n = int(math.dist(a, b) / 40)
+    for i in range(n + 1):
+        p = [a[k] + (b[k] - a[k]) * i / n for k in range(3)]
+        if abs(p[2]) < 1200 and any(_inside(rk, t, p) for rk in rocks[:1]):
+            return True
+    return False
+
+
+blk = True
+rim = [(duel.RING_R * math.cos(k * math.pi / 4), duel.RING_R * math.sin(k * math.pi / 4))
+       for k in range(8)] + [(0, 0)]
+for seed in (1, 1234, 4321, 9999, 40000, 65535):
+    f = field.make(seed)
+    b0 = f[0]
+    if b0.shape != field.LUMP * 3 + field.LARGE or abs(b0.x) > field.BLOCK_XY \
+            or abs(b0.y) > field.BLOCK_XY or abs(b0.z) > field.BLOCK_Z:
+        blk = False
+    for t in (0.0, 17.0, 95.0):
+        for ax, ay in rim:
+            for bx, by in rim:
+                if not _blocked(f, (ax, ay, -duel.RING_Z), (bx, by, duel.RING_Z), t):
+                    blk = False
+check("field: a large lump blocks every straight flight from one ring to the other (build 226)",
+      blk)
 r0 = f1[0]
 a0 = list(r0.axes_at(0.0))
 a1 = list(r0.axes_at(30.0))

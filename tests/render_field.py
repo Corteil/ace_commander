@@ -3,6 +3,7 @@
   field_map.png        the field from above (x across, z up) and from the side (z across,
                        y up): the rocks to scale, the two rings, the starts, the open tubes
   field_red_start.png  the badge's view from red's start, looking at the middle
+  field_ring_view.png  the badge's view from red's ring straight at blue's: the blocker
   field_hide_*.png     a blue ship behind a large rock: fill when behind (the badge), no
                        fills (FILLS_MAX 0), and always solid (the Pi's spectator and server)
   field_close.png      flying close past a large splinter
@@ -179,6 +180,10 @@ def main():
     g, d = arena((-500, 0, -6500), (0, 0, 0))
     carrying(g, d, None)
     frame(g, "field_red_start.png")
+    # in red's ring, looking straight at blue's: the blocker in the way (build 226)
+    g, d = arena((0, 0, -duel.RING_Z), (0, 0, duel.RING_Z))
+    carrying(g, d, None)
+    frame(g, "field_ring_view.png")
     # carrying blue's flag home, past the middle: the flag lamp lit blue
     g, d = arena((300, 200, 1500), (-500, 0, -6500))
     carrying(g, d, 1)
