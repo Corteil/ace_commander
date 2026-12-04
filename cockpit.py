@@ -335,6 +335,10 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         i += 1
 
     col = RED if o.hit > 0 else rgb or COLOUR[o.kind]
+    # close enough that a corner just past the near plane may land thousands of pixels
+    # off the screen, where the badge's ctx wraps round (build 234): lines clipped
+    # (a corner is at most isize from the middle: |px| <= (|x| + isize) * IFOCAL / (z - isize))
+    careful = near or (abs(x) + abs(y) + bp.isize) * IFOCAL >= LIM * (z - bp.isize)
     if bp.parts:    # not convex: its convex parts back to front, each hiding what is behind
         order = []
         for vs, es, hides in bp.parts:
@@ -355,8 +359,11 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
             for e in es:
                 a, b, f1, f2 = edges[e]
                 if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
-                    ctx.move_to(px[a], py[a])
-                    ctx.line_to(px[b], py[b])
+                    if careful:
+                        _line(ctx, px[a], py[a], px[b], py[b])
+                    else:
+                        ctx.move_to(px[a], py[a])
+                        ctx.line_to(px[b], py[b])
             ctx.stroke()
         return True
     if near:
@@ -366,12 +373,73 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         _fill_hull(ctx, range(len(bp.verts)))
     ctx.rgb(*col)
     ctx.begin_path()
-    for a, b, f1, f2 in bp.edges:
-        if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
-            ctx.move_to(px[a], py[a])
-            ctx.line_to(px[b], py[b])
+    if careful:
+        for a, b, f1, f2 in bp.edges:
+            if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
+                _line(ctx, px[a], py[a], px[b], py[b])
+    else:
+        for a, b, f1, f2 in bp.edges:
+            if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
+                ctx.move_to(px[a], py[a])
+                ctx.line_to(px[b], py[b])
     ctx.stroke()
     return True
+
+
+LIM = 2000      # (build 234) the badge's ctx keeps coordinates x 8 in 16 bits (CTX_SUBDIV 8:
+                # about +-4000 pixels from the corner); past that a line wraps round and
+                # crosses the screen. Lines and fills that may go further are clipped to this.
+
+
+def _line(ctx, ax, ay, bx, by):
+    """The line a-b, cut to the square +-LIM (Liang-Barsky) if it goes outside it."""
+    if -LIM < ax < LIM and -LIM < ay < LIM and -LIM < bx < LIM and -LIM < by < LIM:
+        ctx.move_to(ax, ay)
+        ctx.line_to(bx, by)
+        return
+    dx = bx - ax
+    dy = by - ay
+    t0 = 0.0
+    t1 = 1.0
+    for p, q in ((-dx, ax + LIM), (dx, LIM - ax), (-dy, ay + LIM), (dy, LIM - ay)):
+        if p == 0:
+            if q < 0:
+                return
+        else:
+            r = q / p
+            if p < 0:
+                if r > t1:
+                    return
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return
+                if r < t1:
+                    t1 = r
+    ctx.move_to(int(ax + t0 * dx), int(ay + t0 * dy))
+    ctx.line_to(int(ax + t1 * dx), int(ay + t1 * dy))
+
+
+def _clip_poly(pts):
+    """The convex outline pts cut to the square +-LIM (Sutherland-Hodgman)."""
+    for axis, sign in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        out = []
+        n = len(pts)
+        for i in range(n):
+            p = pts[i]
+            q = pts[(i + 1) % n]
+            pin = p[axis] * sign <= LIM
+            qin = q[axis] * sign <= LIM
+            if pin:
+                out.append(p)
+            if pin != qin:
+                t = (sign * LIM - p[axis]) / (q[axis] - p[axis])
+                out.append((int(p[0] + (q[0] - p[0]) * t), int(p[1] + (q[1] - p[1]) * t)))
+        pts = out
+        if len(pts) < 3:
+            return pts
+    return pts
 
 
 def _cut(a, b):
@@ -416,16 +484,14 @@ def _draw_cut(ctx, bp, col, solid):
         if not (vis[f1] or vis[f2]):
             continue
         if ok[a] and ok[b]:
-            ctx.move_to(px[a], py[a])
-            ctx.line_to(px[b], py[b])
+            _line(ctx, px[a], py[a], px[b], py[b])
         elif ok[a] or ok[b]:
             if ok[a]:
                 _cut(a, b)
-                ctx.move_to(px[a], py[a])
+                _line(ctx, px[a], py[a], _CX[0], _CY[0])
             else:
                 _cut(b, a)
-                ctx.move_to(px[b], py[b])
-            ctx.line_to(_CX[0], _CY[0])
+                _line(ctx, px[b], py[b], _CX[0], _CY[0])
     ctx.stroke()
 
 
@@ -463,6 +529,12 @@ def _fill_pts(ctx, pts):
         hull.pop()
     if len(hull) < 3:
         return
+    for x, y in hull:
+        if x <= -LIM or x >= LIM or y <= -LIM or y >= LIM:
+            hull = _clip_poly(hull)      # (build 234: the badge's ctx wraps far out)
+            if len(hull) < 3:
+                return
+            break
     ctx.rgb(0, 0, 0)
     ctx.begin_path()
     ctx.move_to(*hull[-1])

@@ -2888,3 +2888,14 @@ what is now `ace.py` (renamed in build 50).
      60 is no better. Runs vary by 10-20 ms. Brian: "use 40".
    - Tests: test_field (far rocks: no draw_ship, 4 lines each; ROCK_WIRE 0: all through
      draw_ship; a small-looking rock hiding a ship still filled). Renders checked.
+   **Build 234** (2026-12-04, Brian on badge 7c4fad, TEST FIELD: now and then "a rock coloured
+   line across the display"): the badge's ctx keeps coordinates times 8 in 16 bits
+   (`CTX_SUBDIV 8` in the firmware's ctx.h: "max framebuffer width 4095"). A big rock's corner
+   just past the near plane (z 30) lands thousands of pixels out (26,852 seen in the test), wraps
+   round, and its line crosses the screen. The PC's renders never wrap, so no test saw it.
+   `draw_ship` works out per object whether any corner could go past `LIM` (2000):
+   `(|x| + |y| + isize) * IFOCAL >= LIM * (z - isize)`, or a rock cut at the near plane; only then
+   its lines go through `_line` (cut to the square +-LIM, Liang-Barsky), the cut edges too. A
+   fill's outline past it is cut by `_clip_poly` (Sutherland-Hodgman). Far objects keep the plain
+   loop. Tests: test_field (a large rock swept round and past you, turned, wire and solid: nothing
+   past LIM, and with the clipping off it fails; `_line`, `_clip_poly`).

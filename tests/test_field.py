@@ -710,5 +710,52 @@ g, o = rock_game(at=(0, 0, 9000))       # about 23 px: under ROCK_WIRE, but hide
 t = target(g, 30000)
 check("233: a small-looking rock hiding a ship: still filled", draw_count(g) == 1, draw_count(g))
 
+# build 234: a big rock close by: no point handed to ctx past +-LIM (the badge's ctx keeps
+# coordinates x 8 in 16 bits, so a corner just past the near plane, thousands of pixels out,
+# wrapped round into a line across the screen)
+class RecCtx(CountCtx):
+    def __init__(self):
+        CountCtx.__init__(self)
+        self.far = 0
+
+    def _see(self, x, y):
+        self.far = max(self.far, abs(x), abs(y))
+        return self
+
+    def move_to(self, x, y):
+        return self._see(x, y)
+
+    def line_to(self, x, y):
+        self.n_lines += 1
+        return self._see(x, y)
+
+
+worst = 0
+lines_seen = 0
+for zc in range(-900, 3000, 37):
+    for xc in (0.0, 400.0, -900.0, 1500.0, 3000.0):
+        for spin in (0.0, 0.5, 1.1):
+            g, o = rock_game(at=(xc, 200.0, float(zc)))
+            c_, s_ = math.cos(spin), math.sin(spin)
+            o.m[:] = [c_, s_, 0.0, -s_, c_, 0.0, 0.0, 0.0, 1.0]
+            o.mstale = False
+            for solid in (False, True):
+                r = RecCtx()
+                cockpit.VIEW_HW = cockpit.VIEW_HH = 120
+                cockpit.draw_ship(r, o, (1, 1, 1), cockpit.WIRE_MIN, solid)
+                worst = max(worst, r.far)
+                lines_seen += r.n_lines
+check("234: a rock close by: nothing past +-LIM handed to ctx", worst <= cockpit.LIM, worst)
+check("234: ... and its lines still drawn", lines_seen > 1000, lines_seen)
+a = RecCtx()
+cockpit._line(a, -5000, 0, 5000, 0)
+check("234: _line cuts a long line to the square", a.far == cockpit.LIM and a.n_lines == 1, a.far)
+a = RecCtx()
+cockpit._line(a, 5000, 5000, 6000, 3000)
+check("234: _line: a line wholly outside: nothing", a.n_lines == 0)
+check("234: _clip_poly cuts a big triangle to the square",
+      max(max(abs(x), abs(y)) for x, y in cockpit._clip_poly([(-9000, -50), (9000, -50), (0, 9000)]))
+      <= cockpit.LIM)
+
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)
