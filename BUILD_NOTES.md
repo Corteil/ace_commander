@@ -2537,3 +2537,14 @@ what is now `ace.py` (renamed in build 50).
    - MOSTLY HARMLESS goes to the longest time alive with no kills and no deaths; it went to the
      shortest.
    - Tests: test_pi_tally (the runner-up, ties either way, MOSTLY HARMLESS). PC only.
+   **Build 211** (2026-12-04, Brian: "most wanted change to the grim reaper, mostly harmless
+   should be awarded to the player lowest numbers of kills during the match. Sharp shooter should
+   be based on accuracy"): server only, `hosts/pi/tally.py`.
+   - MOST WANTED is GRIM REAPER (`GRIM_REAPER`, still bit 0 of Build B's mask).
+   - MOSTLY HARMLESS: the fewest kills, deaths or not (a tie at random); replaces build 210's rule.
+   - SHARPSHOOTER: accuracy, laser hits (players and pirates) for each shot, at least
+     `SHARP_SHOTS` (20) shots. The pose carries only a FIRING flag, so the shots are worked out:
+     every multiplayer ship has the pulse laser, whose shot shows as FIRING for 0.07 s
+     (`SHOT_ON`, game.py's beam), so shots = firing seconds / 0.07. Near enough at 15 poses a
+     second; an exact count would need a shot counter in the pose (envelope change: Build B).
+   - Tests: test_pi_tally (GRIM REAPER, MOSTLY HARMLESS, shots, accuracy, too few shots). PC only.

@@ -76,12 +76,12 @@ the one they came closest to:
 
 | Award | For |
 |---|---|
-| MOST WANTED | The most kills |
+| GRIM REAPER | The most kills (was MOST WANTED; build 211) |
 | SITTING DUCK | Destroyed the most while flying slowly or standing still |
 | CANNON FODDER | The most deaths |
 | MISSILE MAGNET | The most missiles taken (hit or not) |
 | ECM WIZARD | The most missiles beaten with ECM |
-| SHARPSHOOTER | The best laser accuracy (at least 20 shots) |
+| SHARPSHOOTER | The best laser accuracy, hits for each shot (at least 20 shots; build 211) |
 | SPRAY AND PRAY | The worst laser accuracy (the most shots) |
 | SURVIVOR | The longest life without being destroyed |
 | KAMIKAZE | The most crashes (rams, the sun, the station) |
@@ -90,7 +90,7 @@ the one they came closest to:
 | GUARDIAN | The most damage stopped near the convoy or station (defenders) |
 | TRAITOR | Destroyed a team-mate |
 | GHOST | No hits taken |
-| MOSTLY HARMLESS | The longest alive with no kills and no deaths (build 210) |
+| MOSTLY HARMLESS | The fewest kills (build 211) |
 | SLOTH | The lowest average speed (Brian, 2026-12-04) |
 | MARATHON RUNNER | The furthest flown (Brian, 2026-12-04) |
 

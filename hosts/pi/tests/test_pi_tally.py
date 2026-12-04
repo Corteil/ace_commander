@@ -55,14 +55,14 @@ check("a rating from points a minute", a.rating() == 8 and tally.RANK_NAMES[a.ra
 lines = t.results()
 check("results: the highest score first", [l.name for l in lines][0] == "ANN", [l.name for l in lines])
 aw = ever(t)
-check("MOST WANTED to the most kills (when picked)", "MOST WANTED" in aw["ANN"], aw)
+check("GRIM REAPER to the most kills (when picked)", "GRIM REAPER" in aw["ANN"], aw)
 check("CANNON FODDER to the most deaths", "CANNON FODDER" in aw["BEN"], aw)
 check("SITTING DUCK to the one destroyed standing still", "SITTING DUCK" in aw["CAT"], aw)
 check("KAMIKAZE to the crash", "KAMIKAZE" in aw["DAN"], aw)
 check("MISSILE MAGNET and ECM WIZARD", "MISSILE MAGNET" in aw["ANN"] and "ECM WIZARD" in aw["ANN"], aw)
 check("SHARPSHOOTER: the best hit rate", "SHARPSHOOTER" in aw["ANN"], aw)
 check("SPRAY AND PRAY: firing, few hits", "SPRAY AND PRAY" in aw["BEN"], aw)
-check("an award only to who earned it most", "MOST WANTED" not in aw["BEN"] | aw["CAT"] | aw["DAN"]
+check("an award only to who earned it most", "GRIM REAPER" not in aw["BEN"] | aw["CAT"] | aw["DAN"]
       and "KAMIKAZE" not in aw["ANN"] | aw["BEN"] | aw["CAT"], aw)
 for k in range(50):
     one = t.results(random.Random(k))
@@ -107,7 +107,7 @@ t.player(0, "ANN")
 t.player(1, "BEN")
 t.tick(60.0, {0, 1}, set())
 for _ in range(3):
-    t.kill(1, 0, speed=30)                  # ANN: MOST WANTED; BEN: CANNON FODDER, SITTING DUCK?
+    t.kill(1, 0, speed=30)                  # ANN: GRIM REAPER; BEN: CANNON FODDER, SITTING DUCK?
 t.kill(0, 1, speed=2)                       # BEN gets one back, ANN sitting still
 t.missile(1, ("p", 0))
 t.missile(0, ("p", 1))
@@ -119,10 +119,10 @@ for k in range(300):
     assert all(len(v) <= tally.MAX_AWARDS for v in got.values()), got
     # every award both qualify for is given to someone while either has room
     if len(got["ANN"]) < tally.MAX_AWARDS or len(got["BEN"]) < tally.MAX_AWARDS:
-        both = {"MOST WANTED", "CANNON FODDER", "MISSILE MAGNET", "SITTING DUCK", "SURVIVOR"}
+        both = {"GRIM REAPER", "CANNON FODDER", "MISSILE MAGNET", "SITTING DUCK", "SURVIVOR"}
         given = set(got["ANN"]) | set(got["BEN"])
         assert len(given) == len(got["ANN"]) + len(got["BEN"]), got
-    if "MOST WANTED" in got["BEN"]:
+    if "GRIM REAPER" in got["BEN"]:
         passed += 1                         # ANN was full, so BEN (1 kill) took it
 check("an award passes to the runner-up when the winner is full", passed > 0, passed)
 
@@ -137,25 +137,55 @@ t.end()
 wins = {"ANN": 0, "BEN": 0}
 for k in range(200):
     for l in t.results(random.Random(k)):
-        if "MOST WANTED" in l.award_names():
+        if "GRIM REAPER" in l.award_names():
             wins[l.name] += 1
 check("a tie: either can win", wins["ANN"] > 20 and wins["BEN"] > 20, wins)
 
-# MOSTLY HARMLESS: the longest alive with no kills and no deaths
+# build 211: MOSTLY HARMLESS to the fewest kills; SHARPSHOOTER on accuracy
 t = tally.Tally(duel.FFA)
-for s, n in enumerate(("ANN", "BEN", "CAT")):
-    t.player(s, n)
-t.tick(20.0, {0, 1, 2}, set())
-t.tick(100.0, {0, 1}, set())                # CAT joined late / left early
+for s_, n in enumerate(("ANN", "BEN", "CAT")):
+    t.player(s_, n)
+t.tick(60.0, {0, 1, 2}, set())
+t.kill(1, 0)
+t.kill(2, 0)
+t.kill(0, 1)                                # ANN 2 kills, BEN 1, CAT none (and a death)
 t.end()
 keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99   # (no limit: who ranks first wins)
-mh = set()
-for k in range(100):
-    got = [l.name for l in t.results(random.Random(k)) if "MOSTLY HARMLESS" in l.award_names()]
-    mh.update(n for n in got if n != "CAT")
-    assert {"ANN", "BEN"} & set(got), got   # (CAT only as the award it came closest to)
+every = {"ANN": None, "BEN": None, "CAT": None}  # the awards someone always gets
+for k in range(100):                        # (others may get one as their closest)
+    for l in t.results(random.Random(k)):
+        got = set(l.award_names())
+        every[l.name] = got if every[l.name] is None else every[l.name] & got
 tally.MAX_AWARDS = keep
-check("MOSTLY HARMLESS: the longest alive (a tie at random), not the shortest", mh == {"ANN", "BEN"}, mh)
+check("MOSTLY HARMLESS: the fewest kills (deaths don't matter)", "MOSTLY HARMLESS" in every["CAT"], every)
+check("GRIM REAPER: the most kills", "GRIM REAPER" in every["ANN"], every)
+
+t = tally.Tally(duel.FFA)
+t.player(0, "ANN")
+t.player(1, "BEN")
+t.tick(2.8, {0, 1}, {0, 1})                 # both fire 2.8 s: 40 shots each
+t.tick(60.0, {0, 1}, {1})                   # BEN fires on, a minute more: 857 more shots
+for _ in range(30):
+    t.hit(1, 0)                             # ANN: 30 hits from 40 shots
+for _ in range(100):
+    t.hit(0, 1)                             # BEN: more hits, far more shots
+t.end()
+a, b = t.stats[0], t.stats[1]
+check("shots worked out from the firing time", abs(a.shots() - 40) < 0.5, a.shots())
+check("accuracy: hits for each shot", abs(a.accuracy() - 0.75) < 0.01 and b.accuracy() < 0.15,
+      (a.accuracy(), b.accuracy()))
+keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
+sharp = all("SHARPSHOOTER" in l.award_names() for k in range(50)
+            for l in t.results(random.Random(k)) if l.name == "ANN")
+tally.MAX_AWARDS = keep
+check("SHARPSHOOTER: the best accuracy, not the most hits", sharp)
+few = tally.Tally(duel.FFA)
+few.player(0, "ANN")
+few.tick(0.7, {0}, {0})                     # 10 shots, one hit: too few to count
+few.hit(1, 0)
+few.end()
+check("SHARPSHOOTER needs SHARP_SHOTS shots", not any("SHARPSHOOTER" in l.award_names()
+                                                       for l in few.results(random.Random(1))))
 
 # Capture Flag: a flag taken, then brought home
 t = tally.Tally(duel.CTF)
