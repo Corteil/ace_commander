@@ -123,6 +123,7 @@ PULL = 250.0               # B: how fast the station's tractor beam draws you in
 PULL_TURN = 0.8            # B: how fast it turns its slot to face you, radians a second
 STATION_HIT = 15.0         # a crash does this much damage, plus 1.5 for each unit of speed
 BOUNCE = 300.0             # and leaves you this much further out than where you touched
+SOLID_BOUNCE = 120.0       # off something solid (the convoy, build 223): this much clear
 STATION_SPIN = 0.25        # radians per second, about the station's nose
 VIEW_NAMES = ("FRONT", "REAR", "LEFT", "RIGHT")     # the four space views (Elite's VIEW 0-3)
 DUST_MID = 800          # the stardust field's middle, for the views to the side and back (see Game.view_dust)
@@ -595,6 +596,8 @@ class Obj:
         self.beam_rgb = None    # and its laser's colour (duel.py: chosen), else enemy orange
         self.label = None       # and their name, drawn under it
         self.ram_t = 0.0        # another player's ship: no ramming damage again until 0
+        self.box = None         # solid (build 223, the convoy): its box in its own axes,
+                                # (x0, x1, y0, y1, z0, z1, reach): bounced off, never flown through
         self.ghost = False      # a missile at another player: shown only, their game decides
         self.net_id = 0         # a missile to or from another player: its number (duel.py)
         self.ecmed = False      # an enemy missile destroyed by your ECM
@@ -2313,12 +2316,57 @@ class Game:
             self.booms.pop(0)
         self.booms.append(Boom(x, y, z, n, 350.0))
 
+    def nudge(self, dx, dy, dz):
+        """Move you by (dx, dy, dz), in your own axes, in the shared world (set_anchor):
+        everything else the other way (build 223: bounced off the convoy)."""
+        a = self.anchor
+        if a is not None:
+            a.x -= dx
+            a.y -= dy
+            a.z -= dz
+        for o in self.objs:
+            o.x -= dx
+            o.y -= dy
+            o.z -= dz
+
+    def _solid(self, o):
+        """o is solid (o.box): if you are inside its box (and your size), out the nearest
+        way and hurt (once a RAM_AGAIN). True if you touched it."""
+        b = o.box
+        r = b[6]
+        if abs(o.x) > r or abs(o.y) > r or abs(o.z) > r:
+            return False
+        m = o.m
+        lx = -(o.x * m[0] + o.y * m[1] + o.z * m[2])    # you, in its axes
+        ly = -(o.x * m[3] + o.y * m[4] + o.z * m[5])
+        lz = -(o.x * m[6] + o.y * m[7] + o.z * m[8])
+        best = None
+        for i, v in ((0, lx), (1, ly), (2, lz)):
+            lo = b[2 * i] - PLAYER_R
+            hi = b[2 * i + 1] + PLAYER_R
+            if v <= lo or v >= hi:
+                return False
+            out = (lo - v, i) if v - lo < hi - v else (hi - v, i)
+            if best is None or abs(out[0]) < abs(best[0]):
+                best = out
+        k, i = best[0] + (SOLID_BOUNCE if best[0] > 0 else -SOLID_BOUNCE), best[1]
+        self.nudge(m[3 * i] * k, m[3 * i + 1] * k, m[3 * i + 2] * k)
+        if o.ram_t <= 0:
+            o.ram_t = RAM_AGAIN
+            self.sfx("crash")
+            self._hurt(10.0 + self.speed * 0.5)
+            self.speed *= 0.4
+        return True
+
     def _collide(self):
         for o in self.objs:
             if o.dead or o.kind == "missile" or o.kind == "pmissile":
                 continue
             if o.kind == "mark":
                 continue        # a ring or a marker (duel.py): flown through
+            if o.box is not None:
+                self._solid(o)  # the convoy (build 223): out of it, never through
+                continue
             if o.ram_t > 0 and o.kind in NET_KINDS:
                 continue        # just rammed: not again every frame
             r = o.bp.crash_r    # (a whole number: no floats a frame)

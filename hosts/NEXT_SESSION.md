@@ -1,4 +1,4 @@
-# Handover for the next session (updated 2026-12-04)
+# Handover for the next session (updated 2026-12-04, after build 223)
 
 Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
 BUILD_NOTES.md.
@@ -8,29 +8,29 @@ BUILD_NOTES.md.
 ## Where things stand
 - **Released:** v0.11.0 (2026-12-03), builds up to 207: the badge app on the `release` branch,
   with the Pi and Tufty zips, the key guide and the pad guide attached to the GitHub release.
-- **On main since then** (PRs #102-#107, 2026-12-04):
+- **On main since then** (PRs #102-#109, 2026-12-04):
   - Builds 208-214: the server's results and awards (server only, `hosts/pi/tally.py`,
-    `results_pane.py`). 18 awards, at most 2 each. An award passes to the runner-up when the
-    winner has 2, and ties are picked at random. SHARPSHOOTER, SPRAY AND PRAY and CAN'T HIT A BARN
-    DOOR use laser accuracy, with shots estimated from firing time (0.07 s a pulse-laser shot).
-  - Builds 215-218: the end screens. **These change the badge app** (`duel.py`, `cockpit.py`), but
-    no packets, so older badges can still play.
-    - "WIN" / "WINS" on the end screen, "WON" in the lobby afterwards.
-    - The rounds in words: "2 OF 3 ROUNDS", "2 ROUNDS TO 1", "1 ROUND EACH". No ROUND 1 OF 1.
-    - Each player's tallies, "ROUND: KILLS 1  DEATHS 2" and "GAME: KILLS 3  DEATHS 4".
-    - "NEMESIS: CAT (2)": the player who destroyed you most this game. Real players only, and
-      only in player against player modes.
-    - The server's tables have ROUND / GAME columns and a NEMESIS column.
-    - The server's final results darken the whole window.
+    `results_pane.py`). 18 awards, at most 2 each, passed to the runner-up, ties at random.
+  - Builds 215-218: the end screens with each player's round and game tallies and their nemesis
+    (badge app: `duel.py`, `cockpit.py`).
+  - **Build B, builds 219-222 (envelope 0xA4: every device must be updated together, older
+    ones show UPDATE REQUIRED; older replays can't be played):**
+    - 219: FRIENDLY FIRE on the HOSTING / SETUP page (bit 128 of the team set-up byte).
+    - 220: the laser shots counted in bits 2-4 of the pose's flags; exact accuracy awards.
+    - 221: RESULTS from the server at a game's end, and the YOUR RESULTS page after the game over
+      screen (`awards.py`, new).
+    - 222: win / lose / draw tunes on the game over screen (`sfx.TUNES`, our own melodies).
+- **Build C, build 223** (PR #110; the convoy; also under 0xA4): CONVOY
+  EASY / NORMAL / HARD (9000 / 4500 / 2250), PIRATES MAX 2-8, escorts in a V, each wave's first
+  half from ahead and the rest 5 s later from any side, the convoy solid (players and pirates
+  bounce off). One more byte at the end of HELLO / START.
 - **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop
   shortcuts "AC: Play" and "AC: Server / Watch". The README has the curl line.
-- **Tests:** caught up with builds 202-203 and run on the Pi with the Elite files (PR #99).
-  `python3 tests/run_all.py` takes about 20 s. In a cloud session, without the Elite files, the
-  tests that need them fail: test_game, app, commander, galaxy, market, equipment, shipyard,
-  find, equip_effects, describe, missions, and part of leds.
-- Nothing is open on GitHub. The branch `claude/ace-commander-menu-design-e5z4r0` is the same as
-  main.
+- **Tests:** `python3 tests/run_all.py` takes about 20 s. In a cloud session, without the Elite
+  files, the tests that need them fail: test_game, app, commander, galaxy, market, equipment,
+  shipyard, find, equip_effects, describe, missions, and part of leds. test_game hasn't run
+  since build 223 changed `Game._collide` (the solid box): run it on the Pi first.
 
 ## Confirmed (2026-12-03)
 Brian tested builds 201-207 on badge 7c4fad and the Pi, with no errors in the log. That
@@ -38,59 +38,36 @@ included a three-round duel with the Pi as host. `MISSILE_RANGE` stays at 10,000
 Player against player on the Pis "works great". See BUILD_NOTES build 203.
 
 ## Not yet tried with real players
-- **Builds 215-218 on the badges** (with Brian's OK to copy). Run a two- or three-round free for
-  all, then a one-round game. Check:
-  - The end screens fit the round screen: up to seven lines, lifted and closer together
-    (`cockpit.draw_duel_over`). Look at both the winner's and the loser's screens.
-  - The tallies are right after each round, and the GAME line adds up across rounds.
-  - The nemesis is right, including a tie (it goes to the latest killer).
-  - Co-op shows no nemesis. A raid does.
-  - The Pi's Elite layout and the Tufty show the same lines.
-- **The server's results with real players** (builds 208-218). Run a server game:
-  `run.py --spectate --bridge` with badges, and `--duel` for computers. Check:
-  - Each round's table: this round's and the game's kills and deaths, and the nemesis.
-  - 10 s after the last round (`tally.FINAL_DELAY`) the full table comes: score, rating, K/D,
-    nemesis, the kill table, and at most 2 awards each.
-  - The table then shows in the lobby until any key is pressed.
-  - Whether the accuracy estimate looks right. It only knows how long each player fired, not
-    how many shots.
-  - Ask Brian whether the awards, the points (`PTS_*`) and the ratings (`RATE`) feel right.
-- **Release:** the badge app has changed since 0.11.0 (builds 215-218), so these need a release
-  once they've been checked.
+Nothing since build 214 has run on a badge, the Pi or the Tufty. All of it needs every device
+updated at once (0xA4). With Brian's OK to copy:
+- **The end screens (215-218):** a two- or three-round free for all, then a one-round game. Do
+  the up to seven lines fit the round screen (`cockpit.draw_duel_over`)? Are the ROUND / GAME
+  tallies and the nemesis right (a tie goes to the latest killer)? Co-op shows no nemesis.
+- **FRIENDLY FIRE (219):** a TEAMS game with it ON: a team-mate can be locked and hit; OFF as before.
+- **The shots (220) and RESULTS (221)** in a server game (`run.py --spectate --bridge`, `--duel`
+  for computers): the accuracy awards look right; each player's YOUR RESULTS page after the game
+  over screen (rating, score, kills, deaths, awards), C or 15 s to the lobby; the server's tables.
+- **The tunes (222):** through the badge's I2S amp and the Tufty's buzzer (only heard on a PC:
+  the WAVs were in `build/tunes/`, made with `i2s_sound.Synth.render`; ask Brian how they sound).
+- **The convoy (223):** the V at the start and after being destroyed; waves from ahead then round
+  about; bumping the convoy (pushed out, hurt, never through); the frame rate with the convoy in
+  view (one more box test a frame); whether NORMAL's 4500 and PIRATES MAX feel right.
+- Ask Brian whether the awards, the points (`PTS_*`) and the ratings (`RATE`) feel right.
+- **Release:** 0.12.0 once these are checked (every badge updated: 0xA4).
 - **Replays** with a real match: how big a 5-minute `.acr` is (the PC test measured about 3 KB a
   second for four players), whether E's MP4 plays, and whether the results pane shows in a
   replay.
 
 ## Next: the multiplayer extras plan (`plans/MULTIPLAYER_EXTRAS.md`)
-Build A (the server's results) is done as builds 208-214 (and the tables, 215-218). Still to build, in order:
-1. **Build B (envelope 0xA4, every device):**
-   - RESULTS sent to every player, who see their own line on the result screen: rating, kills,
-     deaths, then their awards.
-   - Victory and defeat tunes, our own melodies, through `sfx.py` / `i2s_sound.Synth`.
-   - The FRIENDLY FIRE switch on the HOSTING page, in `teamopt` bit 128.
-   - The awards are picked on the server at random; RESULTS must send that pick, not work it
-     out again on each device. 18 awards since build 214, so it needs a 32-bit mask (the plan
-     says so).
-   - A shot counter in the pose would make the accuracy awards exact (they estimate shots
-     from firing time now).
-   - The players' screens already show their own kills, deaths and nemesis (build 217). RESULTS
-     adds the rating and awards.
-2. **Build C, the convoy:**
-   - Its energy as a HOSTING choice, EASY / NORMAL / HARD (NORMAL is 4500).
-   - Escorts start in formation, facing the station.
-   - Pirates come from ahead and grow to PIRATES MAX.
-   - The convoy is solid: pirates and players bounce off it.
-3. **Build D, Capture Flag:**
-   - Nine indestructible asteroids, the field built from a seed in START.
-   - Lasers and missiles are stopped by the rocks.
+Builds A (208-214), B (219-222) and C (223) are done. Still to build:
+1. **Build D, Capture Flag:**
+   - Nine indestructible asteroids (three sizes, three designs), the field built from a seed in
+     START (can go under 0xA4 while no device has it).
+   - Lasers and missiles are stopped by the rocks; ramming one bounces (`Obj.box` / `Game._solid`
+     from build 223 may do for the big ones).
    - The flag lamp, and bigger rings on the radar.
-   - Then measure solid rocks on the badge and decide.
-4. Then a release with every badge updated: older ones show UPDATE REQUIRED.
-
-These questions from the plan were still open when it was written. Check with Brian:
-- **Formation** for more than four escorts.
-- **The award list:** gone through with Brian on 2026-12-04 (builds 210-214).
-- **The convoy's EASY / HARD energy:** 9000 and 2250 to start?
+   - Then measure solid rocks on the badge and decide how they're drawn (Brian).
+2. Then a release with every badge updated: older ones show UPDATE REQUIRED.
 
 ## Still open from before
 - Build 195 (fake pilots not clumping) hasn't been watched with a badge. Build 200 (the ECM
@@ -109,7 +86,7 @@ These questions from the plan were still open when it was written. Check with Br
 - A spectator view setting per pane (today one V switches every pane), if Brian wants it.
 
 ## Questions for Brian at the start
-- OK to copy builds 215-218 to the badges (and the Tufty) to try the end screens?
-- Try the server's results with real players first, or go straight on to Build B?
-- Release 0.12.0 once the end screens are checked?
-- The open questions in the plan above.
+- OK to copy builds 215-223 to the badges (and the Tufty) to try them?
+- How do the tunes sound? Any changes?
+- Should a team kill with FRIENDLY FIRE on cost a point (today it scores nothing)?
+- Build D next, or test and release 0.12.0 first?

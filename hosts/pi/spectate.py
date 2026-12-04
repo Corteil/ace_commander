@@ -437,7 +437,7 @@ class Spectator:
 
     def _hear_hello(self, hid, kind, msg):
         (_, _, role, colour, mode, target, name, ids, pref, opts,
-         teams, opts2, dcol, topt, rounds, laser) = struct.unpack_from(duel.FMT, msg, 0)
+         teams, opts2, dcol, topt, rounds, laser, _copt) = struct.unpack_from(duel.FMT, msg, 0)
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)

@@ -360,6 +360,10 @@ check("coop: the other player is a friend", kind(M.g[0], "player")[0].friend)
 check("coop: the convoy can't be hit by its defenders", M.g[0]._pick(5.0) is not ch[0])
 check("coop: HUD", M.d[1].hud()[0][0].startswith("CONVOY 100%"), str(M.d[1].hud()))
 M.fly(int(duel.WAVE_FIRST / DT) + 5)
+check("coop: a wave's first half comes from ahead (build 223)", len(kind(M.g[0], "ship")) == 1
+      and all(world_of(M.g[0], o)[2] > duel.convoy_z(M.d[0].mtime) + 4000 for o in kind(M.g[0], "ship")),
+      str([world_of(M.g[0], o) for o in kind(M.g[0], "ship")]))
+M.fly(int(duel.FLANK_DELAY / DT) + 5)
 pir = kind(M.g[0], "ship")
 seen = kind(M.g[1], "npc")
 check("coop: pirates come (the host's game flies them)", len(pir) >= 2, str(len(pir)))
@@ -395,7 +399,7 @@ check("coop: the host's pirates hurt the guest", M.g[1].hull + M.g[1].shield < h
 for o in pir:
     o.prey = None
     o.net_prey = None
-M.fly(int(1 / DT))
+M.fly(int(3 / DT))          # (one breaking away from the solid convoy picks after: build 223)
 targets = set(o.net_prey for o in pir if not o.dead)
 check("coop: the pirates pick for themselves", targets and None not in targets and targets <= {"c", 0, 1},
       str(targets))
@@ -409,7 +413,8 @@ check("coop: the host back, by the convoy", not M.g[0].over and
 check("coop: its pirates kept", all(o in M.g[0].objs or o.dead for o in pir))
 # the convoy destroyed: CONVOY LOST
 c = kind(M.g[0], "convoy")[0]
-M.d[1].npc_laser([o for o in kind(M.g[1], "npc") if o.net_id == 0][0], 99999.0)
+for _ in range(3):          # (a hit carries 4096 at most: the convoy has 4500, build 223)
+    M.d[1].npc_laser([o for o in kind(M.g[1], "npc") if o.net_id == 0][0], 99999.0)
 M.fly(3)
 check("coop: a friend's hits don't reach the convoy... but the host's game would take them",
       c.dead and M.d[0].result == 2)
@@ -423,6 +428,83 @@ M.d[0].mtime = duel.CONVOY_TIME - 0.1
 M.fly(5)
 check("coop: the convoy arrives: CONVOY ARRIVED, YOU WIN", M.d[0].result == 1
       and [l[0] for l in M.d[0].over_lines()][:2] == ["CONVOY ARRIVED", "YOU WIN"])
+
+# ---- build 223: the convoy's V, its settings, growing waves, the solid convoy ---------------
+poses = [duel.spawn_pose(duel.COOP, k) for k in range(6)]
+cz = duel.convoy_z(0)
+check("V: the escorts left, right, left... each pair further back and out",
+      [p_[0] < 0 for p_ in poses] == [True, False] * 3
+      and all(abs(poses[k + 2][0]) > abs(poses[k][0]) and poses[k + 2][2] < poses[k][2] for k in range(4))
+      and all(abs(poses[k][0]) == abs(poses[k + 1][0]) and poses[k][2] == poses[k + 1][2] for k in (0, 2, 4)),
+      str([p_[:3] for p_ in poses]))
+check("V: level with the convoy, behind it, facing the way it goes",
+      all(p_[1] == 0.0 and p_[2] < cz and p_[3][6:9] == [0.0, 0.0, 1.0] for p_ in poses))
+box = duel.solid_box(duel.convoy_blueprint())
+check("V: none inside the convoy (and a ship's size)",
+      all(abs(p_[0]) > box[1] + 200 for p_ in poses), str(box))
+check("V: comes back in place wherever the convoy is", duel.spawn_pose(duel.COOP, 1, 60.0)[2]
+      - duel.spawn_pose(duel.COOP, 1, 0.0)[2] == duel.convoy_z(60.0) - cz)
+
+
+def hard(h):
+    h.step_convoy(1)        # NORMAL -> HARD
+    h.step_pmax(-1)         # 6 -> 4
+
+
+M = Match(duel.COOP, 3, seed=31, setup=hard)
+M.fly(5)
+check("convoy setting: everyone has HARD and PIRATES MAX 4",
+      all(d_.convoy_level == 2 and d_.pirates_max() == 4 for d_ in M.d))
+check("convoy setting: HARD's energy", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGIES[2])
+h = M.d[0]
+sizes = []
+for w in range(4):          # each wave: one a player, then one more, up to PIRATES MAX
+    for o in list(h.npcs.values()):
+        o.dead = True
+        M.g[0].objs.remove(o)
+    h.npcs.clear()
+    h._spawn_pirates(M.g[0])
+    lead = len(h.npcs)
+    h._flankers(M.g[0])
+    sizes.append((lead, len(h.npcs)))
+check("waves: 3 players: 3, then 4, 4, 4 (MAX 4); the first half from ahead",
+      sizes == [(2, 3), (2, 4), (2, 4), (2, 4)], str(sizes))
+ways = [world_of(M.g[0], o) for o in h.npcs.values()]
+cz = duel.convoy_z(h.mtime, h.guard_time())
+check("waves: the lead from ahead, the rest from round about",
+      sum(1 for w_ in ways if w_[2] > cz + 4000) >= 2, str(ways))
+c = kind(M.g[0], "convoy")[0]
+check("solid: the convoy has a box, the guests' copies too", c.box is not None
+      and [o for o in kind(M.g[1], "npc") if o.net_id == 0][0].box is not None)
+# a pirate right inside it: put out, and it breaks away
+p_ = list(h.npcs.values())[0]
+p_.x, p_.y, p_.z = c.x, c.y, c.z
+p_.ram_t = 0.0
+e0 = p_.energy
+h._solid_convoy(M.g[0], c)
+m = c.m
+loc = [(p_.x - c.x) * m[3 * i] + (p_.y - c.y) * m[3 * i + 1] + (p_.z - c.z) * m[3 * i + 2] for i in range(3)]
+check("solid: a pirate inside is put out of the box", any(loc[i] < box[2 * i] - p_.bp.crash_r
+                                                           or loc[i] > box[2 * i + 1] + p_.bp.crash_r
+                                                           for i in range(3)), str(loc))
+check("solid: and is hurt a little and breaks away", e0 > p_.energy >= e0 - 40 and p_.state == "break")
+# a guest flies into it: bounced out, hurt, never inside
+g1 = M.g[1]
+cg = [o for o in kind(g1, "npc") if o.net_id == 0][0]
+x, y, z = world_of(g1, cg)
+g1.set_anchor(x, y, z - 600.0, [1, 0, 0, 0, 1, 0, 0, 0, 1])
+M.fly(2)
+hurt = g1.hull + g1.shield
+inside = 0
+for _ in range(int(3 / DT)):
+    M.fly(1, {1: (0.0, 0.0, 1.0, False, False)})
+    cg_ = cg
+    mm = cg_.m
+    l_ = [-(cg_.x * mm[3 * i] + cg_.y * mm[3 * i + 1] + cg_.z * mm[3 * i + 2]) for i in range(3)]
+    if all(box[2 * i] < l_[i] < box[2 * i + 1] for i in range(3)):
+        inside += 1
+check("solid: a player flying at it never gets inside", inside == 0, inside)
+check("solid: the bump hurts", g1.hull + g1.shield < hurt and g1.msg != "", "%.0f %.0f" % (hurt, g1.hull + g1.shield))
 
 # ---- the convoy raid: red defends, blue raids ----------------------------------------------
 M = Match(duel.RAID, 2, seed=7)
@@ -596,19 +678,19 @@ M = Match(duel.RAID, 2, seed=11, pirates=False)
 check("raid: the guest heard PIRATES OFF", not M.d[1].pirates and not M.d[0].pirates)
 M.fly(int((duel.WAVE_FIRST + 2) / DT))
 check("raid, no pirates: none come", kind(M.g[0], "ship") == [] and [o for o in kind(M.g[1], "npc") if o.net_id] == [])
-check("raid 1 v 1: the convoy's energy as usual", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGY)
+check("raid 1 v 1: the convoy's energy as usual", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGIES[1])
 check("raid 1 v 1: defender back in 3 s, raider in 5", M.d[0].respawn_time() == duel.DEFEND_RESPAWN
       and M.d[1].respawn_time() == duel.RESPAWN)
 M = Match(duel.RAID, 4, seed=12, teams=(0, 1, 1, 1))
 check("raid 1 v 3: everyone has the teams", all(d_.teams[:4] == [0, 1, 1, 1] for d_ in M.d))
-check("raid 1 v 3: the convoy three times as tough", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGY * 3)
+check("raid 1 v 3: the convoy three times as tough", kind(M.g[0], "convoy")[0].max_energy == duel.CONVOY_ENERGIES[1] * 3)
 check("raid 1 v 3: raiders wait 5 + 2 x 2 s", M.d[2].respawn_time() == duel.RESPAWN + 2 * duel.RAID_EXTRA_RESPAWN)
 check("raid 1 v 3: the three raiders start apart, ahead", all(wpos(g_)[2] > duel.convoy_z(0) + 5000 for g_ in M.g[1:])
       and min(math.dist(wpos(a_), wpos(b_)) for a_, b_ in ((M.g[1], M.g[2]), (M.g[2], M.g[3]), (M.g[1], M.g[3]))) > 1000)
 M.fly(int((duel.WAVE_FIRST + 2) / DT))
 check("raid 1 v 3: no pirates join the raiders", kind(M.g[0], "ship") == [])
 M = Match(duel.RAID, 3, seed=13, teams=(0, 0, 1))
-M.fly(int((duel.WAVE_FIRST + 2) / DT))
+M.fly(int((duel.WAVE_FIRST + duel.FLANK_DELAY + 2) / DT))
 check("raid 2 v 1: a wave of 2 pirates on the raider's side", len(kind(M.g[0], "ship")) == 2,
       str(len(kind(M.g[0], "ship"))))
 check("raid 2 v 1: both defenders by the convoy", all(wpos(g_)[2] < duel.convoy_z(M.d[0].mtime) for g_ in M.g[:2]))

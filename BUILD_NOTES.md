@@ -2658,3 +2658,34 @@ what is now `ace.py` (renamed in build 50).
    badge-hosted too. test_sound allows the tunes 4 s (the effects 2 s). Tests: test_multiplayer
    (who plays which, once; by team; a draw), test_sound. Heard only on a PC (rendered with
    `i2s_sound.Synth.render`); not on the badge's I2S amp or the Tufty's buzzer yet.
+   **Build 223** (2026-12-04, Build C, `plans/MULTIPLAYER_EXTRAS.md` section 3; Brian: "formation
+   should be a v shape like how birds fly long distances. Pirates can come from different
+   directions after first contact of the start of the wave. Energy looks good"):
+   - **The convoy's toughness:** a CONVOY line on the HOSTING / SETUP page (convoy modes), EASY /
+     NORMAL / HARD: `CONVOY_ENERGIES` 9000 / 4500 / 2250 (NORMAL three times the old 1500). A raid's
+     extra for more raiders is on top, as before. `CONVOY_ENERGY` is kept only as the old number.
+   - **PIRATES MAX** (convoy modes): 2 / 4 / 6 / 8 (`PIRATES_MAXES`, 6 by default). In CONVOY CO-OP
+     the first wave is one pirate a player (the server has none) and each wave after one more
+     (`Duel.wave_n`), up to it; a raid's pirates keep their rule (only while the raiders are
+     fewer), capped by it. The station modes are as before.
+   - The two settings go in a new byte at the end of HELLO / START (`Duel.copt`: bits 0-1 the
+     convoy, bits 2-3 PIRATES MAX), under build 219's envelope 0xA4 (no device has had 0xA4 yet).
+     The spectator reads the longer packet.
+   - **The V:** the convoy's escorts start (and come back after being destroyed) in a V behind it,
+     level with it, facing the way it goes: pairs left and right, each pair `V_STEP` (350) further
+     back and out (`spawn_pose`). Raiders still start ahead of it.
+   - **Pirates' ways in:** each wave's first half from ahead of the convoy, within ~15 degrees of
+     its path (`LEAD_CONE`); the rest `FLANK_DELAY` (5 s) later from any side, about level
+     (`_flankers`). The way is drawn after the ship type, as before (`_add_pirate(g, way, ...)`),
+     so the station modes' seeded games are unchanged.
+   - **A solid convoy:** the convoy (and every player's copy of it) has `Obj.box` (`solid_box`: its
+     corners' box in its own axes). `Game._solid` puts your ship out of the box the nearest way
+     (`Game.nudge` moves you in the shared world) and hurts as a bump (10 + speed / 2, once a
+     `RAM_AGAIN`); you can't fly through it. The host does the same for its pirates
+     (`Duel._solid_convoy`): out of the box, a bump's damage (never destroyed by it), and they break
+     away for a moment. They don't steer round it before touching.
+   - Tests: test_multiplayer (the V, the settings reaching the guests, HARD's energy, the waves
+     growing to PIRATES MAX, ahead then round about, a pirate put out, a player never inside, the
+     earlier convoy tests for the new numbers), test_pi_server. PC only; duel.py, game.py and ace.py
+     compile with mpy-cross 1.28. Not tried on a badge: the extra collision test every frame with
+     the convoy in the game is not measured there.

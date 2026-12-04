@@ -109,9 +109,11 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
-# the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182)
+# the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
+# and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
+# bits 2-3 PIRATES MAX (PIRATES_MAXES)
 NO_TEAM = 255
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
@@ -220,7 +222,14 @@ CONVOY_TIME = 150.0         # the trip by default; the host picks (CONVOY_TIMES)
 CONVOY_END = CONVOY_Z0 + CONVOY_SPEED * CONVOY_TIME     # where it ends: the station
 CONVOY_TIMES = (90.0, 150.0, 240.0)
 FIGHT_TIMES = (0.0, 180.0, 300.0, 600.0)    # the fights' TIME (build 182): OFF, 3, 5, 10 min
-CONVOY_ENERGY = 1500.0
+CONVOY_ENERGY = 1500.0      # (before build 223; now CONVOY_ENERGIES by the host's CONVOY line)
+CONVOY_ENERGIES = (9000.0, 4500.0, 2250.0)  # EASY, NORMAL, HARD (Brian, 2026-12-04: NORMAL 3x)
+PIRATES_MAXES = (2, 4, 6, 8)    # the host's PIRATES MAX (convoy modes): the waves grow to it
+PIRATES_MAX_I = 2               # 6 by default
+V_STEP = 350.0              # the escorts' V (build 223, Brian: "like birds fly"): each pair this
+V_OUT = 150.0               # much further back and out, the first this much more out
+LEAD_CONE = 0.27            # a wave's first pirates: from ahead, within ~15 degrees of the path
+FLANK_DELAY = 5.0           # and the rest this long after, from anywhere round (Brian)
 # the station modes (Brian, 2026-11-25): the station at the middle of the world, slot to +z
 STATION_ENERGY = 2500.0
 STATION_TIMES = (120.0, 180.0, 300.0)   # how long to hold it: the host picks (2, 3 or 5 min)
@@ -348,8 +357,14 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
         return _pose(x, 0.0, cz + 7000.0, -x, 0.0, -7000.0)
     if COOPED[mode]:
         mate = slot
-    side = (-1.0 if mate % 2 == 0 else 1.0) * (700.0 + 400.0 * (mate // 2))
-    return _pose(side, 250.0, cz - 1800.0, 0.0, 0.0, 1.0)
+    if STATIONED[mode]:
+        side = (-1.0 if mate % 2 == 0 else 1.0) * (700.0 + 400.0 * (mate // 2))
+        return _pose(side, 250.0, cz - 1800.0, 0.0, 0.0, 1.0)
+    # the convoy's escorts (build 223, Brian): a V behind it, as birds fly, level with it and
+    # facing the way it goes (to the station): pairs further back and out, left then right
+    rank = 1 + mate // 2
+    side = (-1.0 if mate % 2 == 0 else 1.0) * (V_OUT + V_STEP * rank)
+    return _pose(side, 0.0, cz - V_STEP * rank, 0.0, 0.0, 1.0)
 
 
 def _mate_x(mate):
@@ -430,6 +445,32 @@ def convoy_blueprint():
     return _CONVOY_BP
 
 
+def _round_way():
+    """A pirate's way in to the station: from anywhere round it."""
+    return game._unit(game._rnd(-1, 1), game._rnd(-0.5, 0.5), game._rnd(-1, 1))
+
+
+def _ahead_way():
+    """A convoy wave's first pirates: ahead, within LEAD_CONE of its path (build 223)."""
+    return game._unit(game._rnd(-LEAD_CONE, LEAD_CONE), game._rnd(-LEAD_CONE * 0.5, LEAD_CONE * 0.5), 1.0)
+
+
+def _flank_way():
+    """And the rest of the wave: from any side, about level (build 223)."""
+    a = game._rnd(0.0, 2 * math.pi)
+    return game._unit(math.sin(a), game._rnd(-0.3, 0.3), math.cos(a))
+
+
+def solid_box(bp):
+    """bp's box in its own axes for Obj.box (build 223): (x0, x1, y0, y1, z0, z1, reach)."""
+    v = bp.verts
+    box = []
+    for i in range(3):
+        box += [min(p[i] for p in v), max(p[i] for p in v)]
+    reach = int(max(abs(x) for x in box) + game.PLAYER_R + 50)
+    return tuple(box) + (reach,)
+
+
 class Player:
     """Someone heard: their name, colour, what they are doing, and for whom; in a
     game, their slot and ship."""
@@ -490,6 +531,8 @@ class Duel:
         self.times = list(KIND_TIME_I)  # TIME: mode_times(mode)[time_i], kept per mode_kind
         self.growing = True     # and whether the waves grow
         self.station_i = 0      # and which station (STATIONS)
+        self.convoy_level = 1   # the convoy's energy, CONVOY_ENERGIES (build 223: NORMAL)
+        self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
         self.defend_colour = DEFEND_COLOUR  # a raid's defenders' colour: 0 red, 1 blue (raid_rgb)
@@ -573,6 +616,9 @@ class Duel:
         self.state_t = 0.0
         self.npc_t = 0.0
         self.wave_t = WAVE_FIRST
+        self.wave_n = 0         # host: waves sent this match (convoy modes: each one more pirate)
+        self.flank_n = 0        # host: pirates of this wave still to come from round about,
+        self.flank_t = 0.0      # in this long (build 223)
         self.npcs = {}          # host: id -> its ship; others: id -> the ship drawn ("npc")
         self.npc_seen = {}      # others: id -> seconds since its pose
         self.npc_dead = []      # host: [id, type, world pose, seconds] of ships just destroyed
@@ -860,6 +906,27 @@ class Duel:
         return ((OPT_PIRATES if self.pirates else 0) | (self.pirate_level << 1) | (self.time_i << 3)
                 | (OPT_GROW if self.growing else 0) | (self.station_i << 6))
 
+    def copt(self):
+        """The host's convoy options as one byte (build 223, HELLO and START)."""
+        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2)
+
+    def _take_copt(self, b):
+        self.convoy_level = min(2, b & 3)
+        self.pmax_i = (b >> 2) & 3
+
+    def step_convoy(self, step):
+        """The CONVOY line: EASY / NORMAL / HARD (its energy)."""
+        self.convoy_level = (self.convoy_level + step) % len(CONVOY_ENERGIES)
+        self.hello_t = 0.0
+
+    def step_pmax(self, step):
+        """The PIRATES MAX line: 2 / 4 / 6 / 8."""
+        self.pmax_i = (self.pmax_i + step) % len(PIRATES_MAXES)
+        self.hello_t = 0.0
+
+    def pirates_max(self):
+        return PIRATES_MAXES[self.pmax_i]
+
     def _take_options(self, opts):
         self.pirates = bool(opts & OPT_PIRATES)
         self.pirate_level = min(2, (opts >> 1) & 3)
@@ -1123,7 +1190,7 @@ class Duel:
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
-                         self.rounds & 0xFF, self.laser & 0xFF)
+                         self.rounds & 0xFF, self.laser & 0xFF, self.copt())
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1156,7 +1223,7 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt, rounds, laser) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser, copt) = struct.unpack_from(FMT, msg, 0)
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1186,6 +1253,7 @@ class Duel:
                     self.rounds = rounds
                     self.defend_colour = dcol & 1
                     self._take_teamopt(topt)
+                    self._take_copt(copt)
                 continue
             p.role = role
             p.mode = mode
@@ -1562,12 +1630,15 @@ class Duel:
             g.sfx("explode")
 
     def _spawn_pirates(self, g):
-        """Host: a wave of pirates round the convoy, mostly ahead of it; or from all
-        round the station, every other one making to dock with it."""
+        """Host: a wave of pirates. The station modes: from all round the station, every other
+        one making to dock with it. The convoy modes (build 223, Brian): the first wave one a
+        player, each after one more, up to PIRATES MAX; the first half from ahead of the
+        convoy, the rest FLANK_DELAY later from anywhere round it."""
         alive = len(self.npcs)
         station = STATIONED[self.mode]
         if self.mode == COOP:
-            n = 1 + len(self.roster) + (1 if self.mtime > self.guard_time() * 0.5 else 0)
+            players = len(self.roster) + (0 if self.is_server else 1)
+            n = min(players + self.wave_n, self.pirates_max())
         elif self.mode == SCOOP:
             n = 1 + len(self.roster)
         else:           # a raid: the pirates help the raiders, only while they are fewer
@@ -1575,46 +1646,105 @@ class Duel:
                 return
             d, r = self._counts()
             n = max(0, 1 + d - r)
+            if not station:
+                n = min(n, self.pirates_max())
         if station and self.growing and n > 0:
             n += int(self.mtime / GROW_EVERY)   # one more a wave each minute
         n = min(n, MAX_NPCS - alive)
-        cz = 0.0 if station else convoy_z(self.mtime, self.guard_time())
-        for i in range(n):
-            names = [s for s in game.PIRATES if s in g.types]
-            if not names:
-                return
-            name = game.PIRATES[random.randint(0, 255) & random.randint(0, 255) & 7]
-            if name not in g.types:
-                name = random.choice(names)
-            bp = g.types[name]
-            if station:         # from anywhere round it
-                dx, dy, dz = game._unit(game._rnd(-1, 1), game._rnd(-0.5, 0.5), game._rnd(-1, 1))
-            else:               # mostly ahead of the convoy
-                dx, dy, dz = game._unit(game._rnd(-1, 1), game._rnd(-0.4, 0.4),
-                                        game._rnd(0.2, 1.0))
-            d = game._rnd(5000, 7000)
-            x, y, z = dx * d, dy * d, cz + dz * d
-            o = game.Obj(bp, "ship", 0.0, 0.0, 0.0)
-            g.place(o, x, y, z, _pose(0, 0, 0, -dx, -dy, -dz)[3])
-            o.role = "pirate"
-            o.state = "attack"
-            if station and i % 2 == 0:  # means to dock: attacks the station till its shield
-                o.net_docker = True     # is down, then docks (_shield_step, Duel.dock_target)
-                o.dest = "station"
-                o.net_prey = "c"
-            o.speed = bp.speed * 0.5
-            o.leveled = True            # as the game does for its own (Game.step)
-            o.energy *= g.energy_k
-            o.max_energy = o.energy
+        self.wave_n += 1
+        if n <= 0:
+            return
+        if station:
+            for i in range(n):  # from anywhere round it
+                self._add_pirate(g, _round_way, 0.0, i % 2 == 0)
+        else:
+            lead = (n + 1) // 2
+            for _ in range(lead):   # ahead of the convoy, within LEAD_CONE of its path
+                self._add_pirate(g, _ahead_way, convoy_z(self.mtime, self.guard_time()), False)
+            self.flank_n = n - lead
+            self.flank_t = FLANK_DELAY
+        g.say("PIRATES INBOUND", 2.0)
+
+    def _flankers(self, g):
+        """Host, convoy modes: the rest of the wave, from round about (build 223)."""
+        n = min(self.flank_n, MAX_NPCS - len(self.npcs))
+        self.flank_n = 0
+        cz = convoy_z(self.mtime, self.guard_time())
+        for _ in range(n):
+            self._add_pirate(g, _flank_way, cz, False)
+
+    def _add_pirate(self, g, way, cz, docker):
+        """Host: one pirate, 5000-7000 out from (0, 0, cz) along way() (a unit vector; drawn
+        after its type, as before build 223), facing in."""
+        names = [s for s in game.PIRATES if s in g.types]
+        if not names:
+            return
+        name = game.PIRATES[random.randint(0, 255) & random.randint(0, 255) & 7]
+        if name not in g.types:
+            name = random.choice(names)
+        bp = g.types[name]
+        dx, dy, dz = way()
+        d = game._rnd(5000, 7000)
+        x, y, z = dx * d, dy * d, cz + dz * d
+        o = game.Obj(bp, "ship", 0.0, 0.0, 0.0)
+        g.place(o, x, y, z, _pose(0, 0, 0, -dx, -dy, -dz)[3])
+        o.role = "pirate"
+        o.state = "attack"
+        if docker:          # means to dock: attacks the station till its shield
+            o.net_docker = True     # is down, then docks (_shield_step, Duel.dock_target)
+            o.dest = "station"
+            o.net_prey = "c"
+        o.speed = bp.speed * 0.5
+        o.leveled = True            # as the game does for its own (Game.step)
+        o.energy *= g.energy_k
+        o.max_energy = o.energy
+        self.npc_n = self.npc_n % 120 + 1
+        while self.npc_n in self.npcs:
             self.npc_n = self.npc_n % 120 + 1
-            while self.npc_n in self.npcs:
-                self.npc_n = self.npc_n % 120 + 1
-            o.net_id = self.npc_n
-            o.net_type = game.PIRATES.index(name)
-            self.npcs[o.net_id] = o
-            g.objs.append(o)
-        if n > 0:
-            g.say("PIRATES INBOUND", 2.0)
+        o.net_id = self.npc_n
+        o.net_type = game.PIRATES.index(name)
+        self.npcs[o.net_id] = o
+        g.objs.append(o)
+
+    def _solid_convoy(self, g, c):
+        """Host: a pirate inside the convoy's box (and its own size) is put out the nearest
+        way, hurt as a player is by a bump (never destroyed by it) and breaks away (build 223, Brian: "the
+        convoy ship should be solid and pirates unable to fly through")."""
+        b = c.box
+        m = c.m
+        for o in self.npcs.values():
+            if o.dead or o.kind != "ship":
+                continue
+            rx, ry, rz = o.x - c.x, o.y - c.y, o.z - c.z
+            pr = o.bp.crash_r
+            r = b[6] + pr
+            if abs(rx) > r or abs(ry) > r or abs(rz) > r:
+                continue
+            best = None
+            for i in range(3):
+                v = rx * m[3 * i] + ry * m[3 * i + 1] + rz * m[3 * i + 2]
+                lo, hi = b[2 * i] - pr, b[2 * i + 1] + pr
+                if v <= lo or v >= hi:
+                    best = None
+                    break
+                out = lo - v - 60.0 if v - lo < hi - v else hi - v + 60.0
+                if best is None or abs(out) < abs(best[0]):
+                    best = (out, i)
+            if best is None:
+                continue
+            k, i = best
+            o.x += m[3 * i] * k
+            o.y += m[3 * i + 1] * k
+            o.z += m[3 * i + 2] * k
+            if o.ram_t <= 0:
+                o.ram_t = game.RAM_AGAIN
+                o.energy = max(1.0, o.energy - 10.0 - o.speed * 0.5)  # (as a player's bump)
+                sg = 1.0 if k > 0 else -1.0     # breaks away from it, for a moment
+                o.state = "break"
+                o.t = game._rnd(1.2, 2.4)
+                o.aim = list(game._unit(m[3 * i] * sg + game._rnd(-0.3, 0.3),
+                                        m[3 * i + 1] * sg + game._rnd(-0.3, 0.3),
+                                        m[3 * i + 2] * sg + game._rnd(-0.3, 0.3)))
 
     def _send_npcs(self, g):
         """Host: our ships' poses (and those just destroyed, to explode) to the others."""
@@ -2167,6 +2297,8 @@ class Duel:
                 c.rgb = CONVOY_RGB
                 c.label = None          # neither the station nor the convoy is named (builds 162-163)
                 c.friend = not (RAIDED[self.mode] and self.team_of(self.slot) == 1)
+                if not STATIONED[self.mode]:
+                    c.box = solid_box(bp)   # solid: bounced off, never flown through (build 223)
                 self.convoy = c
             if not c.dead and self.hp > 0:
                 g.objs.append(c)
@@ -2217,7 +2349,7 @@ class Duel:
     def convoy_energy(self):
         """The convoy's energy: CONVOY_ENERGY, and in a raid a defender's worth more (the
         same again) for each raider more than there are defenders."""
-        base = STATION_ENERGY if STATIONED[self.mode] else CONVOY_ENERGY
+        base = STATION_ENERGY if STATIONED[self.mode] else CONVOY_ENERGIES[self.convoy_level]
         if not RAIDED[self.mode]:
             return base
         d, r = self._counts()
@@ -2632,6 +2764,12 @@ class Duel:
                 if self.wave_t <= 0:
                     self.wave_t = WAVE_EVERY
                     self._spawn_pirates(g)
+                if self.flank_n > 0:        # the rest of the wave, from round about
+                    self.flank_t -= dt
+                    if self.flank_t <= 0:
+                        self._flankers(g)
+                if c is not None and not STATIONED[m] and not c.dead:
+                    self._solid_convoy(g, c)    # pirates bounce off it (build 223)
             scores = None
             gone = None                 # (no copy of the list each frame: build 163)
             objs = g.objs

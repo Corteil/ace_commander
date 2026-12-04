@@ -148,9 +148,9 @@ T = Table(duel.COOP, 2, seed=3)
 T.join_all()
 T.srv.start()
 T.lobby(3)
-T.fly(int((duel.WAVE_FIRST + 2) / DT))
+T.fly(int((duel.WAVE_FIRST + duel.FLANK_DELAY + 2) / DT))
 pir = [o for o in T.srv.g.objs if o.kind == "ship"]
-check("pirates: the server's wave", len(pir) >= 2, len(pir))
+check("pirates: the server's wave: one a player (no ship of its own: build 223)", len(pir) == 2, len(pir))
 check("pirates: each after the convoy or a player (never the server, slot 0)",
       pir and all(o.net_prey in ("c", 1, 2) for o in pir), [o.net_prey for o in pir])
 check("pirates: the badges see them", all(len([o for o in g.objs if o.kind == "npc"]) >= 2 for g in T.g))
