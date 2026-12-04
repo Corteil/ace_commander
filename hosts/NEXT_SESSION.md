@@ -8,8 +8,21 @@ BUILD_NOTES.md.
 ## Where things stand
 - **Released:** v0.11.0 (2026-12-03), builds up to 207: the badge app on the `release` branch,
   with the Pi and Tufty zips, the key guide and the pad guide attached to the GitHub release.
-- **On main since then** (PRs #102-#103, 2026-12-04): builds 208-209, the server's results. These
-  are server only (`hosts/pi/`), so the badge app hasn't changed since 0.11.0.
+- **On main since then** (PRs #102-#107, 2026-12-04):
+  - Builds 208-214: the server's results and awards (server only, `hosts/pi/tally.py`,
+    `results_pane.py`). 18 awards, at most 2 each. An award passes to the runner-up when the
+    winner has 2, and ties are picked at random. SHARPSHOOTER, SPRAY AND PRAY and CAN'T HIT A BARN
+    DOOR use laser accuracy, with shots estimated from firing time (0.07 s a pulse-laser shot).
+  - Builds 215-218: the end screens. **These change the badge app** (`duel.py`, `cockpit.py`), but
+    no packets, so older badges can still play.
+    - "WIN" / "WINS" on the end screen, "WON" in the lobby afterwards.
+    - The rounds in words: "2 OF 3 ROUNDS", "2 ROUNDS TO 1", "1 ROUND EACH". No ROUND 1 OF 1.
+    - Each player's tallies, "ROUND: KILLS 1  DEATHS 2" and "GAME: KILLS 3  DEATHS 4".
+    - "NEMESIS: CAT (2)": the player who destroyed you most this game. Real players only, and
+      only in player against player modes.
+    - The server's tables have ROUND / GAME columns and a NEMESIS column.
+    - The server's final results darken the whole window.
+- **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop
   shortcuts "AC: Play" and "AC: Server / Watch". The README has the curl line.
 - **Tests:** caught up with builds 202-203 and run on the Pi with the Elite files (PR #99).
@@ -25,27 +38,43 @@ included a three-round duel with the Pi as host. `MISSILE_RANGE` stays at 10,000
 Player against player on the Pis "works great". See BUILD_NOTES build 203.
 
 ## Not yet tried with real players
-- **Builds 208-209, the server's results** (BUILD_NOTES 208-209, `hosts/pi/tally.py`,
-  `results_pane.py`). Run a server game: `run.py --spectate --bridge` with badges, and `--duel`
-  for computers. Check:
-  - Each round's end shows only kills and deaths, the most kills first.
+- **Builds 215-218 on the badges** (with Brian's OK to copy). Run a two- or three-round free for
+  all, then a one-round game. Check:
+  - The end screens fit the round screen: up to seven lines, lifted and closer together
+    (`cockpit.draw_duel_over`). Look at both the winner's and the loser's screens.
+  - The tallies are right after each round, and the GAME line adds up across rounds.
+  - The nemesis is right, including a tie (it goes to the latest killer).
+  - Co-op shows no nemesis. A raid does.
+  - The Pi's Elite layout and the Tufty show the same lines.
+- **The server's results with real players** (builds 208-218). Run a server game:
+  `run.py --spectate --bridge` with badges, and `--duel` for computers. Check:
+  - Each round's table: this round's and the game's kills and deaths, and the nemesis.
   - 10 s after the last round (`tally.FINAL_DELAY`) the full table comes: score, rating, K/D,
-    the kill table, and at most 2 awards each, picked at random.
+    nemesis, the kill table, and at most 2 awards each.
   - The table then shows in the lobby until any key is pressed.
+  - Whether the accuracy estimate looks right. It only knows how long each player fired, not
+    how many shots.
   - Ask Brian whether the awards, the points (`PTS_*`) and the ratings (`RATE`) feel right.
+- **Release:** the badge app has changed since 0.11.0 (builds 215-218), so these need a release
+  once they've been checked.
 - **Replays** with a real match: how big a 5-minute `.acr` is (the PC test measured about 3 KB a
   second for four players), whether E's MP4 plays, and whether the results pane shows in a
   replay.
 
 ## Next: the multiplayer extras plan (`plans/MULTIPLAYER_EXTRAS.md`)
-Build A (the server's results) is done as builds 208-209. Still to build, in order:
+Build A (the server's results) is done as builds 208-214 (and the tables, 215-218). Still to build, in order:
 1. **Build B (envelope 0xA4, every device):**
    - RESULTS sent to every player, who see their own line on the result screen: rating, kills,
      deaths, then their awards.
    - Victory and defeat tunes, our own melodies, through `sfx.py` / `i2s_sound.Synth`.
    - The FRIENDLY FIRE switch on the HOSTING page, in `teamopt` bit 128.
-   - Build 209's random awards are picked on the server; RESULTS must send that pick (the
-     16-bit mask), not work it out again on each device.
+   - The awards are picked on the server at random; RESULTS must send that pick, not work it
+     out again on each device. 18 awards since build 214, so it needs a 32-bit mask (the plan
+     says so).
+   - A shot counter in the pose would make the accuracy awards exact (they estimate shots
+     from firing time now).
+   - The players' screens already show their own kills, deaths and nemesis (build 217). RESULTS
+     adds the rating and awards.
 2. **Build C, the convoy:**
    - Its energy as a HOSTING choice, EASY / NORMAL / HARD (NORMAL is 4500).
    - Escorts start in formation, facing the station.
@@ -60,7 +89,7 @@ Build A (the server's results) is done as builds 208-209. Still to build, in ord
 
 These questions from the plan were still open when it was written. Check with Brian:
 - **Formation** for more than four escorts.
-- **The award list.** Brian has since added SLOTH and MARATHON RUNNER.
+- **The award list:** gone through with Brian on 2026-12-04 (builds 210-214).
 - **The convoy's EASY / HARD energy:** 9000 and 2250 to start?
 
 ## Still open from before
@@ -80,6 +109,7 @@ These questions from the plan were still open when it was written. Check with Br
 - A spectator view setting per pane (today one V switches every pane), if Brian wants it.
 
 ## Questions for Brian at the start
-- Try the server's results (builds 208-209) with real players first, or go straight on to
-  Build B?
+- OK to copy builds 215-218 to the badges (and the Tufty) to try the end screens?
+- Try the server's results with real players first, or go straight on to Build B?
+- Release 0.12.0 once the end screens are checked?
 - The open questions in the plan above.
