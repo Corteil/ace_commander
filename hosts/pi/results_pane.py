@@ -54,6 +54,8 @@ def draw_results(ctx, lines, title, hw, hh, rgb_of=None, number=None, foot=None)
     cols = [("PLAYER", left, -1), ("K", left + w * 0.30, 0), ("D", left + w * 0.36, 0),
             ("K/D", left + w * 0.43, 0), ("SCORE", left + w * 0.52, 0),
             ("RATING", left + w * 0.58, -1), ("NEMESIS", left + w * 0.80, -1)]
+    if not any(getattr(l, "nemesis", None) for l in lines):
+        cols = cols[:-1]                # no nemesis anywhere (co-op): no column (build 218)
     for name, x, align in cols:
         text(ctx, name, x, y, 9, cockpit.GREY, align)
     y += ROW
@@ -115,6 +117,8 @@ def draw_round(ctx, lines, title, hw, hh, rgb_of=None, number=None, game=None):
     text(ctx, title, 0, y, 15, WIN_RGB)
     y += 20
     xn = -hw + 12
+    nems = any((game[l.slot].nemesis if game and l.slot in game else
+                (None if game else l.nemesis)) for l in rows)   # none (co-op): no column
     if game:                            # ROUND K D | GAME K D | NEMESIS
         xs = [xn + 2 * hw * f for f in (0.30, 0.37, 0.48, 0.55, 0.64)]
         text(ctx, "ROUND", (xs[0] + xs[1]) / 2, y, 9, cockpit.GREY)
@@ -125,6 +129,8 @@ def draw_round(ctx, lines, title, hw, hh, rgb_of=None, number=None, game=None):
     else:
         xs = [xn + 2 * hw * f for f in (0.48, 0.62, 0.72)]
         heads = (("KILLS", xs[0], 0), ("DEATHS", xs[1], 0), ("NEMESIS", xs[2], -1))
+    if not nems:
+        heads = heads[:-1]
     for name, x, align in heads:
         text(ctx, name, x, y, 9, cockpit.GREY, align)
     y += ROW * 1.3

@@ -82,7 +82,7 @@ class Stat:
             setattr(self, f, 0)
         self.life = 0.0             # this life so far (seconds)
         self.victims = {}           # slot -> times destroyed by us
-        self.killed_by = {}         # slot or duel.NPC_SRC -> times they destroyed us (build 217)
+        self.killed_by = {}         # slot -> times that player destroyed us (build 217)
         self.last_by = None         # who did it last (a nemesis tie)
 
     def mean_speed(self):
@@ -185,8 +185,8 @@ class Tally:
         v.life = 0.0
         if speed <= SLOW:
             v.slow_deaths += 1
-        if by == duel.NPC_SRC or (by in self.stats and by != victim):
-            v.killed_by[by] = v.killed_by.get(by, 0) + 1    # (a team-mate too: the nemesis)
+        if by in self.stats and by != victim:   # a player (a team-mate too; not the pirates)
+            v.killed_by[by] = v.killed_by.get(by, 0) + 1    # (the nemesis)
             v.last_by = by
         if by == duel.NPC_SRC:
             v.pirate_deaths += 1
@@ -375,16 +375,15 @@ class Tally:
         return out
 
     def nemesis(self, slot):
-        """(name, times): who destroyed this player most (a tie: who did it last, else the lower
-        slot); "PIRATES" for the host's pirates; None if nobody did (build 217)."""
+        """(name, times): the player who destroyed this one most (a tie: who did it last, else
+        the lower slot); None if none did, and in the co-op modes (build 218: real players, in
+        player against player games only)."""
         st = self.stats.get(slot)
-        if st is None or not st.killed_by:
+        if st is None or not st.killed_by or duel.COOPED[self.mode]:
             return None
         most = max(st.killed_by.values())
         top = sorted(k for k, n in st.killed_by.items() if n == most)
         who = st.last_by if st.last_by in top else top[0]
-        if who == duel.NPC_SRC:
-            return "PIRATES", most
         k = self.stats.get(who)
         return (k.name if k is not None else "?"), most
 

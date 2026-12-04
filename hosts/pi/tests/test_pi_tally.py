@@ -115,8 +115,14 @@ t.end()
 g = tally.Tally(duel.FFA)
 g.add(t)
 nem = {l.name: l.nemesis for l in g.results(random.Random(1))}
-check("nemesis: the most, a tie to the latest; the pirates; none for a crash",
-      nem == {"BEN": ("ANN", 2), "CAT": ("PIRATES", 1), "ANN": None}, nem)
+check("nemesis: the most, a tie to the latest; never the pirates or a crash (build 218)",
+      nem == {"BEN": ("ANN", 2), "CAT": None, "ANN": None}, nem)
+co = tally.Tally(duel.COOP)
+co.player(0, "ANN")
+co.player(1, "BEN")
+co.kill(1, 0)
+co.end()
+check("nemesis: none in a co-op game (build 218)", all(l.nemesis is None for l in co.results()))
 
 # build 210: an award passes to the runner-up when the winner has MAX_AWARDS
 t = tally.Tally(duel.FFA)

@@ -1747,11 +1747,11 @@ class Duel:
         return "slot" if self.mode == FFA or self.mode == DUEL else "team"
 
     def _game_tally(self):
-        """A new game's own tally (build 217): our kills and deaths over every round, and who
-        destroyed us (slot, or NPC_SRC for the pirates) how often, for the nemesis."""
+        """A new game's own tally (build 217): our kills and deaths over every round, and which
+        players destroyed us how often, for the nemesis."""
         self.game_kills = 0
         self.game_deaths = 0
-        self.killed_by = {}     # slot or NPC_SRC -> times they destroyed us this game
+        self.killed_by = {}     # slot -> times that player destroyed us this game
         self.last_killer = NOBODY
 
     def _tally_kill(self, victim, by):
@@ -1761,7 +1761,7 @@ class Duel:
         if victim == me:
             self.my_deaths += 1
             self.game_deaths += 1
-            if by == NPC_SRC or (by < MAX_SLOTS and by != me):
+            if by < MAX_SLOTS and by != me:     # (players only, not the pirates: build 218)
                 self.killed_by[by] = self.killed_by.get(by, 0) + 1
                 self.last_killer = by
         elif by == me and victim < MAX_SLOTS and not (
@@ -1771,16 +1771,14 @@ class Duel:
 
     def nemesis(self):
         """Who destroyed us most this game: (name, times, rgb), or None. A tie: the one who
-        did it last among them, else the first. The pirates can be it ("THE PIRATES")."""
+        did it last among them, else the first. Real players only, and only in the player
+        against player modes (build 218, Brian): none in co-op."""
         kb = self.killed_by
-        if not kb:
+        if not kb or COOPED[self.mode]:
             return None
         most = max(kb.values())
         top = [k for k in sorted(kb) if kb[k] == most]
         who = self.last_killer if self.last_killer in top else top[0]
-        from . import cockpit as ck
-        if who == NPC_SRC:
-            return "THE PIRATES", most, ck.RED
         return self._name(who), most, self._rgb(who)
 
     def _tally_lines(self, ck, game=True):

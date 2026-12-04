@@ -2602,3 +2602,8 @@ what is now `ace.py` (renamed in build 50).
      GAME K D (`Spectator.game_so_far`) and NEMESIS; a one-round game's KILLS, DEATHS, NEMESIS;
      the final table a NEMESIS column.
    - Tests: test_duel_combat, test_multiplayer (the nemesis rules), test_pi_tally. PC only.
+   **Build 218** (2026-12-04, Brian: "Nemesis should only be real players and only on p v p game
+   types"): the nemesis is only ever another player (the pirates no longer count, on the badges
+   or the server), and there's none in the co-op modes (CONVOY CO-OP, STATION CO-OP; the raids
+   are player against player). The server's tables leave the NEMESIS column out when nobody has
+   one. Tests: test_multiplayer, test_pi_tally. PC only.
