@@ -125,14 +125,15 @@ NO_TEAM = 255
 DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
 DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
 DEV_PC = 2                  # a Raspberry Pi 4 / 5 or a computer
-DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): not yet measured
+DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): DENSE since build 236
 DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
 DEV_MASK = 7
 FIELD_SHIFT = 3
 FIELD_NAMES = ("NORMAL", "DENSE", "NONE")   # Capture Flag's field (field.make: dense); NONE: no
                             # rocks (build 235)
 FIELD_NONE = 2
-DENSE_DEVICES = (DEV_PC,)   # every player on one of these, or the host can't pick DENSE
+DENSE_DEVICES = (DEV_PC, DEV_ZERO)   # every player on one of these, or the host can't pick DENSE
+                            # (build 236: the CardputerZero too, Brian; ~39 fps, dips to 21)
 ROCK_DEVICES = (DEV_PC, DEV_ZERO)   # every player on one of these, or no rocks at all (build 235,
                             # Brian: no asteroids on the badge or the Tufty, too slow to draw)
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)

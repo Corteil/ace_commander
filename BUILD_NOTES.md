@@ -2917,3 +2917,11 @@ what is now `ace.py` (renamed in build 50).
    Tests: test_field (a badge, a Tufty, badges alone: NONE, the game still runs with its rings;
    a Pi Zero 2: NORMAL; the FIELD line's texts; NONE can be picked; `ctf()` now uses Pis),
    test_pi_spectate_view (badges: no field heard; the rock checks with Pis).
+   **Build 236** (2026-12-04, Brian: "cardputer can play dense"): `duel.DENSE_DEVICES` is
+   (DEV_PC, DEV_ZERO). Timed on the CardputerZero first (its launcher's --perf log, TEST FIELD:
+   DENSE, branch build-233-field-speed rsynced there): frames 25.8 ms on average (~39 fps), 21-25
+   fps for a few seconds at a time facing the middle of the field (34-44 ms, one of 62; world up
+   to 27 ms, HUD 10 against 5.5 with no field, update 3-8 ms); 20.5 ms (~49 fps) with no field. On
+   the desk at 240 px: NORMAL draws in 6-8 ms, DENSE 9-19, 216 rocks 12-24. The Pi 5 class (CM5,
+   desk): 108 rocks 2-3 ms, 864 5.5-8 ms + 4 ms step, 1,728 9-12 ms + 9 ms step. Tests: test_field
+   (a CardputerZero in the game: DENSE; the FIELD line says DENSE).

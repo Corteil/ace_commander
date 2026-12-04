@@ -568,7 +568,7 @@ check("235: badges alone: no rocks", ds[0].field_size == duel.FIELD_NONE and not
 ds, gs = ctf(2, [PI, ZERO])
 check("235: a Pi Zero 2 class: NORMAL rocks", ds[0].field_size == 0 and len(gs[1].field) == 24)
 ds, gs = ctf(2, [PI, ZERO], dense=True)
-check("dense: a Pi Zero 2 class in the game: NORMAL until measured", ds[0].field_size == 0)
+check("236: a CardputerZero in the game: DENSE (Brian)", ds[0].field_size == 1, ds[0].field_size)
 air = Air()
 hb = duel.Duel(Link(air, bytes([2, 0, 0, 0, 8, 1])), "BADGE", 1)
 hb.host(duel.CTF)
@@ -583,8 +583,8 @@ check("235: a badge joins: FIELD: NONE (NOT ALL PIS), and NONE if started",
       hp.field_text() == "FIELD: NONE (NOT ALL PIS)" and hp.field_now() == duel.FIELD_NONE,
       hp.field_text())
 hp.guests[0].device = ZERO
-check("dense: a Pi Zero 2 joins: FIELD: NOT ALL PIS (and NORMAL if started)",
-      hp.field_text() == "FIELD: NOT ALL PIS" and hp.field_now() == 0)
+check("236: a CardputerZero joins: FIELD: DENSE",
+      hp.field_text() == "FIELD: DENSE" and hp.field_now() == 1, hp.field_text())
 hp.step_field(1)
 check("235: FIELD: NONE can be picked", hp.field_text() == "FIELD: NONE" and
       hp.field_now() == duel.FIELD_NONE)
