@@ -3057,3 +3057,7 @@ what is now `ace.py` (renamed in build 50).
    - PROTOCOL.md: the view bits, offset 97's bits, offset 98. Tests: test_multiplayer (beams by
      view, the view in the pose, FITTED, the host's SHIP through START, everyone a Python,
      the grouped order).
+   **Build 244** (2026-12-04, Brian: "not working in lobby" about choosing a ship): it works
+   on a PC from both pages (the lobby's PLAYER line, and B once joined, the host hearing the
+   new ship), but the joined page never said B opens the PLAYER page: its foot now says
+   "B: player   F: leave", and PARTY's line names the ship too.

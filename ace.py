@@ -1656,14 +1656,14 @@ class AceCommander(PLATFORM.App):
                 text(ctx, more, 0, y - 2, 10, cockpit.GREY)
                 y += 12
                 if o.teamopt & dm.PARTY:
-                    text(ctx, "PARTY: B FOR YOUR NAME AND COLOURS", 0, y - 2, 9, cockpit.YELLOW)
+                    text(ctx, "PARTY: B FOR YOUR NAME, SHIP, COLOURS", 0, y - 2, 9, cockpit.YELLOW)
                     y += 12
                 self._draw_party(ctx, d, y + 2)
                 text(ctx, "waiting for the host" + dots, 0, 64, 11, cockpit.GREEN)
             else:
                 text(ctx, o.name, 0, -40, 17, cockpit.ship_rgb(o.colour))
                 text(ctx, "asking to join...", 0, 0, 12, cockpit.YELLOW)
-            text(ctx, "F: leave", 0, 82, 12, cockpit.GREY)
+            text(ctx, "B: player   F: leave", 0, 82, 12, cockpit.GREY)  # (B: build 244)
 
     def _draw_practice(self, ctx):
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
