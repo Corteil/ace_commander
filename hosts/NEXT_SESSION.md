@@ -86,8 +86,9 @@ updated at once (0xA4). With Brian's OK to copy:
 
 ## Next: the multiplayer extras plan (`plans/MULTIPLAYER_EXTRAS.md`)
 Builds A (208-214), B (219-222), C (223) and D (224-225, on the PC) are done. Still to do:
-1. **Build D's last step:** measure the field on the badge and decide how rocks are drawn there
-   (fills, masking or none) with Brian; stardust showing through an unfilled rock is still open.
+1. **Build D's last step: done (builds 233-235, 2026-12-04).** Measured on the badge (BUILD_NOTES
+   233): too slow even with diamonds; Brian: no rocks on the badge or the Tufty (build 235, FIELD
+   NONE whenever one is in the game). Still open: time NORMAL / DENSE on the CardputerZero.
 2. Then a release with every badge updated: older ones show UPDATE REQUIRED.
 
 ## Still open from before
