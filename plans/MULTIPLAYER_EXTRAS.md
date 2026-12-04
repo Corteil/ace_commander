@@ -82,7 +82,7 @@ the one they came closest to:
 | MISSILE MAGNET | The most missiles taken (hit or not) |
 | ECM WIZARD | The most missiles beaten with ECM |
 | SHARPSHOOTER | The best laser accuracy, hits for each shot (at least 20 shots; build 211) |
-| SPRAY AND PRAY | The worst laser accuracy (at least 20 shots; build 212) |
+| SPRAY AND PRAY | The most shots missed: time firing and poor accuracy (at least 20 shots; build 213) |
 | SURVIVOR | The longest life without being destroyed |
 | KAMIKAZE | The most crashes (rams, the sun, the station) |
 | PIRATE HUNTER | The most pirates destroyed |

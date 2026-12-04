@@ -2551,3 +2551,6 @@ what is now `ace.py` (renamed in build 50).
    **Build 212** (2026-12-04, Brian: SPRAY AND PRAY on accuracy too): the worst laser accuracy
    (build 211's shots), at least `SPRAY_SHOTS` (20) shots; it was seconds of firing less 10 a
    hit. Tests: test_pi_tally. PC only.
+   **Build 213** (2026-12-04, Brian: SPRAY AND PRAY "should have a time element as well"): the
+   most missed shots (`Stat.misses`: shots less hits), so firing for long with poor aim beats a
+   few wild shots; at least 20 shots. Tests: test_pi_tally. PC only.

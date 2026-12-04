@@ -61,7 +61,7 @@ check("SITTING DUCK to the one destroyed standing still", "SITTING DUCK" in aw["
 check("KAMIKAZE to the crash", "KAMIKAZE" in aw["DAN"], aw)
 check("MISSILE MAGNET and ECM WIZARD", "MISSILE MAGNET" in aw["ANN"] and "ECM WIZARD" in aw["ANN"], aw)
 check("SHARPSHOOTER: the best hit rate", "SHARPSHOOTER" in aw["ANN"], aw)
-check("SPRAY AND PRAY: the worst accuracy", "SPRAY AND PRAY" in aw["BEN"], aw)
+check("SPRAY AND PRAY: the most missed shots", "SPRAY AND PRAY" in aw["BEN"], aw)
 check("an award only to who earned it most", "GRIM REAPER" not in aw["BEN"] | aw["CAT"] | aw["DAN"]
       and "KAMIKAZE" not in aw["ANN"] | aw["BEN"] | aw["CAT"], aw)
 for k in range(50):
@@ -183,7 +183,22 @@ keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
 spray = all("SPRAY AND PRAY" in l.award_names() for k in range(50)
             for l in t.results(random.Random(k)) if l.name == "BEN")
 tally.MAX_AWARDS = keep
-check("SPRAY AND PRAY: the worst accuracy, though the most hits (build 212)", spray)
+check("SPRAY AND PRAY: the most missed shots, though the most hits", spray)
+t = tally.Tally(duel.FFA)                   # the time counts: poor aim briefly v. fair aim for long
+t.player(0, "ANN")
+t.player(1, "BEN")
+t.tick(2.1, {0, 1}, {0, 1})                 # both 30 shots
+t.tick(60.0, {0, 1}, {1})                   # BEN fires on: 887 shots in all
+t.hit(1, 0)                                 # ANN: 1 hit in 30 (29 missed, 3% accuracy)
+for _ in range(200):
+    t.hit(0, 1)                             # BEN: 200 hits in 887 (687 missed, 23% accuracy)
+t.end()
+keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
+spray = all("SPRAY AND PRAY" in l.award_names() for k in range(50)
+            for l in t.results(random.Random(k)) if l.name == "BEN")
+tally.MAX_AWARDS = keep
+check("SPRAY AND PRAY: firing for long counts, not only the accuracy (build 213)", spray
+      and t.stats[0].accuracy() < t.stats[1].accuracy())
 few = tally.Tally(duel.FFA)
 few.player(0, "ANN")
 few.tick(0.7, {0}, {0})                     # 10 shots, one hit: too few to count
