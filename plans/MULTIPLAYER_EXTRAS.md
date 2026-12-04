@@ -47,9 +47,9 @@ tally per player with no new packets:
 diagonal is crashes and the sun), with totals, and per player: kills, deaths, K/D (kills
 divided by deaths; with no deaths, the kills and a star), accuracy (hits / shots).
 
-**The match score and Elite rating:** points per player, then mapped onto Elite's nine
+**The match score and Elite rating:** points per player, then mapped onto the game's ten
 ranks (HARMLESS, MOSTLY HARMLESS, POOR, AVERAGE, ABOVE AVERAGE, COMPETENT, DANGEROUS,
-DEADLY, ELITE: `commander.RANKS`, words only). Suggested points (tuned after playing):
+DEADLY, ACE (the game's own), ELITE: `commander.RANKS`). Suggested points (tuned after playing):
 
 | Action | Points |
 |---|---|
@@ -62,7 +62,7 @@ DEADLY, ELITE: `commander.RANKS`, words only). Suggested points (tuned after pla
 | A team-mate destroyed | -10 |
 
 Rating: the match's points against the best possible for that match length (points per
-minute): under 2 HARMLESS ... 20 or more ELITE (a table in the code, so it can be tuned).
+minute): under 2 HARMLESS ... 20 or more ACE, 24 or more ELITE (a table in the code, so it can be tuned).
 
 **Awards (our own, in the spirit of end-of-match awards in party shooters).** Each goes to
 one player (the most of something; ties to the earlier in the table); a player can get
@@ -70,7 +70,7 @@ several; each player gets at least one (the best they qualify for) so nobody lea
 
 | Award | For |
 |---|---|
-| ACE | The most kills |
+| MOST WANTED | The most kills |
 | SITTING DUCK | Destroyed the most while flying slowly or standing still |
 | CANNON FODDER | The most deaths |
 | MISSILE MAGNET | The most missiles taken (hit or not) |
@@ -85,6 +85,8 @@ several; each player gets at least one (the best they qualify for) so nobody lea
 | TRAITOR | Destroyed a team-mate |
 | GHOST | No hits taken |
 | MOSTLY HARMLESS | No kills and no deaths |
+| SLOTH | The lowest average speed (Brian, 2026-12-04) |
+| MARATHON RUNNER | The furthest flown (Brian, 2026-12-04) |
 
 ## 2. The results on every screen, and the tunes (all devices; envelope 0xA4)
 
@@ -101,6 +103,14 @@ Elite rating (0-8) and their awards (a 16-bit mask). Small: under 20 bytes.
   on every device that has sound (badge I2S, the Pi, the Tufty's buzzer), when the result
   shows. Square-wave notes through `sfx.py` / `i2s_sound.Synth` (a tune = a list of notes and
   lengths). Our own melodies, a few seconds long; a draw plays the defeat tune's softer cousin.
+
+**Friendly fire, switchable (Brian, 2026-12-04):** a FRIENDLY FIRE line, ON / OFF (OFF by default,
+as today), on the HOSTING page of the server and of a badge or Pi host, in every mode with
+team-mates (TEAMS, CAPTURE FLAG, the convoy and station modes). The host's team options byte
+(`teamopt`, in every HELLO and START) has a spare bit (128) for it. Today each player's game marks
+a team-mate's ship `friend`, so their lasers and missiles pass by; with it ON a team-mate is a
+target like anyone else (the convoy and station stay friends). Each player's game reads it, so it
+goes with this build's update. The server's tally already counts a team kill (TRAITOR, -10).
 
 ## 3. Convoy modes (CONVOY CO-OP and CONVOY RAID)
 
@@ -150,7 +160,8 @@ Each step is tested on the PC, then on the badge and Pi with Brian.
 1. **Build A (server only, no protocol change):** the server's tally, kill table, K/D,
    match score, ratings and awards, shown on the server at each round end and the game end.
    Tests: the recorded four-player game from test_multiplayer, the tally checked.
-2. **Build B (envelope 0xA4):** RESULTS to every player, their result screen, the tunes.
+2. **Build B (envelope 0xA4):** RESULTS to every player, their result screen, the tunes; the
+   FRIENDLY FIRE switch.
 3. **Build C:** the convoy: energy, formation starts, pirates from ahead growing to PIRATES
    MAX, the solid convoy.
 4. **Build D:** Capture Flag: the nine rocks, the field from START's seed, collisions,

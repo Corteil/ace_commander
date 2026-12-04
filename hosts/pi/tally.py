@@ -1,0 +1,337 @@
+"""The server's results (build 208, plans/MULTIPLAYER_EXTRAS.md, Brian 2026-12-04: "kill
+table, kills to death ratio, elite ratings for the match, badges ... sitting duck, cannon
+fodder, missile magnet ... at the end of the game the above information should be
+displayed"). Pi and PC only: the spectator (spectate.py) hears every packet and tells a
+Tally what happened; the server shows the results when a round and the game end.
+
+A Tally is one round (match); add() sums rounds into the game's. results() gives one line
+per player: kills, deaths, K/D, the match score, the Elite rating and the awards.
+Nothing here sends anything: results are for server-hosted games (Brian).
+"""
+import importlib
+import os
+
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_PKG = os.path.basename(_REPO)
+duel = importlib.import_module(_PKG + ".duel")
+commander = importlib.import_module(_PKG + ".commander")
+
+# the match score (plans/MULTIPLAYER_EXTRAS.md; tuned after playing)
+PTS_KILL = 10               # a player destroyed
+PTS_PIRATE = 4              # a pirate destroyed
+PTS_TAKE = 5                # a flag taken
+PTS_CAPTURE = 15            # a flag brought home
+PTS_DEFENDED = 15           # each defender, the convoy or station still there at the end
+PTS_KILLED = -3             # destroyed by a player or the pirates
+PTS_CRASH = -5              # crashed, the sun (destroyed by nobody)
+PTS_TEAM_KILL = -10         # a team-mate destroyed
+
+# the Elite rating from points a minute: at least RATE[i] gives the game's RANKS[i]
+# (HARMLESS ... DEADLY, ACE, ELITE: commander.RANKS, ACE the game's own)
+RATE = (-999.0, 2.0, 4.0, 6.0, 8.0, 11.0, 14.0, 17.0, 20.0, 24.0)
+RANK_NAMES = tuple(r[0] for r in commander.RANKS)[:len(RATE)]
+MIN_MINUTES = 1.0           # a short round is rated as if it were this long
+
+SLOW = 6                    # a pose speed at or under this when destroyed: a sitting duck
+GUARD_R = 3000.0            # a pirate destroyed this near the convoy or station: guarding it
+NPC_CREDIT = 3.0            # a pirate's killer: whoever hit it last, this long before
+SHARP_MIN = 5.0             # seconds of firing to count for SHARPSHOOTER
+SPRAY_MIN = 10.0            # and for SPRAY AND PRAY
+GHOST_MIN = 30.0            # seconds alive for GHOST
+SLOTH_MIN = 30.0            # and for SLOTH (the lowest average speed alive)
+SPEED_K = 1.0               # world units a second for each unit of pose speed (spectate sets
+                            # game.SPEED_K): MARATHON RUNNER's distance
+
+# the awards, in this order (Build B sends them as a mask: keep the order, add at the end)
+MOST_WANTED, SITTING_DUCK, CANNON_FODDER, MISSILE_MAGNET, ECM_WIZARD, SHARPSHOOTER, SPRAY, \
+    SURVIVOR, KAMIKAZE, PIRATE_HUNTER, FLAG_RUNNER, GUARDIAN, TRAITOR, GHOST, \
+    MOSTLY_HARMLESS, SLOTH, MARATHON = range(17)
+AWARD_NAMES = ("MOST WANTED", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET", "ECM WIZARD",
+               "SHARPSHOOTER", "SPRAY AND PRAY", "SURVIVOR", "KAMIKAZE", "PIRATE HUNTER",
+               "FLAG RUNNER", "GUARDIAN", "TRAITOR", "GHOST", "MOSTLY HARMLESS", "SLOTH",
+               "MARATHON RUNNER")
+AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
+             "the most missiles taken", "the most missiles beaten by ECM",
+             "the best laser hit rate", "the most firing for the fewest hits",
+             "the longest life", "the most crashes", "the most pirates destroyed",
+             "the most flags captured", "the most pirates stopped near the convoy",
+             "destroyed a team-mate", "no hits taken", "no kills and no deaths",
+             "the slowest flying", "the furthest flown")
+
+
+class Stat:
+    """One player's counts for a round (or, summed, the game)."""
+
+    FIELDS = ("kills", "deaths", "crashes", "pirate_deaths", "slow_deaths", "team_kills",
+              "hits", "taken", "firing", "fired", "missile_hits", "missiles_taken", "ecm",
+              "pirates", "guard", "takes", "captures", "alive", "longest", "points",
+              "defended", "minutes", "flown")
+
+    def __init__(self, slot, name, team=0):
+        self.slot = slot
+        self.name = name
+        self.team = team
+        for f in self.FIELDS:
+            setattr(self, f, 0)
+        self.life = 0.0             # this life so far (seconds)
+        self.victims = {}           # slot -> times destroyed by us
+
+    def mean_speed(self):
+        """Average speed while alive (world units a second)."""
+        return self.flown / self.alive if self.alive > 0 else 0.0
+
+    def rate(self):
+        """Laser hits per second of firing."""
+        return self.hits / self.firing if self.firing > 0 else 0.0
+
+    def kd(self):
+        """K/D as shown: kills / deaths to one place, or the kills and a star (no deaths)."""
+        if self.deaths == 0:
+            return "%d*" % self.kills if self.kills else "-"
+        return "%.1f" % (self.kills / float(self.deaths))
+
+    def score(self):
+        return (self.kills * PTS_KILL + self.pirates * PTS_PIRATE + self.takes * PTS_TAKE
+                + self.captures * PTS_CAPTURE + self.defended * PTS_DEFENDED
+                + (self.deaths - self.crashes) * PTS_KILLED + self.crashes * PTS_CRASH
+                + self.team_kills * PTS_TEAM_KILL)
+
+    def rating(self):
+        """The Elite rating, 0 (HARMLESS) to 9 (ELITE), from points a minute."""
+        ppm = self.score() / max(MIN_MINUTES, self.minutes)
+        r = 0
+        for i, t in enumerate(RATE):
+            if ppm >= t:
+                r = i
+        return r
+
+
+class Line:
+    """One player's results, as shown."""
+
+    def __init__(self, st, awards, order):
+        self.slot = st.slot
+        self.name = st.name
+        self.team = st.team
+        self.kills = st.kills
+        self.deaths = st.deaths
+        self.kd = st.kd()
+        self.points = st.score()
+        self.rating = st.rating()
+        self.rank = RANK_NAMES[self.rating]
+        self.awards = awards        # award numbers, the strongest first
+        self.victims = [st.victims.get(s, 0) for s in order]    # the kill table's row
+        self.crashes = st.crashes
+
+    def award_names(self):
+        return [AWARD_NAMES[a] for a in self.awards]
+
+    def mask(self):
+        m = 0
+        for a in self.awards:
+            m |= 1 << a
+        return m
+
+
+class Tally:
+    """What happened in a round, player by player (slots as the game numbers them)."""
+
+    def __init__(self, mode=duel.FFA):
+        self.mode = mode
+        self.stats = {}             # slot -> Stat
+        self.last_hit = {}          # npc id -> (slot, seconds ago): who hit it last
+        self.seconds = 0.0
+
+    def player(self, slot, name, team=0):
+        st = self.stats.get(slot)
+        if st is None:
+            st = self.stats[slot] = Stat(slot, name, team)
+        st.name, st.team = name, team
+        return st
+
+    def _teamed(self):
+        return duel.TEAMED[self.mode]
+
+    # ---- what happened (spectate.py calls these) --------------------------------------
+
+    def kill(self, victim, by, speed=99):
+        """victim (a slot) destroyed by `by` (a slot, duel.NPC_SRC or duel.NOBODY)."""
+        v = self.stats.get(victim)
+        if v is None:
+            return
+        v.deaths += 1
+        if v.life > v.longest:
+            v.longest = v.life
+        v.life = 0.0
+        if speed <= SLOW:
+            v.slow_deaths += 1
+        if by == duel.NPC_SRC:
+            v.pirate_deaths += 1
+            return
+        k = self.stats.get(by)
+        if k is None or by == victim:
+            v.crashes += 1          # a crash, the sun, the station: nobody's kill
+            return
+        if self._teamed() and k.team == v.team:
+            k.team_kills += 1       # (not a kill: TRAITOR, and points off)
+            return
+        k.kills += 1
+        k.victims[victim] = k.victims.get(victim, 0) + 1
+
+    def hit(self, target, by):
+        """A laser hit on a player (target) by `by` (a slot, or duel.NPC_SRC)."""
+        t = self.stats.get(target)
+        if t is not None:
+            t.taken += 1
+        k = self.stats.get(by)
+        if k is not None and by != target:
+            k.hits += 1
+
+    def npc_hit(self, by, npc):
+        """A laser hit by `by` on the host's ship npc (0: the convoy)."""
+        k = self.stats.get(by)
+        if k is not None:
+            k.hits += 1
+            if npc:
+                self.last_hit[npc] = (by, 0.0)
+
+    def npc_down(self, npc, near_guarded=False):
+        """The host's ship npc destroyed: whoever hit it last (lately) gets it."""
+        who = self.last_hit.pop(npc, None)
+        if who is None or who[1] > NPC_CREDIT:
+            return
+        k = self.stats.get(who[0])
+        if k is not None:
+            k.pirates += 1
+            if near_guarded:
+                k.guard += 1
+
+    def missile(self, shooter, target):
+        """A missile launched; target ("p", slot) or ("n", npc id)."""
+        k = self.stats.get(shooter)
+        if k is not None:
+            k.fired += 1
+        if target[0] == "p":
+            t = self.stats.get(target[1])
+            if t is not None:
+                t.missiles_taken += 1
+
+    def gone(self, shooter, target, why, near):
+        """A missile gone: why duel.GONE_HIT or GONE_ECM; near: at its target."""
+        if why == duel.GONE_ECM:
+            if target[0] == "p":
+                t = self.stats.get(target[1])
+                if t is not None:
+                    t.ecm += 1
+            return
+        if near:
+            k = self.stats.get(shooter)
+            if k is not None:
+                k.missile_hits += 1
+            if target[0] == "n" and target[1]:
+                self.last_hit[target[1]] = (shooter, 0.0)
+
+    def flags(self, old, new, team_old, team_new):
+        """Capture Flag: the carriers (one per flag) and team scores before and after."""
+        for k in (0, 1):
+            was, now = old[k], new[k]
+            if was == now:
+                continue
+            if now != duel.NOBODY:
+                st = self.stats.get(now)
+                if st is not None:
+                    st.takes += 1
+            elif was != duel.NOBODY:
+                st = self.stats.get(was)
+                if st is not None and team_new[st.team] > team_old[st.team]:
+                    st.captures += 1
+
+    def tick(self, dt, alive, firing, speeds=None):
+        """Each frame: alive / firing, sets of slots; speeds, slot -> pose speed."""
+        self.seconds += dt
+        for s, st in self.stats.items():
+            if s in alive:
+                st.alive += dt
+                st.life += dt
+                if speeds:
+                    st.flown += speeds.get(s, 0) * SPEED_K * dt
+            if s in firing:
+                st.firing += dt
+        for n, (who, t) in list(self.last_hit.items()):
+            self.last_hit[n] = (who, t + dt)
+
+    def end(self, defenders_won=None):
+        """The round is over. defenders_won: a convoy or station mode's result (True: it
+        survived), given to each defender (team 0)."""
+        for st in self.stats.values():
+            if st.life > st.longest:
+                st.longest = st.life
+            st.minutes = self.seconds / 60.0
+            if defenders_won and st.team == 0:
+                st.defended = 1
+
+    # ---- the game's totals ------------------------------------------------------------
+
+    def add(self, other):
+        """other's counts (a round) into this one (the game)."""
+        self.mode = other.mode
+        self.seconds += other.seconds
+        for s, o in other.stats.items():
+            st = self.player(s, o.name, o.team)
+            for f in Stat.FIELDS:
+                if f == "longest":
+                    st.longest = max(st.longest, o.longest)
+                else:
+                    setattr(st, f, getattr(st, f) + getattr(o, f))
+            for v, n in o.victims.items():
+                st.victims[v] = st.victims.get(v, 0) + n
+
+    # ---- the results ------------------------------------------------------------------
+
+    def _awards(self):
+        """slot -> [award numbers]: each award to the one with the most (ties: the lower
+        slot); then anyone with none gets the award they come closest to."""
+        sts = [self.stats[s] for s in sorted(self.stats)]
+        guarded = duel.GUARDED[self.mode]
+        rules = (       # award, value (more wins), qualifies
+            (MOST_WANTED, lambda s: s.kills, lambda s: s.kills > 0),
+            (SITTING_DUCK, lambda s: s.slow_deaths, lambda s: s.slow_deaths > 0),
+            (CANNON_FODDER, lambda s: s.deaths, lambda s: s.deaths > 0),
+            (MISSILE_MAGNET, lambda s: s.missiles_taken, lambda s: s.missiles_taken > 0),
+            (ECM_WIZARD, lambda s: s.ecm, lambda s: s.ecm > 0),
+            (SHARPSHOOTER, lambda s: s.rate(), lambda s: s.firing >= SHARP_MIN and s.hits > 0),
+            (SPRAY, lambda s: s.firing - 10.0 * s.hits, lambda s: s.firing >= SPRAY_MIN),
+            (SURVIVOR, lambda s: s.longest, lambda s: s.longest > 0),
+            (KAMIKAZE, lambda s: s.crashes, lambda s: s.crashes > 0),
+            (PIRATE_HUNTER, lambda s: s.pirates, lambda s: s.pirates > 0),
+            (FLAG_RUNNER, lambda s: s.captures, lambda s: s.captures > 0),
+            (GUARDIAN, lambda s: s.guard, lambda s: guarded and s.guard > 0),
+            (TRAITOR, lambda s: s.team_kills, lambda s: s.team_kills > 0),
+            (GHOST, lambda s: s.alive, lambda s: s.taken == 0 and s.deaths == 0
+             and s.alive >= GHOST_MIN),
+            (MOSTLY_HARMLESS, lambda s: -s.alive, lambda s: s.kills == 0 and s.deaths == 0),
+            (SLOTH, lambda s: -s.mean_speed(), lambda s: s.alive >= SLOTH_MIN),
+            (MARATHON, lambda s: s.flown, lambda s: s.flown > 0),
+        )
+        out = {s.slot: [] for s in sts}
+        near = {s.slot: [] for s in sts}    # (place, rule order, award): the next best
+        for order, (award, value, ok) in enumerate(rules):
+            who = [s for s in sts if ok(s)]
+            if not who:
+                continue
+            ranked = sorted(who, key=lambda s: (-value(s), s.slot))
+            out[ranked[0].slot].append(award)
+            for place, s in enumerate(ranked[1:], 1):
+                near[s.slot].append((place, order, award))
+        for s in sts:
+            if not out[s.slot] and near[s.slot]:
+                out[s.slot].append(min(near[s.slot])[2])
+        return out
+
+    def results(self):
+        """One Line a player, the highest score first (ties: more kills, then the slot)."""
+        order = sorted(self.stats)
+        aw = self._awards()
+        lines = [Line(self.stats[s], aw[s], order) for s in order]
+        lines.sort(key=lambda l: (-l.points, -l.kills, l.slot))
+        return lines

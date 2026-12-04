@@ -39,6 +39,8 @@ for _p in (HERE, os.path.dirname(REPO)):
 duel = importlib.import_module(PKG + ".duel")
 game = importlib.import_module(PKG + ".game")
 netplay = importlib.import_module(PKG + ".netplay")
+import tally                            # noqa: E402  (build 208: the results)
+tally.SPEED_K = game.SPEED_K            # (a pose's speed in world units a second)
 
 FEED_LEN = 8                # kill feed lines kept
 FEED_FOR = 12.0             # seconds a feed line stays
@@ -194,6 +196,10 @@ class Spectator:
         self.seen_kills = []
         self.booms = []             # [x, y, z, seconds, dots] (dots: how big, as game._boom's n)
         self.feed = []              # [text, seconds]
+        self.tally = None           # this round's counts (tally.Tally), while flying (build 208)
+        self.game_tally = None      # the game's, the rounds summed
+        self.round_results = None   # [tally.Line] once a round is over, till the next starts
+        self.game_results = None    # [tally.Line] once the game is over (kept after it ends)
         self._game_reset()
 
     def _game_reset(self):
@@ -276,7 +282,44 @@ class Spectator:
         for p in self.roster.values():
             p.kills = p.deaths = 0
             p.last_seq = None
+        self.game_tally = tally.Tally(mode)
+        self.round_results = self.game_results = None
+        self._new_round()
         self.say("WATCHING " + host.name + ": " + duel.MODE_NAMES[mode])
+
+    # ---- the results (build 208) ------------------------------------------------------
+
+    def _new_round(self):
+        """A round starts: a fresh Tally with everyone in it."""
+        self.tally = tally.Tally(self.mode)
+        self.round_results = None
+        for s, p in self.roster.items():
+            self.tally.player(s, p.name, self.team_of(s))
+
+    def _round_over(self):
+        """The host's STATE says the round is over: its results, and the game's so far
+        (the game's results too when it was the last round)."""
+        t = self.tally
+        if t is None:
+            return
+        guarded = duel.GUARDED[self.mode]
+        t.end(self.result == 1 if guarded else None)    # (1: team 0, the defenders, won)
+        self.round_results = self._dress(t.results())
+        self.game_tally.add(t)
+        if self.final:
+            self.game_results = self._dress(self.game_tally.results())
+
+    def _dress(self, lines):
+        """Each line's colour and number as shown now (kept after the game ends)."""
+        for l in lines:
+            p = self.roster.get(l.slot)
+            l.rgb = self.rgb_of(p) if p is not None else (1, 1, 1)
+            l.number = l.slot if self.served else l.slot + 1
+        return lines
+
+    def _near_guarded(self, pos):
+        c = self.convoy_pos()
+        return c is not None and math.dist(c, pos) < tally.GUARD_R
 
     def _end(self, why):
         self.say(why)
@@ -329,6 +372,11 @@ class Spectator:
                 else:
                     self._move(n.pos, n.m, n.speed * game.SPEED_K * dt, n)
             self._fly_shots(dt)
+            if self.tally is not None and not self.result:
+                alive = set(s for s, p in self.roster.items() if p.live() and not p.dead)
+                firing = set(s for s, p in self.roster.items() if p.live() and p.firing)
+                speeds = dict((s, p.speed) for s, p in self.roster.items() if s in alive)
+                self.tally.tick(dt, alive, firing, speeds)
         self.booms = [b for b in self.booms if b[3] < BOOM_FOR]
         for b in self.booms:
             b[3] += dt
@@ -466,6 +514,8 @@ class Spectator:
             self.shots[key] = Shot(p.slot, n, target, (x * 0.25, y * 0.25, z * 0.25),
                                    (nx * K16, ny * K16, nz * K16))
             self.say(p.name + " > " + self._target_name(target) + ": MISSILE")
+            if self.tally is not None:
+                self.tally.missile(p.slot, target)
         elif kind == duel.GONE_PKT and len(msg) >= struct.calcsize(duel.GONE_FMT):
             _, _, n, why, whose = struct.unpack_from(duel.GONE_FMT, msg, 0)
             s = self.shots.pop((whose, n), None)
@@ -479,6 +529,8 @@ class Spectator:
                 word = "HIT" if near else "MISSED"
             self.booms.append([s.pos[0], s.pos[1], s.pos[2], 0.0, BOOM_MISSILE])
             self.say(self._name(s.shooter) + " > " + self._target_name(s.target) + ": " + word)
+            if self.tally is not None:
+                self.tally.gone(s.shooter, s.target, why, near)
         elif kind == duel.KILLED_PKT and len(msg) >= struct.calcsize(duel.KILLED_FMT):
             _, _, by, no = struct.unpack_from(duel.KILLED_FMT, msg, 0)
             key = (p.slot, no)
@@ -486,6 +538,8 @@ class Spectator:
                 return
             self.seen_kills = (self.seen_kills + [key])[-32:]
             p.deaths += 1
+            if self.tally is not None:
+                self.tally.kill(p.slot, by, p.speed)
             if self.lives and p.slot < duel.MAX_SLOTS:     # every mode (build 182)
                 self.lives_lost[p.slot] += 1
             killer = self.roster.get(by)
@@ -496,24 +550,40 @@ class Spectator:
                 self.say("PIRATES > " + p.name)
             else:
                 self.say(p.name + " DESTROYED")
+        elif kind == duel.HIT_PKT and len(msg) >= struct.calcsize(duel.HIT_FMT):
+            _, _, to, src, _ = struct.unpack_from(duel.HIT_FMT, msg, 0)
+            if self.tally is not None:
+                self.tally.hit(to, src)
+        elif kind == duel.NPC_HIT_PKT and len(msg) >= struct.calcsize(duel.NPC_HIT_FMT):
+            _, _, n, _ = struct.unpack_from(duel.NPC_HIT_FMT, msg, 0)
+            if self.tally is not None:
+                self.tally.npc_hit(p.slot, n)
         elif kind == duel.STATE_PKT and p.slot == self.host_slot and len(msg) >= struct.calcsize(duel.STATE_FMT):
             v = struct.unpack_from(duel.STATE_FMT, msg, 0)
             match = v[2]
             if self.state_seen and match < self.match and self.match - match < 128:
                 return                      # an old STATE
-            if self.state_seen and match != self.match:
+            new_round = self.state_seen and match != self.match
+            if new_round:
                 self.say("ROUND %d" % (match + 1))
                 self.shots = {}
                 self.lives_lost = [0] * duel.MAX_SLOTS
+                self._new_round()
+            was_result = self.result
+            n = duel.MAX_SLOTS
+            if self.tally is not None and not new_round and self.state_seen:
+                self.tally.flags(self.carrier, list(v[7 + n:9 + n]), self.team,
+                                 list(v[5 + n:7 + n]))
             self.state_seen = True
             self.match, self.result = match, v[3]
             self.mtime = v[4] / 10.0
-            n = duel.MAX_SLOTS
             self.scores = list(v[5:5 + n])
             self.team = list(v[5 + n:7 + n])
             self.carrier = list(v[7 + n:9 + n])
             self.hp, self.docked, self.shield = v[9 + n], v[10 + n], v[11 + n]
             self.wins, self.final = list(v[12 + n:12 + 2 * n]), bool(v[12 + 2 * n])
+            if self.result and (not was_result or new_round):
+                self._round_over()
         elif kind == duel.NPCS_PKT and p.slot == self.host_slot:
             self._hear_npcs(msg)
 
@@ -531,6 +601,8 @@ class Spectator:
                 o = self.npcs.pop(ident, None)
                 if o is not None and not flags & duel.DOCKED:
                     self.booms.append([o.pos[0], o.pos[1], o.pos[2], 0.0, BOOM_NPC])
+                    if self.tally is not None:
+                        self.tally.npc_down(ident, self._near_guarded(o.pos))
                 continue
             o = self.npcs.get(ident)
             if o is None or o.type != typ:

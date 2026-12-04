@@ -176,6 +176,13 @@ check("game over: the server back in its lobby with the result", not T.srv.flyin
       and T.srv.notice == "ANN WON 1-0", T.srv.notice)
 check("game over: the badges' games ended with the result",
       [d_.ended for d_ in T.d] == ["YOU WON 1-0", "ANN WON 1-0"], [d_.ended for d_ in T.d])
+gr = T.srv.spec.game_results
+check("results (build 208): the game's kept after it ends, the winner first",
+      gr is not None and gr[0].name == "ANN" and gr[0].kills == 1 and gr[1].deaths == 1,
+      gr and [(l.name, l.kills, l.deaths) for l in gr])
+check("results: numbers as the server shows them, colours kept", [l.number for l in gr] == [1, 2]
+      and all(len(l.rgb) == 3 for l in gr), [(l.number, l.rgb) for l in gr])
+check("results: everyone has an award", all(l.awards for l in gr), [l.award_names() for l in gr])
 
 # ---- the countdown (COUNTDOWN 3 s): held at the start, numbers on screen, then GO -----------
 duel.COUNTDOWN = 3.0
@@ -291,6 +298,12 @@ for d_, g_ in zip(badges, bg):
     d_.stop(g_)
 tick(10)
 check("end: the badges are back in the server's lobby list", all(d_.hosts() for d_ in badges))
+app.srv.spec.game_results = gr      # (the finished game above)
+app.draw()
+shot("server_final_results")
+check("results: the final results in the lobby first", app.final_up() and lit(0, 0, W, H) > 100, (app.final_up(), lit(0, 0, W, H), app.watching()))
+app.key(pygame.K_SPACE)
+check("results: any key puts them away (the lobby again)", not app.final_up())
 app.key(pygame.K_ESCAPE)
 check("keys: Esc once stays", app.key(pygame.K_UP))
 check("keys: Esc twice leaves", app.key(pygame.K_ESCAPE) and not app.key(pygame.K_ESCAPE))
