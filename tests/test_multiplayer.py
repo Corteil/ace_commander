@@ -1495,10 +1495,21 @@ check("240: everyone flies a beam laser", all(g_.lasers[0] == "beam" for g_ in M
 M = Match(duel.FFA, 3, seed=50, ship_is=(0, 2, 11))     # Cobra Mk III, Python, Worm
 M.fly(30)
 gs_ = M.g
-check("240: each flies its own look, all with the Cobra's specs",
+check("242: each flies its own ship as in the main game (speed, toughness, pylons)",
       [g_.ship_name for g_ in gs_] == ["COBRA MK III", "PYTHON", "WORM"]
-      and len({(g_.max_speed, g_.tough, g_.max_missiles) for g_ in gs_}) == 1,
-      str([(g_.ship_name, g_.max_speed, g_.tough) for g_ in gs_]))
+      and gs_[1].max_speed < gs_[0].max_speed and gs_[1].tough > gs_[0].tough > gs_[2].tough
+      and [g_.max_missiles for g_ in gs_] == [4, 4, 0],
+      str([(g_.ship_name, g_.max_speed, g_.tough, g_.max_missiles) for g_ in gs_]))
+check("242: the host's laser on every mount: Cobra and Python all four, the Worm front only",
+      gs_[0].lasers == ["pulse"] * 4 and gs_[1].lasers == ["pulse"] * 4
+      and gs_[2].lasers == ["pulse", None, None, None], str([g_.lasers for g_ in gs_]))
+gk = game.Game(SHIPS, 1)
+ships_.fit_play(gk, "ANACONDA", "beam")
+check("242: the Anaconda (not sold): Elite's 7 missiles, four mounts",
+      gk.max_missiles == 7 and gk.lasers == ["beam"] * 4, str((gk.max_missiles, gk.lasers)))
+ships_.fit_play(gk, "SIDEWINDER", "beam")
+check("242: the Sidewinder: front and rear, one pylon", gk.max_missiles == 1
+      and gk.lasers == ["beam", "beam", None, None], str((gk.max_missiles, gk.lasers)))
 seen_ = {o.net_slot: o.bp.name for o in gs_[0].objs if o.kind == "player"}
 check("240: the host sees the Python and the Worm, at their own sizes (to hit)",
       sorted(seen_.values()) == ["PYTHON", "WORM"], str(seen_))
@@ -1522,8 +1533,8 @@ check("240: the practice page's SHIP line", a.p_sel == 2 and a.mp_ship == 1
 bs.tick(a, fresh=["JOYUP"])             # (C on SHIP opens the picker: fly from LEVEL)
 bs.tick(a, fresh=["JOYUP"])
 bs.tick(a, fresh=["CONFIRM"])
-check("240: practice flies that look with the Cobra's specs", a.game.ship_name == "COBRA MK I"
-      and a.game.max_speed == 40.0, "%s %s %s" % (a.game.ship_name, a.game.max_speed, a.game.ecm))
+check("242: practice flies the Cobra Mk I as in the main game", a.game.ship_name == "COBRA MK I"
+      and a.game.max_speed < 40.0 and a.game.max_missiles == 2, "%s %s %s" % (a.game.ship_name, a.game.max_speed, a.game.ecm))
 
 a = ace_commander.AceCommander()
 a.menu = a.choices().index("COMBAT PRACTICE")

@@ -194,13 +194,17 @@ The sender's ship in multiplayer, an index into `ships.PLAY_SHIPS`:
 |---|---|---|---|---|---|---|---|---|
 | Adder | Gecko | Worm | Asp Mk II | Fer de Lance | Viper | Constrictor | Thargoid | Thargon |
 
-Every one flies with the Cobra Mk III's specs and kit; only the look and the size to hit
-change. A number this device doesn't know, or a ship it hasn't got, is drawn as a Cobra Mk III.
+Each flies as that ship does in the main game (build 242): its speed, turning and toughness,
+every pylon loaded, and the host's LASER on each laser mount it has. The Anaconda, Thargoid and
+Thargon, which the Shipyard doesn't sell, take Elite's missile counts and four mounts. Others hit
+it at its model's size (the Cobra Mk III's hit size scaled by size). Only the number is sent:
+each device works the rest out from it. A number this device doesn't know, or a ship it hasn't got, is drawn as a Cobra Mk III.
 The game's own ships (DATA: OWN) fill the same roles, so the number means the same on both.
 
 #### 4.2.6 LASER (offset 97)
 
-The host's choice, everyone's front laser: 0 PULSE, 1 BEAM, 2 MILITARY, 3 MINING. Guests take
+The host's choice, fitted on every laser mount each player's ship has:
+0 PULSE, 1 BEAM, 2 MILITARY, 3 MINING. Guests take
 it from START. An unknown number is PULSE.
 
 ### 4.3 HIT (5): a laser hit on a player
@@ -410,7 +414,7 @@ would need two NPCS packets or a smaller ship record.
 ### 9.4 Planned
 
 - **Commander profile (option).** A host switch to fly each player's own commander's ship and
-  kit instead of the equal ships of build 240. It would add a second set of fields, sent only
+  kit (what they bought) instead of the standard fit of build 242. It would add a second set of fields, sent only
   when the switch is on: probably a new packet kind (LOADOUT) so HELLO stays as it is. Fields:
   ship (as 4.2.5), laser per view (4 × 4 bits), missiles, equipment bits (ECM, energy unit,
   bomb ...). Rules to decide first: whether missiles used come off the career commander, and

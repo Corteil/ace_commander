@@ -71,11 +71,32 @@ EQUIP_RESALE = 0.5      # and its equipment, of what it cost
 
 # The ships a player may fly in multiplayer and combat practice (build 240, Brian: "everything
 # apart from the station craft"), by Elite's names (the game's own design for each role with
-# DATA: OWN). Each has the Cobra Mk III's specs and kit: only the look, and its size to hit,
-# differ. Multiplayer's HELLO sends the index (duel.NET_SHIPS): keep the order, add at the end.
+# DATA: OWN). Each flies as in the main game (build 242, Brian: "they should fly as the main
+# game ships"): its speed, turning and toughness (flight), every pylon loaded, a laser on each
+# mount (play_kit). Multiplayer's HELLO sends the index (duel.NET_SHIPS): keep the order, add
+# at the end.
 PLAY_SHIPS = (COBRA, "COBRA MK I", "PYTHON", "BOA", "ANACONDA", "MORAY", "SIDEWINDER",
               "MAMBA", "KRAIT", "ADDER", "GECKO", "WORM", "ASP MK II", "FER DE LANCE", "VIPER",
               "CONSTRICTOR", "THARGOID", "THARGON")
+
+
+def play_kit(name, bp):
+    """(pylons, mounts) for a ship flown in multiplayer or practice: the Shipyard's; for one
+    it doesn't sell (Anaconda, Thargoid, Thargon) Elite's missiles from its data and all four
+    mounts (Brian, build 242)."""
+    if name in TYPES:
+        return TYPES[name][PYLONS], TYPES[name][MOUNTS]
+    return (bp.missiles if bp is not None else TYPES[COBRA][PYLONS]), 4
+
+
+def fit_play(g, name, kind):
+    """Fit Game g as a ship of this type for multiplayer or practice: its flight, pylons,
+    and the laser kind on every mount it has (front only for one; front and rear for two)."""
+    bp = g.types.get(name)
+    pylons, mounts = play_kit(name, bp)
+    g.set_ship(name, pylons)
+    for view in range(4):
+        g.set_laser(kind if view == 0 or view < mounts else None, view)
 
 
 # what each of PLAY_SHIPS is in the galaxy (game.py's roles), for the ship picker

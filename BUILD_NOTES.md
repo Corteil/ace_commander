@@ -3022,3 +3022,17 @@ what is now `ace.py` (renamed in build 50).
    **Build 241** (2026-12-04, Brian: "in the lobby, the players names should line up"):
    every device tag's box is two letters wide (`cockpit.dev_tag`), so the names after B / T
    line up with those after P4 / CZ / P5, on the badges' lobby and the server's.
+   **Build 242** (2026-12-04, Brian: "the loadout should be the same as the ships in the main
+   game", "and they should fly as the main game ships"; then full pylons, the host's laser on
+   every mount, and Elite's data for the ships the Shipyard doesn't sell): build 240's "a Cobra
+   Mk III inside" is gone. `ships.fit_play(g, name, kind)`: the ship's own flight
+   (`ships.flight`: speed, turning, toughness, as the main game), its pylons (all loaded, every
+   life: `Duel.loadout`), and the laser kind on each mount it has (1 front, 2 front and rear, 4
+   all views); `ships.play_kit` gives the Anaconda, Thargoid and Thargon Elite's missiles (7, 6, 0)
+   and four mounts. Multiplayer fits the host's LASER; practice fits pulse lasers, and a ship
+   change starts the practice fight afresh. The picker shows speed, armour (toughness against
+   the Cobra) and missiles, and the laser mounts; practice's page speed and missiles. Hit size
+   by model as in build 240. Not done: another player's rear or side laser is still drawn from
+   their nose (POSE has no view), and the HUD's missile slots for 7 (the Anaconda) are unchecked
+   on the Pi and Tufty dashboards. Tests: test_multiplayer (each flies its own speed,
+   toughness, pylons; lasers per mount; the Anaconda; the Sidewinder; practice's Cobra Mk I).

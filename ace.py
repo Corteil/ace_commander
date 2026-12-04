@@ -1182,6 +1182,7 @@ class AceCommander(PLATFORM.App):
         what = ships.PLAY_CLASSES[i] if i < len(ships.PLAY_CLASSES) else ""
         title = self._ship_title(name)
         now = "FLYING" if i == self.mp_ship else ""
+        facts = self._ship_note(i)
         text(ctx, "CHOOSE SHIP", 0, -100, 11, cockpit.GREY)
         text(ctx, "%d of %d" % (i + 1, len(ships.PLAY_SHIPS)), 0, -86, 10, cockpit.GREY)
         if config.wide:             # the ship left, the rest right (as the Shipyard's)
@@ -1190,7 +1191,8 @@ class AceCommander(PLATFORM.App):
             y = -50
             text(ctx, title, 4, y, 14, cockpit.WHITE, -1)
             for s_, col in ((what, cockpit.GREY), (size, cockpit.GREY),
-                            ("a Cobra Mk III inside", cockpit.YELLOW), (now, cockpit.GREEN)):
+                            (facts, cockpit.YELLOW), (self._ship_mounts(i), cockpit.YELLOW),
+                            (now, cockpit.GREEN)):
                 y += 16
                 text(ctx, s_, 4, y, 11, col, -1)
         else:
@@ -1198,11 +1200,29 @@ class AceCommander(PLATFORM.App):
                 cockpit.spin_ship(ctx, bp, self.ship_spin, 48, rgb)
             text(ctx, title, 0, -12, 14, cockpit.WHITE)
             text(ctx, what + ("   " + size if size else ""), 0, 4, 11, cockpit.GREY)
-            text(ctx, "a Cobra Mk III inside", 0, 20, 11, cockpit.YELLOW)
+            text(ctx, facts, 0, 18, 11, cockpit.YELLOW)
+            text(ctx, self._ship_mounts(i), 0, 31, 11, cockpit.YELLOW)
             if now:
-                text(ctx, now, 0, 38, 12, cockpit.GREEN)
+                text(ctx, now, 0, 48, 12, cockpit.GREEN)
         text(ctx, "up/down: ships   C: choose", 0, 72, 11, cockpit.GREY)
         text(ctx, "F: back", 0, 88, 11, cockpit.GREY)
+
+    def _ship_note(self, i=None, short=False):
+        """How a PLAY_SHIPS ship flies (build 242: as in the main game): speed, toughness,
+        missiles."""
+        i = self.mp_ship if i is None else i
+        name = ships.play_ship(None, i)
+        bp = self._bp(name)
+        speed, turn, tough = ships.flight(bp, self._bp(ships.COBRA))
+        pylons = ships.play_kit(name, bp)[0]
+        if short:                   # (low on the round practice page)
+            return "speed %d  missiles %d" % (int(speed + 0.5), pylons)
+        return "speed %d  armour %d%%  missiles %d" % (int(speed + 0.5), int(tough * 100 + 0.5), pylons)
+
+    def _ship_mounts(self, i):
+        name = ships.play_ship(None, i)
+        m = ships.play_kit(name, self._bp(name))[1]
+        return "lasers " + {1: "front", 2: "front + rear"}.get(m, "all 4 views")
 
     def _mp_ship_title(self):
         return self._ship_title(ships.play_ship(None, self.mp_ship))
@@ -1636,7 +1656,7 @@ class AceCommander(PLATFORM.App):
         cockpit.text(ctx, "< %s >" % self._mp_ship_title(), 0, y + 18, 17 if on else 15,
                      cockpit.GREEN if on else cockpit.GREY)
         if on:
-            cockpit.text(ctx, "a Cobra Mk III inside", 0, y + 36, 11, cockpit.YELLOW)
+            cockpit.text(ctx, self._ship_note(short=True), 0, y + 36, 11, cockpit.YELLOW)
         cockpit.text(ctx, "C: ships   F: back" if on else "C: fly   F: back", 0, 92, 11, cockpit.GREY)
 
     def _draw_rows(self, ctx, level, hardcore, sel, top, step, saves=False):
@@ -1735,7 +1755,8 @@ class AceCommander(PLATFORM.App):
         if config.practice_missile is not None:
             g.pickup_missile = config.practice_missile
         elif g.over or career != self.career or g.level != level \
-                or g.rules.hardcore != hc:
+                or g.rules.hardcore != hc \
+                or (not career and g.ship_name != ships.play_ship(g.types, self.mp_ship)):
             # HARDCORE changed since the last flight: practice's, or the commander's (build 137:
             # a new Hardcore commander kept a standard one's rules, tractor beam and all)
             g.set_level(level)
@@ -1748,10 +1769,10 @@ class AceCommander(PLATFORM.App):
             g.rules = rules.GameRules(hc)
             if not career:
                 g.ecm = True    # practice flies with an ECM (by hand in Hardcore)
-                g.set_ship(ships.COBRA)     # practice is always a Cobra Mk III inside
+                # the ship picked (PLAY_SHIPS), flying as in the main game, pulse lasers
+                # on its mounts (builds 240, 242)
+                ships.fit_play(g, ships.play_ship(g.types, self.mp_ship), "pulse")
                 g.missiles = g.max_missiles if g.missile_bp else 0
-        if not career:                  # with the look picked (build 240: PLAY_SHIPS)
-            g.ship_name = ships.play_ship(g.types, self.mp_ship)
             g.set_docking(g.docking)        # Hardcore: by hand, whatever the setting
         self.career = career
         g.again = "C: back to last save" if career else "C: fly again"

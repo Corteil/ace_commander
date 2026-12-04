@@ -122,8 +122,8 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   (eight players). Free for all's STARTS: 3D (build 239, `COPT_3D`).
   **`PROTOCOL.md` describes every packet byte by byte (build 240): change it with any packet
   change (`tests/test_protocol_doc.py` checks kinds, sizes and the version).** Build 240: each
-  player picks a ship (`ships.PLAY_SHIPS`, the Cobra's specs, hit at its own size) and the host
-  the LASER (`duel.LASER_KINDS`).
+  player picks a ship (`ships.PLAY_SHIPS`; since build 242 it flies as in the main game:
+  `ships.fit_play`, hit at its own size) and the host the LASER (`duel.LASER_KINDS`, on every mount).
 - `field.py`, `rock_ships.py` - Capture Flag's asteroid field (builds 224-226): 24 rocks from
   the host's seed in START (`field.make`, our own generator; the first, a large lump, always
   blocks the line between the rings: build 226; DENSE for Pi-only games: builds 227-228 (rings never filled: 228), since build 231 a

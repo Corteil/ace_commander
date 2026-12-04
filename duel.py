@@ -317,11 +317,6 @@ def colour_rgb(i):
     return cockpit.ship_rgb(i)
 
 
-def game_ship():
-    """The ship whose specs every multiplayer and practice ship has: the Cobra Mk III."""
-    return ships.COBRA
-
-
 def ship_name(g, i):
     """NET_SHIPS[i] by Elite's name if this device has it, else the Cobra Mk III."""
     return ships.play_ship(None if g is None else g.types, i)
@@ -2440,9 +2435,9 @@ class Duel:
         g.rules.manual_ecm = True   # the ECM by hand in multiplayer (Brian, 2026-11-25)
         g.set_level(self.pirate_level)  # how the host's pirates fight (build 151)
         g.laser_rgb = _laser_rgb(self.laser)     # our chosen laser colour (build 182)
-        g.set_ship(game_ship())                 # the Cobra Mk III's specs and kit for all,
-        g.ship_name = ship_name(g, self.ship_i)  # our own look (build 240)
-        g.set_laser(LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0])
+        ships.fit_play(g, ship_name(g, self.ship_i),     # our ship as in the main game, the
+                       LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0])
+                                                # host's laser on each mount (build 242)
         self.g = g
         self._respawn(g, keep_npcs=False)
         if self.count_t > 0:
