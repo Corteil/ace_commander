@@ -63,10 +63,12 @@ def flight(seed):
 class Match:
     """n players: the first hosts mode, the rest join in order; all flying."""
 
-    def __init__(self, mode, n, seed=1, teams=None, pirates=True, setup=None):
+    def __init__(self, mode, n, seed=1, teams=None, pirates=True, setup=None, ship_is=None):
         self.air = Air()
         self.d = [duel.Duel(Link(self.air, bytes([2, 0, 0, 0, seed, i + 1])), NAMES[i], i + 1)
                   for i in range(n)]
+        for d_, si in zip(self.d, ship_is or ()):  # each player's ship (build 240)
+            d_.set_ship_i(si)
         h = self.d[0]
         h.host(mode)
         h.set_pirates(pirates)
@@ -1122,7 +1124,7 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has thirteen lines (FRIENDLY FIRE, then PARTY last)", len(a._host_rows(a.duel)) == 13
+check("app: station raid has fourteen lines (LASER, FRIENDLY FIRE, then PARTY last)", len(a._host_rows(a.duel)) == 14
       and a._host_rows(a.duel)[-2] == "ff"
       and a._host_rows(a.duel)[-1] == "party", str(a._host_rows(a.duel)))
 c = bs.CountCtx()
@@ -1135,7 +1137,7 @@ a.draw(c)
 texts = [t[0] for t in c.texts]
 check("app: down at LIVES, the list has scrolled", "< LIVES: UNLIMITED >" in texts and "STATION RAID" not in texts,
       str(texts))
-a.d_row = 11
+a.d_row = 12
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
@@ -1471,6 +1473,81 @@ check("238: eight players in one free for all, all flying, round the circle apar
 M.fly(30)
 check("238: ... and each sees the seven others", all(len(kind(g_, "player")) == 7 for g_ in M.g),
       str([len(kind(g_, "player")) for g_ in M.g]))
+
+# ---- build 240: each player's ship (ships.PLAY_SHIPS, the Cobra's specs), the host's LASER ----
+from ace_commander import ships as ships_
+check("240: eighteen ships, the Cobra Mk III first, no station craft or stations",
+      len(ships_.PLAY_SHIPS) == 18 and ships_.PLAY_SHIPS[0] == ships_.COBRA
+      and not set(ships_.PLAY_SHIPS) & {"SHUTTLE", "TRANSPORTER", "CORIOLIS", "DODO"})
+check("240: every one of them is in the game's ships", all(n in M.g[0].types for n in ships_.PLAY_SHIPS))
+check("240: an unknown number is the Cobra", ships_.play_ship(None, 99) == ships_.COBRA
+      and ships_.play_ship({"COBRA MK III": 1}, 2) == ships_.COBRA)
+
+
+def pick_ships(h):
+    h.step_laser_kind(1)        # BEAM for everyone
+
+
+M = Match(duel.FFA, 3, seed=49, setup=pick_ships)
+check("240: the guests heard LASER: BEAM in START", all(d_.laser_i == 1 for d_ in M.d))
+check("240: everyone flies a beam laser", all(g_.lasers[0] == "beam" for g_ in M.g),
+      str([g_.lasers[0] for g_ in M.g]))
+M = Match(duel.FFA, 3, seed=50, ship_is=(0, 2, 11))     # Cobra Mk III, Python, Worm
+M.fly(30)
+gs_ = M.g
+check("240: each flies its own look, all with the Cobra's specs",
+      [g_.ship_name for g_ in gs_] == ["COBRA MK III", "PYTHON", "WORM"]
+      and len({(g_.max_speed, g_.tough, g_.max_missiles) for g_ in gs_}) == 1,
+      str([(g_.ship_name, g_.max_speed, g_.tough) for g_ in gs_]))
+seen_ = {o.net_slot: o.bp.name for o in gs_[0].objs if o.kind == "player"}
+check("240: the host sees the Python and the Worm, at their own sizes (to hit)",
+      sorted(seen_.values()) == ["PYTHON", "WORM"], str(seen_))
+ar_ = {o.bp.name: o.area for o in gs_[0].objs if o.kind == "player"}
+cob = gs_[0].types["COBRA MK III"]
+check("240: hit sizes follow the model: the Python bigger than a Cobra, the Worm smaller",
+      ar_["PYTHON"] > cob.area > ar_["WORM"] >= 400 and duel.player_area(gs_[0], cob) == 0,
+      str(ar_))
+
+a = ace_commander.AceCommander()
+a.menu = a.choices().index("COMBAT PRACTICE")
+bs.tick(a, fresh=["CONFIRM"])           # its page
+bs.tick(a, fresh=["JOYDOWN"])
+bs.tick(a, fresh=["JOYDOWN"])           # SHIP
+bs.tick(a, fresh=["JOYRIGHT"])          # -> COBRA MK I
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("240: the practice page's SHIP line", a.p_sel == 2 and a.mp_ship == 1
+      and any(t in ("< COBRA MK I >", "< KITE >") for t in texts), str(texts))
+bs.tick(a, fresh=["JOYUP"])             # (C on SHIP opens the picker: fly from LEVEL)
+bs.tick(a, fresh=["JOYUP"])
+bs.tick(a, fresh=["CONFIRM"])
+check("240: practice flies that look with the Cobra's specs", a.game.ship_name == "COBRA MK I"
+      and a.game.max_speed == 40.0, "%s %s %s" % (a.game.ship_name, a.game.max_speed, a.game.ecm))
+
+a = ace_commander.AceCommander()
+a.menu = a.choices().index("COMBAT PRACTICE")
+bs.tick(a, fresh=["CONFIRM"])
+a.p_sel = 2
+bs.tick(a, fresh=["CONFIRM"])           # C on SHIP: the picker
+check("240: C on SHIP opens the ship picker", a.mode == "ships" and a.ship_from == "practice")
+a.ship_sel = a.mp_ship = 0
+bs.tick(a, fresh=["JOYDOWN"])
+bs.tick(a, fresh=["JOYDOWN"])
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("240: the picker shows the ship, which of 18, what it is", "3 of 18" in texts
+      and ("PYTHON" in texts or "BULWARK" in texts) and any(t.startswith("trader") for t in texts),
+      str(texts))
+check("240: looking doesn't change the ship flown", a.mp_ship == 0)
+bs.tick(a, fresh=["CANCEL"])
+check("240: F goes back with the ship you had", a.mode == "practice" and a.mp_ship == 0)
+bs.tick(a, fresh=["CONFIRM"])
+bs.tick(a, fresh=["JOYUP"])
+bs.tick(a, fresh=["CONFIRM"])
+check("240: C chooses it and goes back", a.mode == "practice"
+      and a.mp_ship == len(ships_.PLAY_SHIPS) - 1, str(a.mp_ship))
 
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))

@@ -626,7 +626,10 @@ check("player: a PLAYER line in the lobby", any(t[0].startswith("PLAYER: ") for 
 bs.tick(f, fresh=["JOYDOWN"])
 bs.tick(f, fresh=["CONFIRM"])
 check("player: C on it opens the PLAYER page", f.mode == "player")
-bs.tick(f, fresh=["JOYDOWN"])           # SHIP
+bs.tick(f, fresh=["JOYDOWN"])           # SHIP (its type, build 240)
+bs.tick(f, fresh=["JOYRIGHT"])          # -> COBRA MK I
+ship_now = f.mp_ship
+bs.tick(f, fresh=["JOYDOWN"])           # COLOUR
 bs.tick(f, fresh=["JOYRIGHT"])
 bs.tick(f, fresh=["JOYDOWN"])           # LASER
 bs.tick(f, fresh=["JOYRIGHT"])          # STANDARD -> RED
@@ -643,6 +646,8 @@ for _ in range(6):
 heard = [p for p in hd5.players.values()]
 check("player: the others hear the laser colour (HELLO)", heard and heard[0].laser == 3
       and heard[0].colour == col)
+check("player: SHIP picks the ship (build 240), and the others hear it", ship_now == 1
+      and f.duel.ship_i == 1 and heard and heard[0].ship_i == 1, "%d %d" % (ship_now, f.duel.ship_i))
 # PARTY on the HOSTING page (build 183): the host is asked, then each guest on joining,
 # and everyone again after GAME OVER
 f.duel.host(duel.FFA)
@@ -652,7 +657,7 @@ check("party: PARTY on the HOSTING page: on, the host is asked, fresh", f.duel.p
       and f.mode == "player" and f.mp_name == "" and f.mp_colour == cockpit_.RAINBOW[0]
       and f.mp_laser == duel.LASER_STANDARD)
 seen = set()
-f.pl_sel = 1
+f.pl_sel = 2
 for _ in range(9):
     bs.tick(f, fresh=["JOYRIGHT"])
     seen.add(f.mp_colour)
@@ -660,7 +665,7 @@ check("party: ship colours: the rainbow plus white", seen == set(cockpit_.RAINBO
       and [cockpit_.SHIP_COLOURS[i][0] for i in cockpit_.RAINBOW]
       == ["RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "INDIGO", "VIOLET", "WHITE"])
 f._mp_named("ZED")
-f.pl_sel = 3
+f.pl_sel = 4
 bs.tick(f, fresh=["CONFIRM"])
 check("party: DONE: back to HOSTING, as ZED", f.mode == "duel" and f.duel.role == duel.HOST
       and f.duel.name == "ZED")
@@ -683,7 +688,7 @@ for _ in range(10):
 check("party: the guest joining a party is asked who they are", g6.mode == "player"
       and g6.duel.role == duel.JOIN and g6.mp_name == "", "%s %s" % (g6.mode, g6.mp_name))
 g6._mp_named("YAN")
-g6.pl_sel = 3
+g6.pl_sel = 4                 # DONE (build 240: SHIP, then COLOUR)
 bs.tick(g6, fresh=["CONFIRM"])
 for _ in range(8):
     f.duel.lobby_step(DT)

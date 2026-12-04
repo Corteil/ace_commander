@@ -375,7 +375,7 @@ class AceCommander(PLATFORM.App):
         self.level = 1          # the level showing on the new-commander screen
         self.p_level = 1        # combat practice's level (options.json)
         self.p_hardcore = False # combat practice's own HARDCORE, apart from the commander's
-        self.p_sel = 0          # the combat practice page's line: 0 LEVEL, 1 HARDCORE
+        self.p_sel = 0          # the combat practice page's line: 0 LEVEL, 1 HARDCORE, 2 SHIP
         self.duel = None        # a duel (duel.py), made the first time DUEL is chosen
         self.dueling = False    # the flight is a multiplayer game's
         self.d_mode = 0         # the mode the next game hosted starts on (duel.MODE_NAMES)
@@ -476,6 +476,11 @@ class AceCommander(PLATFORM.App):
         self.mr_party = False            # (the next players are asked for after it)
         self.mp_colour = 0
         self.mp_laser = 255              # duel.LASER_STANDARD
+        self.ship_from = None            # the ship picker (build 240): the page it came from
+        self.ship_sel = 0                # and the ship it shows
+        self.ship_spin = 0.0             # turning, as the Shipyard's
+        self.mp_ship = 0                 # the ship flown in practice and multiplayer (ships.PLAY_SHIPS,
+                                         # build 240: the Cobra's specs, its own look; options.json)
         self.pl_sel = 0                  # the PLAYER page's line
         self.volume = VOLUME_DEFAULT     # VOLUME: 1-11 (build 145), where the device has it
         self.use_picker = False          # TEXT ENTRY: the letter picker (picker.py) rather than
@@ -756,6 +761,15 @@ class AceCommander(PLATFORM.App):
                 self.title.step(dt)
         elif self.mode == "practice":
             self._update_practice(cancel, confirm)
+        elif self.mode == "ships":          # the ship picker (build 240)
+            if self.duel is not None and self.ship_from == "player":
+                self.duel.lobby_step(dt)    # still heard in the lobby meanwhile
+            if (self.duel is not None and self.ship_from == "player" and self.duel.go
+                    and self.pl_from is None):
+                self.duel.set_me(*self._mp_details())   # the host started: with what we have
+                self.mode = "duel"
+            else:
+                self._update_ships(dt, cancel, confirm)
         elif self.mode == "duel":
             self._update_duel(dt, cancel, confirm)
         elif self.mode == "mresults":       # YOUR RESULTS (build 221): a button, or the time
@@ -940,6 +954,7 @@ class AceCommander(PLATFORM.App):
             self.mode = "duel"
             if self.duel is not None:       # the player's name and colours go to the others
                 self.duel.set_me(*self._mp_details())
+                self.duel.set_ship_i(self.mp_ship)      # (build 240)
                 self.duel.leave()           # into the lobby
         elif item == "OPTIONS":
             self._open_omenu()
@@ -961,14 +976,18 @@ class AceCommander(PLATFORM.App):
         if cancel:
             self.mode = "menu"
         elif hit("up") or hit("down"):
-            self.p_sel = 1 - self.p_sel
+            self.p_sel = (self.p_sel + (-1 if hit("up") else 1)) % 3
         elif hit("left") or hit("right"):
             if self.p_sel == 0:
                 n = len(commander.LEVELS)
                 self.p_level = (self.p_level + (-1 if hit("left") else 1)) % n
-            else:
+            elif self.p_sel == 1:
                 self.p_hardcore = not self.p_hardcore
+            else:
+                self._step_mp_ship(-1 if hit("left") else 1)
             self._save_options()
+        elif confirm and self.p_sel == 2:
+            self._open_ships("practice")    # C on SHIP: the ship picker (build 240)
         elif confirm:
             self._start_flight(False)
 
@@ -1070,6 +1089,8 @@ class AceCommander(PLATFORM.App):
                     d.set_ff(not d.ff_on)
                 elif row == "starts":       # STARTS (build 239): RING or 3D
                     d.set_starts3d(not d.starts3d)
+                elif row == "lasers":       # LASER (build 240): everyone's front laser
+                    d.step_laser_kind(step)
                 elif row == "field":        # FIELD (build 227): DENSE in a Pi-only game
                     d.step_field(step)
                 elif row == "convoy":
@@ -1105,7 +1126,86 @@ class AceCommander(PLATFORM.App):
         c = self.cmdr
         return (cmdr_name(c), c.colour if c is not None else 0, self.mp_laser)
 
-    PLAYER_ROWS = ("NAME", "SHIP", "LASER", "DONE")
+    PLAYER_ROWS = ("NAME", "SHIP", "COLOUR", "LASER", "DONE")   # (SHIP its type since build 240)
+
+    def _step_mp_ship(self, step, send=True):
+        """The SHIP line (practice and the PLAYER page, build 240): the next of PLAY_SHIPS
+        this device has."""
+        types = self.game.types if self.game is not None else None
+        n = len(ships.PLAY_SHIPS)
+        i = self.mp_ship
+        for _ in range(n):
+            i = (i + step) % n
+            if types is None or ships.PLAY_SHIPS[i] in types:
+                break
+        self.mp_ship = i
+        if self.duel is not None and send:
+            self.duel.set_ship_i(i)
+
+    def _open_ships(self, back):
+        """The ship picker (build 240, Brian: "based on the shipyard and hangar screens"):
+        one ship a page, turning, from the one flown now."""
+        self.ship_from = back
+        self.ship_sel = self.mp_ship
+        self.mode = "ships"
+
+    def _update_ships(self, dt, cancel, confirm):
+        """Up / down (or left / right) the ships this device has, C flies that one, F back
+        with the one you had."""
+        hit = self.pad.hit
+        self.ship_spin += 0.8 * dt      # (docked.SPIN)
+        if cancel:
+            self.mode = self.ship_from or "menu"
+        elif confirm:
+            self.mp_ship = self.ship_sel
+            if self.duel is not None:
+                self.duel.set_ship_i(self.mp_ship)
+            self._save_options()
+            self.mode = self.ship_from or "menu"
+        elif hit("up") or hit("down") or hit("left") or hit("right"):
+            keep = self.mp_ship
+            self.mp_ship = self.ship_sel
+            self._step_mp_ship(-1 if (hit("up") or hit("left")) else 1, send=False)
+            self.ship_sel, self.mp_ship = self.mp_ship, keep
+
+    def _draw_ships(self, ctx):
+        """The ship picker's page, laid out as the Shipyard's: which of how many, the ship
+        turning in your paint, its name, what it is in the galaxy, its size to hit."""
+        text = cockpit.text
+        ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+        i = self.ship_sel
+        name = ships.play_ship(None, i)
+        bp = self._bp(name)
+        cob = self._bp(ships.COBRA)
+        rgb = cockpit.ship_rgb(self._mp_details()[1])
+        size = ("size %.1f x Cobra" % (bp.isize / cob.isize)) if bp is not None and cob else ""
+        what = ships.PLAY_CLASSES[i] if i < len(ships.PLAY_CLASSES) else ""
+        title = self._ship_title(name)
+        now = "FLYING" if i == self.mp_ship else ""
+        text(ctx, "CHOOSE SHIP", 0, -100, 11, cockpit.GREY)
+        text(ctx, "%d of %d" % (i + 1, len(ships.PLAY_SHIPS)), 0, -86, 10, cockpit.GREY)
+        if config.wide:             # the ship left, the rest right (as the Shipyard's)
+            if bp is not None:
+                cockpit.spin_ship(ctx, bp, self.ship_spin, 10, rgb, 80.0, -60, config.wide)
+            y = -50
+            text(ctx, title, 4, y, 14, cockpit.WHITE, -1)
+            for s_, col in ((what, cockpit.GREY), (size, cockpit.GREY),
+                            ("a Cobra Mk III inside", cockpit.YELLOW), (now, cockpit.GREEN)):
+                y += 16
+                text(ctx, s_, 4, y, 11, col, -1)
+        else:
+            if bp is not None:
+                cockpit.spin_ship(ctx, bp, self.ship_spin, 48, rgb)
+            text(ctx, title, 0, -12, 14, cockpit.WHITE)
+            text(ctx, what + ("   " + size if size else ""), 0, 4, 11, cockpit.GREY)
+            text(ctx, "a Cobra Mk III inside", 0, 20, 11, cockpit.YELLOW)
+            if now:
+                text(ctx, now, 0, 38, 12, cockpit.GREEN)
+        text(ctx, "up/down: ships   C: choose", 0, 72, 11, cockpit.GREY)
+        text(ctx, "F: back", 0, 88, 11, cockpit.GREY)
+
+    def _mp_ship_title(self):
+        return self._ship_title(ships.play_ship(None, self.mp_ship))
 
     def _ask_player(self):
         """A party (the host's PARTY): a new player, so the PLAYER page, starting fresh."""
@@ -1136,7 +1236,11 @@ class AceCommander(PLATFORM.App):
             self.pl_sel = (self.pl_sel + 1) % n
         elif row == "NAME" and (confirm or hit("right")):
             self._open_name(self.mp_name, self._mp_named)
-        elif row == "SHIP" and (hit("left") or hit("right") or confirm):
+        elif row == "SHIP" and confirm:
+            self._open_ships("player")      # the ship picker (build 240)
+        elif row == "SHIP" and (hit("left") or hit("right")):
+            self._step_mp_ship(-1 if hit("left") else 1)
+        elif row == "COLOUR" and (hit("left") or hit("right") or confirm):
             rb = cockpit.RAINBOW            # the rainbow and white (Brian)
             i = rb.index(self.mp_colour) if self.mp_colour in rb else -1
             self.mp_colour = rb[(i + (-1 if hit("left") else 1)) % len(rb)]
@@ -1153,11 +1257,12 @@ class AceCommander(PLATFORM.App):
         text = cockpit.text
         text(ctx, "PLAYER", 0, -80, 17, cockpit.WHITE)
         name, colour, laser = self._mp_details()
-        vals = (name, cockpit.SHIP_COLOURS[colour][0] if colour < len(cockpit.SHIP_COLOURS) else "?",
+        vals = (name, self._mp_ship_title(),
+                cockpit.SHIP_COLOURS[colour][0] if colour < len(cockpit.SHIP_COLOURS) else "?",
                 cockpit.laser_name(laser), "DONE")
-        rgbs = (cockpit.WHITE, cockpit.ship_rgb(colour), cockpit.laser_rgb(laser) or cockpit.RED,
-                cockpit.GREEN)
-        y = -48
+        rgbs = (cockpit.WHITE, cockpit.WHITE, cockpit.ship_rgb(colour),
+                cockpit.laser_rgb(laser) or cockpit.RED, cockpit.GREEN)
+        y = -54
         for i, (label, v) in enumerate(zip(self.PLAYER_ROWS, vals)):
             on = i == self.pl_sel % len(self.PLAYER_ROWS)
             s = v if label in ("NAME", "DONE") else "%s: %s" % (label, v)
@@ -1165,7 +1270,7 @@ class AceCommander(PLATFORM.App):
                 s = "NAME: " + v
             text(ctx, ("< %s >" if on else "%s") % s, 0, y, 14 if on else 12,
                  rgbs[i] if label != "NAME" or on else cockpit.GREY)
-            y += 26
+            y += 23
         ctx.rgb(*cockpit.ship_rgb(colour)).rectangle(-40, 62, 30, 4).fill()    # the paint
         ctx.rgb(*(cockpit.laser_rgb(laser) or cockpit.RED)).rectangle(10, 62, 30, 4).fill()
         text(ctx, "C: choose  F: done", 0, 82, 11, cockpit.GREY)
@@ -1202,6 +1307,7 @@ class AceCommander(PLATFORM.App):
                 self.duel_err = str(e2)[:60] or e2.__class__.__name__
                 return
         self.duel = d = dm.Duel(link, *self._mp_details())
+        d.set_ship_i(self.mp_ship)
         d.leave()
         if notice:
             d.notice, d.notice_t = notice, dm.NOTICE_FOR
@@ -1286,6 +1392,7 @@ class AceCommander(PLATFORM.App):
         if dm.STATIONED[d.mode]:        # growing waves
             rows.append("waves")
         rows += ["lives", "rounds"]
+        rows.append("lasers")           # LASER (build 240): everyone's, PULSE / BEAM / MILITARY / MINING
         if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
             rows.append("ff")
         if d.can_dense():               # Capture Flag's FIELD, hosted on a Pi (build 227)
@@ -1435,6 +1542,8 @@ class AceCommander(PLATFORM.App):
                     v = "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
                 elif row == "starts":
                     v = "STARTS: " + ("3D" if d.starts3d else "RING")
+                elif row == "lasers":
+                    v = "LASER: " + dm.LASER_KIND_NAMES[d.laser_i]
                 elif row == "field":
                     v = d.field_text()
                 elif row == "convoy":
@@ -1502,9 +1611,11 @@ class AceCommander(PLATFORM.App):
                     dm.time_name(secs), str(o.opts2) if o.opts2 else "ANY",
                     dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
                 y += 14
+                more = "LASER %s" % dm.LASER_KIND_NAMES[o.laser_i]     # (build 240)
                 if o.mode == dm.FFA and o.copt & dm.COPT_3D:    # (build 239: the host's HELLO)
-                    text(ctx, "STARTS: 3D", 0, y - 2, 10, cockpit.GREY)
-                    y += 12
+                    more += "  STARTS 3D"
+                text(ctx, more, 0, y - 2, 10, cockpit.GREY)
+                y += 12
                 if o.teamopt & dm.PARTY:
                     text(ctx, "PARTY: B FOR YOUR NAME AND COLOURS", 0, y - 2, 9, cockpit.YELLOW)
                     y += 12
@@ -1517,9 +1628,16 @@ class AceCommander(PLATFORM.App):
 
     def _draw_practice(self, ctx):
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
-        cockpit.text(ctx, "COMBAT PRACTICE", 0, -70, 18, cockpit.WHITE)
-        self._draw_rows(ctx, self.p_level, self.p_hardcore, self.p_sel, -42, 56)
-        cockpit.text(ctx, "C: fly   F: back", 0, 80, 12, cockpit.GREY)
+        cockpit.text(ctx, "COMBAT PRACTICE", 0, -82, 17, cockpit.WHITE)
+        self._draw_rows(ctx, self.p_level, self.p_hardcore, self.p_sel, -60, 48)
+        y = -60 + 2 * 48                # SHIP (build 240): its look; a Cobra's specs
+        on = self.p_sel == 2
+        cockpit.text(ctx, "SHIP", 0, y, 12, cockpit.GREY)
+        cockpit.text(ctx, "< %s >" % self._mp_ship_title(), 0, y + 18, 17 if on else 15,
+                     cockpit.GREEN if on else cockpit.GREY)
+        if on:
+            cockpit.text(ctx, "a Cobra Mk III inside", 0, y + 36, 11, cockpit.YELLOW)
+        cockpit.text(ctx, "C: ships   F: back" if on else "C: fly   F: back", 0, 92, 11, cockpit.GREY)
 
     def _draw_rows(self, ctx, level, hardcore, sel, top, step, saves=False):
         """The LEVEL and HARDCORE lines of the practice and new-commander pages
@@ -1630,8 +1748,10 @@ class AceCommander(PLATFORM.App):
             g.rules = rules.GameRules(hc)
             if not career:
                 g.ecm = True    # practice flies with an ECM (by hand in Hardcore)
-                g.set_ship(ships.COBRA)     # practice is always in a Cobra Mk III
+                g.set_ship(ships.COBRA)     # practice is always a Cobra Mk III inside
                 g.missiles = g.max_missiles if g.missile_bp else 0
+        if not career:                  # with the look picked (build 240: PLAY_SHIPS)
+            g.ship_name = ships.play_ship(g.types, self.mp_ship)
             g.set_docking(g.docking)        # Hardcore: by hand, whatever the setting
         self.career = career
         g.again = "C: back to last save" if career else "C: fly again"
@@ -2868,6 +2988,9 @@ class AceCommander(PLATFORM.App):
             v = d.get("mp_laser")
             if isinstance(v, int) and not isinstance(v, bool):
                 self.mp_laser = v
+            v = d.get("ship_type")      # (build 240: ships.PLAY_SHIPS' index)
+            if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(ships.PLAY_SHIPS):
+                self.mp_ship = v
             v = d.get("volume")
             if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= VOLUME_MAX:
                 self.volume = v
@@ -2903,6 +3026,7 @@ class AceCommander(PLATFORM.App):
                                     "leds": self.use_leds, "picker": self.use_picker,
                                     "sound": self.use_sound, "names": self.use_names,
                                     "mp_laser": self.mp_laser,
+                                    "ship_type": self.mp_ship,
                                     "volume": self.volume,
                                     "sound_port": getattr(self.platform, "sound_port", None),
                                     "practice_level": self.p_level,
@@ -4180,6 +4304,8 @@ class AceCommander(PLATFORM.App):
             self._draw_level(ctx)
         elif self.mode == "practice":
             self._draw_practice(ctx)
+        elif self.mode == "ships":
+            self._draw_ships(ctx)
         elif self.mode == "duel":
             self._draw_duel(ctx)
         elif self.mode == "mresults":

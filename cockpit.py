@@ -190,6 +190,38 @@ def _menu_rgb(i, sel, faded):
     return GREEN if i == sel else GREY
 
 
+class _Show:
+    """A ship as draw_ship wants it, for the pages that show one turning (spin_ship)."""
+    kind = "ship"
+    hit = 0.0
+
+    def __init__(self, bp):
+        self.bp = bp
+        self.x = self.y = self.z = 0.0
+        self.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def spin_ship(ctx, bp, a, py, rgb, px=60.0, qx=0, wide=0):
+    """bp turned a radians, its middle py pixels above the screen's middle (and qx right of
+    it), scaled to about px pixels across: the Shipyard, the Hangar, the Repair Shop and the
+    ship picker (build 240; it was docked.py's). wide: config.wide, kept to the ship's shape."""
+    o = _Show(bp)
+    z = max(200.0, bp.size * FOCAL / px)
+    o.z = z
+    o.x = qx * z / FOCAL
+    o.y = py * z / FOCAL
+    ca, sa = math.cos(a), math.sin(a)
+    t = 0.35
+    ct, st = math.cos(t), math.sin(t)
+    o.m = [ca, -sa * st, sa * ct, 0.0, ct, st, -sa, -ca * st, ca * ct]
+    if wide:                # the host stretches across by up to this: keep the ship's shape
+        q = 1.0 / wide
+        o.m[0] *= q
+        o.m[3] *= q
+        o.m[6] *= q
+    draw_ship(ctx, o, rgb, 3, True)
+
+
 def text(ctx, s, x, y, size, rgb, align=0):
     """Text centred on (x, y), or with align -1 starting at x, 1 ending at x."""
     ctx.font_size = size

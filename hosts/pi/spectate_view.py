@@ -137,9 +137,10 @@ class Scene:
             r = math.sqrt(1.0 - z * z)
             self.stars.append((r * math.cos(a), r * math.sin(a), z))
 
-    def _ship_bp(self):
+    def _ship_bp(self, i=0):
+        """A player's ship (duel.NET_SHIPS[i], build 240; the Cobra Mk III if unknown here)."""
         g = self.g
-        bp = g.types.get("COBRA MK III")    # practice flies a Cobra Mk III: so do they (duel)
+        bp = g.types.get(duel.ship_name(g, i))
         return bp or next(b for b in g.types.values() if b.energy and b.name != "MISSILE")
 
     def sync(self):
@@ -150,8 +151,10 @@ class Scene:
             if not p.live() or p.dead:
                 continue
             o = self.ships.get(p.id)
-            if o is None:
-                o = self.ships[p.id] = game.Obj(self._ship_bp(), "player", 0.0, 0.0, 0.0)
+            si = getattr(p, "ship_i", 0)
+            if o is None or getattr(o, "ship_i", 0) != si:
+                o = self.ships[p.id] = game.Obj(self._ship_bp(si), "player", 0.0, 0.0, 0.0)
+                o.ship_i = si
             o.rgb = s.rgb_of(p)
             carrying = s.mode == duel.CTF and p.slot in s.carrier
             o.label = p.name + " *FLAG*" if carrying else p.name

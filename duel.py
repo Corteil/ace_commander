@@ -57,7 +57,7 @@ import math
 import random
 import struct
 
-from . import config, field, game, netplay
+from . import config, field, game, netplay, ships
 
 MAX_PLAYERS = getattr(config, "max_players", 8) or 8  # players in a game (config.max_players:
                             # 8 since build 238; a test host may set another, build 186)
@@ -113,14 +113,20 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
 # bits 2-3 PIRATES MAX (PIRATES_MAXES); and the host's Capture Flag field (field.py: its seed,
 # build 224); and (build 227) the sender's device (bits 0-2, DEV_*) and the host's FIELD
-# (bits 3-4, FIELD_NAMES)
+# (bits 3-4, FIELD_NAMES); and (build 240) the sender's ship (NET_SHIPS) and the host's laser
+# (LASER_KINDS). PROTOCOL.md has every byte.
 NO_TEAM = 255
+# The ships a player may fly (ships.PLAY_SHIPS, build 240): HELLO sends the index.
+NET_SHIPS = ships.PLAY_SHIPS
+# The host's LASER (build 240): everyone's front laser in its game (game.LASERS). Keep the order.
+LASER_KINDS = ("pulse", "beam", "military", "mining")      # (mining: Brian, build 240)
+LASER_KIND_NAMES = ("PULSE", "BEAM", "MILITARY", "MINING")
 # The sender's device (build 227, config.device_type, set by each host): who can draw a DENSE field
 DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
 DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
@@ -309,6 +315,27 @@ def colour_rgb(i):
     """A ship colour number as drawn (cockpit.ship_rgb)."""
     from . import cockpit
     return cockpit.ship_rgb(i)
+
+
+def game_ship():
+    """The ship whose specs every multiplayer and practice ship has: the Cobra Mk III."""
+    return ships.COBRA
+
+
+def ship_name(g, i):
+    """NET_SHIPS[i] by Elite's name if this device has it, else the Cobra Mk III."""
+    return ships.play_ship(None if g is None else g.types, i)
+
+
+def player_area(g, bp):
+    """Another player's ship's hit area (build 240, Brian: each ship at its own size): by the
+    model's size against the Cobra Mk III's, whose own (Elite's) area it keeps; Elite's areas
+    don't follow size (a Worm's is an Anaconda's)."""
+    c = g.types.get(ships.COBRA)
+    if c is None or bp is c:
+        return 0
+    r = c.radius * bp.isize / c.isize
+    return float(max(r * r, 400))
 
 
 def team_of(mode, slot):
@@ -572,6 +599,8 @@ class Player:
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
         self.device = DEV_BADGE     # their device (build 227, DEV_*)
         self.copt = 0               # a host's convoy options byte (COPT_3D: build 239)
+        self.ship_i = 0             # their ship (NET_SHIPS, build 240)
+        self.laser_i = 0            # a host's LASER (LASER_KINDS, build 240)
         self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
@@ -614,6 +643,8 @@ class Duel:
         self.station_i = 0      # and which station (STATIONS)
         self.convoy_level = 1   # the convoy's energy, CONVOY_ENERGIES (build 223: NORMAL)
         self.starts3d = False   # free for all's STARTS: 3D (build 239; the host's, copt bit 16)
+        self.ship_i = 0         # our ship (NET_SHIPS, build 240), sent in every HELLO
+        self.laser_i = 0        # the host's LASER (LASER_KINDS, build 240); a guest's from START
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
@@ -1091,6 +1122,16 @@ class Duel:
         self.pmax_i = (b >> 2) & 3
         self.starts3d = bool(b & COPT_3D)
 
+    def set_ship_i(self, i):
+        """Our ship (NET_SHIPS, build 240), sent in every HELLO."""
+        self.ship_i = i if isinstance(i, int) and 0 <= i < len(NET_SHIPS) else 0
+        self.hello_t = 0.0
+
+    def step_laser_kind(self, step):
+        """The host's LASER line (build 240): PULSE / BEAM / MILITARY / MINING for everyone."""
+        self.laser_i = (self.laser_i + step) % len(LASER_KINDS)
+        self.hello_t = 0.0
+
     def set_starts3d(self, on):
         """The STARTS line (free for all, build 239): RING or 3D."""
         self.starts3d = bool(on)
@@ -1377,7 +1418,8 @@ class Duel:
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
-                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT))
+                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT),
+                         self.ship_i & 0xFF, self.laser_i & 0xFF)
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1410,7 +1452,8 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev, ship,
+             hlaser) = struct.unpack_from(FMT, msg, 0)
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1423,6 +1466,7 @@ class Duel:
             p.colour = colour
             p.laser = laser
             p.device = dev & DEV_MASK
+            p.ship_i = ship if ship < len(NET_SHIPS) else 0
             if kind == END_PKT:
                 if self.flying and self.by_id.get(hid) is p:
                     self._drop(p, "LEFT")   # leaving: they are out of our game
@@ -1444,6 +1488,7 @@ class Duel:
                     self._take_copt(copt)
                     self.field_seed = fseed
                     self.field_size = (dev >> FIELD_SHIFT) & 3
+                    self.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
                 continue
             p.role = role
             p.mode = mode
@@ -1456,6 +1501,7 @@ class Duel:
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
                 p.copt = copt           # (build 239: STARTS: 3D on a guest's page)
+                p.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
                 p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
@@ -2394,6 +2440,9 @@ class Duel:
         g.rules.manual_ecm = True   # the ECM by hand in multiplayer (Brian, 2026-11-25)
         g.set_level(self.pirate_level)  # how the host's pirates fight (build 151)
         g.laser_rgb = _laser_rgb(self.laser)     # our chosen laser colour (build 182)
+        g.set_ship(game_ship())                 # the Cobra Mk III's specs and kit for all,
+        g.ship_name = ship_name(g, self.ship_i)  # our own look (build 240)
+        g.set_laser(LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0])
         self.g = g
         self._respawn(g, keep_npcs=False)
         if self.count_t > 0:
@@ -3171,10 +3220,11 @@ class Duel:
         s = p.ship
         new = s is None
         if s is None:
-            bp = g.types.get(g.ship_name)     # practice flies a Cobra Mk III: so do they
+            bp = g.types.get(ship_name(g, p.ship_i))   # their ship (build 240), at its own size
             if bp is None:
                 bp = next(b for b in g.types.values() if b.energy and b.name != "MISSILE")
             s = p.ship = game.Obj(bp, "player", 0.0, 0.0, 0.0)
+            s.area = player_area(g, bp)
             s.net_slot = p.slot
             s.rgb = self._rgb(p.slot)
             s.beam_rgb = _laser_rgb(getattr(p, "laser", LASER_STANDARD))

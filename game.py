@@ -577,6 +577,8 @@ class Obj:
     def __init__(self, bp, kind, x, y, z):
         self.bp = bp
         self.kind = kind    # "ship", "missile", "pmissile", "rock", "can" or "player" (duel.py)
+        self.area = 0       # its own hit area (radius squared) if not bp.area: another player's
+                            # ship, by its size (duel.player_area, build 240)
         self.x = x
         self.y = y
         self.z = z
@@ -2644,8 +2646,9 @@ class Game:
                     continue    # (a practice upgrade canister can't be shot, nor a friend)
                 lim = o.z * AIM_ASSIST
                 lim *= lim
-                if lim < o.bp.area:
-                    lim = o.bp.area
+                a = o.area or o.bp.area     # (another player's: by its size, build 240)
+                if lim < a:
+                    lim = a
                 if o.x * o.x + o.y * o.y < lim:
                     best = o
                     best_z = o.z

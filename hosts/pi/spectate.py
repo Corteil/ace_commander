@@ -114,6 +114,7 @@ class Seen:
         self.name = "?"
         self.colour = 0
         self.laser = duel.LASER_STANDARD
+        self.ship_i = 0                 # their ship (duel.NET_SHIPS, build 240)
         self.teamopt = 0
         self.rounds = duel.ROUNDS
         self.role = duel.LOBBY
@@ -443,7 +444,8 @@ class Spectator:
 
     def _hear_hello(self, hid, kind, msg):
         (_, _, role, colour, mode, target, name, ids, pref, opts,
-         teams, opts2, dcol, topt, rounds, laser, _copt, fseed, dev) = struct.unpack_from(duel.FMT, msg, 0)
+         teams, opts2, dcol, topt, rounds, laser, _copt, fseed, dev, ship,
+         _hlaser) = struct.unpack_from(duel.FMT, msg, 0)
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)
@@ -451,6 +453,7 @@ class Spectator:
         p.name = bytes(name).decode("ascii", "replace").strip() or "?"
         p.colour = colour
         p.laser = laser                 # their laser colour (build 182)
+        p.ship_i = ship if ship < len(duel.NET_SHIPS) else 0    # their ship (build 240)
         guests = tuple(bytes(ids[i:i + 6]) for i in range(0, 6 * duel.MAX_PLAYERS, 6)
                        if bytes(ids[i:i + 6]) != duel.NO_ID)
         p.teamopt = topt

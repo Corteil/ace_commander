@@ -4,6 +4,9 @@ each, to tests/shots/lobby_*.png.
   lobby_host_ffa.png     the badge hosting FREE FOR ALL, seven guests on mixed devices
   lobby_host_teams.png   the same in TEAMS (one team a column)
   lobby_joined.png       a guest's page
+  player_page.png        the PLAYER page (build 240: SHIP its type)
+  practice_page.png      combat practice's page with SHIP (build 240)
+  ship_picker.png        the ship picker (build 240), and ship_picker_wide.png
 
 python3 tests/render_lobby.py
 """
@@ -93,3 +96,20 @@ b = ace_commander.AceCommander()
 b.duel = others[1]
 b.mode = a.mode
 shot(b, "lobby_joined.png")
+# build 240: the PLAYER page (SHIP its type) and combat practice's page (SHIP)
+p = ace_commander.AceCommander()
+p.mp_ship = 2
+p.mode = "player"
+p.pl_sel = 1
+shot(p, "player_page.png")
+p.mode = "practice"
+p.p_sel = 2
+shot(p, "practice_page.png")
+p._open_ships("practice")
+p.ship_sel = 2
+p.ship_spin = 0.9
+shot(p, "ship_picker.png")
+from ace_commander import config as config_
+config_.wide = 1.78
+shot(p, "ship_picker_wide.png")
+config_.wide = 0

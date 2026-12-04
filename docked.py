@@ -611,24 +611,8 @@ class Docked:
 
     def _spin_ship(self, ctx, bp, py, rgb, px=60.0, qx=0):
         """bp turning, its middle py pixels above the screen's middle (and qx
-        right of it), scaled to about px pixels across."""
-        import math
-        o = _Show(bp)
-        z = max(200.0, bp.size * cockpit.FOCAL / px)
-        o.z = z
-        o.x = qx * z / cockpit.FOCAL
-        o.y = py * z / cockpit.FOCAL
-        a = self.spin
-        ca, sa = math.cos(a), math.sin(a)
-        t = 0.35
-        ct, st = math.cos(t), math.sin(t)
-        o.m = [ca, -sa * st, sa * ct, 0.0, ct, st, -sa, -ca * st, ca * ct]
-        if config.wide:             # the host stretches across by up to this: keep the ship's shape
-            q = 1.0 / config.wide
-            o.m[0] *= q
-            o.m[3] *= q
-            o.m[6] *= q
-        cockpit.draw_ship(ctx, o, rgb, 3, True)
+        right of it), scaled to about px pixels across (cockpit.spin_ship)."""
+        cockpit.spin_ship(ctx, bp, self.spin, py, rgb, px, qx, config.wide)
 
     def _ship_facts(self, name, bp):
         """What a ship type flies like: top speed, hold, jump range, laser

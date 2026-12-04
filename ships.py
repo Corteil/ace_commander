@@ -69,6 +69,28 @@ RESALE = 0.6            # what a ship fetches, of its price (stolen: half that)
 EQUIP_RESALE = 0.5      # and its equipment, of what it cost
 
 
+# The ships a player may fly in multiplayer and combat practice (build 240, Brian: "everything
+# apart from the station craft"), by Elite's names (the game's own design for each role with
+# DATA: OWN). Each has the Cobra Mk III's specs and kit: only the look, and its size to hit,
+# differ. Multiplayer's HELLO sends the index (duel.NET_SHIPS): keep the order, add at the end.
+PLAY_SHIPS = (COBRA, "COBRA MK I", "PYTHON", "BOA", "ANACONDA", "MORAY", "SIDEWINDER",
+              "MAMBA", "KRAIT", "ADDER", "GECKO", "WORM", "ASP MK II", "FER DE LANCE", "VIPER",
+              "CONSTRICTOR", "THARGOID", "THARGON")
+
+
+# what each of PLAY_SHIPS is in the galaxy (game.py's roles), for the ship picker
+PLAY_CLASSES = ("trader", "pirate", "trader", "trader", "trader", "trader", "pirate", "pirate",
+                "pirate", "pirate", "pirate", "pirate", "bounty hunter", "bounty hunter",
+                "police", "navy", "Thargoid", "Thargoid drone")
+
+
+def play_ship(types, i):
+    """PLAY_SHIPS[i] if it is a number in range and (types given) this device has it, else
+    the Cobra Mk III."""
+    n = PLAY_SHIPS[i] if isinstance(i, int) and 0 <= i < len(PLAY_SHIPS) else COBRA
+    return n if types is None or n in types else COBRA
+
+
 def known(name):
     return name in TYPES
 

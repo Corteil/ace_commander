@@ -73,6 +73,8 @@ def row_text(d, row, on=True):
         return "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
     if row == "starts":
         return "STARTS: " + ("3D" if d.starts3d else "RING")
+    if row == "lasers":
+        return "LASER: " + duel.LASER_KIND_NAMES[d.laser_i]
     if row == "field":
         return d.field_text()
     if row == "convoy":
@@ -113,6 +115,8 @@ def change(srv, row, step):
         d.set_ff(not d.ff_on)
     elif row == "starts":
         d.set_starts3d(not d.starts3d)
+    elif row == "lasers":
+        d.step_laser_kind(step)
     elif row == "field":
         d.step_field(step)
     elif row == "convoy":

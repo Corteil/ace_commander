@@ -2978,3 +2978,44 @@ what is now `ace.py` (renamed in build 50).
    (`Player.copt` from the host's HELLO). Tests: test_multiplayer (2, 4, 6 on the axes, apart,
    facing in; two face each other; eight on the cube; RING by default; through START, someone
    starts above and below).
+   **Build 240** (2026-12-04, Brian: "in multiplayer and combat the player can select a ship ...
+   they have the same loadout, equipment and specs; the laser type could be selected by the
+   host"; the list "everything apart from the station craft"; hits "each ship's own size";
+   "build it all now"):
+   - `ships.PLAY_SHIPS`: 18 ships by Elite's names (the game's own designs with DATA: OWN):
+     Cobra Mk III first, then Cobra Mk I, Python, Boa, Anaconda, Moray, Sidewinder, Mamba,
+     Krait, Adder, Gecko, Worm, Asp Mk II, Fer de Lance, Viper, Constrictor, Thargoid, Thargon.
+     No Shuttle, Transporter or stations. HELLO sends the index (`duel.NET_SHIPS`): keep the
+     order, add at the end. `ships.play_ship` falls back to the Cobra.
+   - Every one flies as a Cobra Mk III inside (`Game.set_ship(COBRA)`: speed, turning,
+     toughness, pylons; practice's ECM and missiles); only `Game.ship_name` (the chase view)
+     and how others see and hit it change. A player's ship is hit at its model's size
+     (`duel.player_area`: the Cobra's Elite area scaled by `isize`, the Cobra unchanged;
+     `Obj.area` over `bp.area`), since Elite's own areas don't follow size (a Worm's is an
+     Anaconda's). The host's pirates still aim by cone, whatever your ship.
+   - The SHIP line on combat practice's page (third line) and on the PLAYER page (NAME, SHIP,
+     COLOUR, LASER, DONE: the ship colour line is now COLOUR); one setting, options.json
+     "ship_type"; it skips ships this device hasn't got.
+   - The host's LASER line (every mode, after ROUNDS; the server's SETUP too): PULSE (as
+     before), BEAM, MILITARY or MINING (Brian: "also add mining laser"), everyone's front laser in its game (`duel.LASER_KINDS`); a
+     guest's page shows it with the TIME line.
+   - HELLO two bytes longer (98; 105 on the air): the sender's ship and the host's laser. Same
+     envelope 0xA5 as build 238 (nothing released since).
+   - The spectator draws each player's own ship (`spectate_view._ship_bp(i)`).
+   - Tests: test_multiplayer (the list, the Cobra fallback, BEAM through START, each flies its
+     own look with the same specs, the host sees a Python and a Worm, hit sizes, practice's SHIP
+     line and flight), test_duel (the PLAYER page's SHIP line, heard in HELLO). Renders:
+     tests/render_lobby.py also writes player_page.png and practice_page.png.
+   - `PROTOCOL.md` (Brian: "start with PROTOCOL.md, allow for the future"): every layer and
+     packet byte by byte, the game's order of packets, who decides what, lost packets, replays,
+     and how to change it (what forces an update, the size budget, the planned commander
+     profile and tidying). `tests/test_protocol_doc.py` checks its packet table (kinds, sizes
+     at eight players), the envelope version, the ship and laser lists and the UDP port.
+   - The ship picker (Brian: "the ship select screen should be based on the shipyard and
+     hangar screens"): C on the SHIP line (practice's page, the PLAYER page) opens CHOOSE SHIP,
+     laid out as the Shipyard's: "n of 18", the ship turning in your paint, its name, what it is
+     in the galaxy (`ships.PLAY_CLASSES`) and its size against the Cobra, "a Cobra Mk III
+     inside", FLYING on the one you fly; up / down (or left / right) look, C chooses, F back
+     unchanged; the wide layout as the Shipyard's. Left / right on the SHIP line still steps.
+     The turning ship is `cockpit.spin_ship` now (was docked.py's), so practice doesn't load
+     the docked screens. Render: tests/render_lobby.py writes ship_picker(_wide).png.

@@ -120,6 +120,10 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   duel.py asks `hosting()` / `hslot` / `seat()`, never "slot 0". A 3 s countdown before every
   match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3; 0xA4 since build 219 (Build B: FRIENDLY FIRE, bit 128); 0xA5 since build 238
   (eight players). Free for all's STARTS: 3D (build 239, `COPT_3D`).
+  **`PROTOCOL.md` describes every packet byte by byte (build 240): change it with any packet
+  change (`tests/test_protocol_doc.py` checks kinds, sizes and the version).** Build 240: each
+  player picks a ship (`ships.PLAY_SHIPS`, the Cobra's specs, hit at its own size) and the host
+  the LASER (`duel.LASER_KINDS`).
 - `field.py`, `rock_ships.py` - Capture Flag's asteroid field (builds 224-226): 24 rocks from
   the host's seed in START (`field.make`, our own generator; the first, a large lump, always
   blocks the line between the rings: build 226; DENSE for Pi-only games: builds 227-228 (rings never filled: 228), since build 231 a
