@@ -71,6 +71,10 @@ def row_text(d, row, on=True):
         return "PARTY: " + ("ON" if d.party_on else "OFF")
     if row == "ff":
         return "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
+    if row == "convoy":
+        return "CONVOY: " + duel.LEVEL_NAMES[d.convoy_level]
+    if row == "pmax":
+        return "PIRATES MAX: %d" % d.pirates_max()
     return row.upper()
 
 
@@ -103,6 +107,10 @@ def change(srv, row, step):
         d.set_party(not d.party_on)
     elif row == "ff":
         d.set_ff(not d.ff_on)
+    elif row == "convoy":
+        d.step_convoy(step)
+    elif row == "pmax":
+        d.step_pmax(step)
 
 
 class ServerApp:

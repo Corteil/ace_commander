@@ -129,13 +129,14 @@ goes with this build's update. The server's tally already counts a team kill (TR
 - **A tougher convoy, the host's choice:** a CONVOY line on the HOSTING page, **EASY /
   NORMAL / HARD** (for the defenders): NORMAL 4500 (three times today's 1500, Brian), EASY
   9000, HARD 2250 (suggested; tuned after playing). The station modes' energy stays.
-- **Escorts start in formation, facing the station:** beside the convoy, level with it,
-  nose along +z (the way it flies, to the station): two each side along its length, spaced
-  so they don't overlap (open question 3 for more than four). After being destroyed an
-  escort comes back in its place in formation, wherever the convoy is then. Raiders keep
+- **Escorts start in a V, facing the station (Brian: "like how birds fly long distances";
+  build 223):** behind the convoy, level with it, nose along +z (the way it flies, to the
+  station): pairs left and right, each further back and out, as many as play. After being
+  destroyed an escort comes back in its place, wherever the convoy is then. Raiders keep
   starting ahead of it.
-- **Pirates from one direction:** each wave comes in from ahead of the convoy, within a
-  narrow cone (~30 degrees) of its path, spread a little so they don't arrive in one line.
+- **Pirates' ways in (Brian: "can come from different directions after first contact of the
+  start of the wave"):** each wave's first half comes in from ahead of the convoy, within a
+  narrow cone (~30 degrees) of its path; the rest 5 s later from any side.
 - **Pirate numbers grow slowly:** the first wave is one pirate per player; each wave after
   adds one, up to a maximum the host picks on the HOSTING page: **PIRATES MAX** 2 / 4 / 6 / 8
   (8 is what one NPCS packet carries). GROW_EVERY stays as the time between increases.
@@ -172,10 +173,10 @@ Each step is tested on the PC, then on the badge and Pi with Brian.
 1. **Build A (server only, no protocol change):** the server's tally, kill table, K/D,
    match score, ratings and awards, shown on the server at each round end and the game end.
    Tests: the recorded four-player game from test_multiplayer, the tally checked.
-2. **Build B (envelope 0xA4):** RESULTS to every player, their result screen, the tunes; the
-   FRIENDLY FIRE switch.
-3. **Build C:** the convoy: energy, formation starts, pirates from ahead growing to PIRATES
-   MAX, the solid convoy.
+2. **Build B (envelope 0xA4; builds 219-222, done):** RESULTS to every player, their result
+   screen, the tunes; the FRIENDLY FIRE switch; the shot counter.
+3. **Build C (build 223, done):** the convoy: energy, the V, pirates from ahead then round
+   about growing to PIRATES MAX, the solid convoy.
 4. **Build D:** Capture Flag: the nine rocks, the field from START's seed, collisions,
    lasers and missiles stopped; the lamp; the bigger rings. Then measure solid rocks on the
    badge and decide.
@@ -183,7 +184,6 @@ Each step is tested on the PC, then on the badge and Pi with Brian.
 
 ## Open questions for Brian
 
-1. **Formation:** with four escorts, two each side of the convoy; more than four (Pi games
-   with `--players`): further back along each side?
+1. **Formation:** a V (Brian, 2026-12-04; build 223).
 2. **Awards:** the list above all right? Any to add, rename or drop?
-3. **Convoy EASY / HARD:** 9000 and 2250 to start with?
+3. **Convoy EASY / HARD:** 9000 and 2250 (Brian: "looks good. Can always adjust later").

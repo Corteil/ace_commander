@@ -1061,6 +1061,10 @@ class AceCommander(PLATFORM.App):
                     d.step_rounds(step)
                 elif row == "ff":
                     d.set_ff(not d.ff_on)
+                elif row == "convoy":
+                    d.step_convoy(step)
+                elif row == "pmax":
+                    d.step_pmax(step)
                 elif row == "party":        # PARTY (build 183): on, the host is asked too
                     d.set_party(not d.party_on)
                     if d.party_on:
@@ -1259,6 +1263,8 @@ class AceCommander(PLATFORM.App):
                 rows.append("team")
         if dm.GUARDED[d.mode]:
             rows.append("pirates")
+        if dm.GUARDED[d.mode] and not dm.STATIONED[d.mode]:    # the convoy's (build 223)
+            rows += ["convoy", "pmax"]
         if dm.RAIDED[d.mode]:           # the defenders' colour
             rows.append("colour")
         if dm.STATIONED[d.mode]:        # which station
@@ -1400,6 +1406,10 @@ class AceCommander(PLATFORM.App):
                     v = "PARTY: " + ("ON" if d.party_on else "OFF")
                 elif row == "ff":
                     v = "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
+                elif row == "convoy":
+                    v = "CONVOY: " + dm.LEVEL_NAMES[d.convoy_level]
+                elif row == "pmax":
+                    v = "PIRATES MAX: %d" % d.pirates_max()
                 else:
                     v = "LIVES: " + (str(d.lives) if d.lives else "UNLIMITED")
                 on = row == sel
