@@ -2925,3 +2925,21 @@ what is now `ace.py` (renamed in build 50).
    the desk at 240 px: NORMAL draws in 6-8 ms, DENSE 9-19, 216 rocks 12-24. The Pi 5 class (CM5,
    desk): 108 rocks 2-3 ms, 864 5.5-8 ms + 4 ms step, 1,728 9-12 ms + 9 ms step. Tests: test_field
    (a CardputerZero in the game: DENSE; the FIELD line says DENSE).
+   **Build 237** (2026-12-04, Brian: "max size for pi5", then 432 rocks from the timings):
+   Capture Flag's FIELD gets HUGE (`duel.FIELD_HUGE` 3, in the same 2 bits as before):
+   `field.make(seed, 3)` is DENSE times `HUGE_K` (4) at the same crowding inside `HUGE_R` (15874,
+   a whole number so every device makes the same field), 432 rocks, 0.06 s to make on the CM5;
+   the sphere is the playing field's edge as DENSE's (`field.sphere_r`). New device `DEV_FAST` (4,
+   "PI 5"): the Pi host's `device_type` gives it on a Pi 5 / 500 / CM5 and on a computer (no board
+   model); a Pi 4 / 400 / CM4 stays `DEV_PC`. `HUGE_DEVICES` (DEV_FAST): every player and a server
+   too (it draws every rock, in several views) or the field drops to DENSE (or NORMAL, or NONE as
+   before). The FIELD line goes NORMAL, DENSE, HUGE, NONE (`FIELD_ORDER`) and says
+   "FIELD: HUGE (NOT ALL PI 5S)" when someone can't. DEBUG > DISPLAY > TEST FIELD has HUGE.
+   Timed first in the real Pi host on this CM5 (headless, HD and wide, 480 px view, the ship
+   turning; the Pi aims for 60 FPS): no field 2.3 ms a frame, DENSE 8.7 (worst 13.7), 432 rocks
+   19.3 (worst 25.4), 648 26.7 (35.4), 864 30.8 (44.5), 1296 41.1 (50.3). A full screen costs more.
+   Not timed: a real Pi 4 (estimated 2-3 times slower), a full-screen window.
+   Tests: test_field (432 inside HUGE_R, the same from a seed; sphere_r; the FIELD line's order;
+   a Pi 5 alone HUGE, a Pi 4 / CardputerZero DENSE, a badge NONE, a server on a Pi 4 DENSE; two
+   Pi 5s get the same 432 rocks through START; a Pi 5 and a Pi 4 DENSE; the model names; TEST
+   FIELD HUGE).

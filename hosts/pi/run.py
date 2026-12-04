@@ -56,19 +56,22 @@ LOAD_HOLD = 3000                    # ms the loading screen shows (as the Tufty'
 # names"): C is Enter, F is Esc, A (the pause menu) is P
 KEY_LABELS_FLIGHT = {"A": "P", "C": "ENTER", "F": "ESC"}
 WIRE_MIN = 3                        # ships are wireframes down to this size (badge units; the badge: 8)
-DEV_PC, DEV_ZERO = 2, 3             # duel.DEV_PC, DEV_ZERO (build 227: config.device_type)
+DEV_PC, DEV_ZERO, DEV_FAST = 2, 3, 4     # duel.DEV_* (build 227: config.device_type; 237: FAST)
 ZERO_MODELS = ("Zero 2", "Pi 3", "Compute Module 3", "Compute Module 0")    # the Zero 2's class
+FAST_MODELS = ("Pi 5", "Pi 500", "Compute Module 5")     # a Pi 5's class (build 237: HUGE)
 
 
 def device_type(model_file="/proc/device-tree/model"):
-    """DEV_ZERO on a Raspberry Pi of the Zero 2's class (its board model names it), else
-    DEV_PC (a Pi 4 / 5 or a computer)."""
+    """DEV_ZERO on a Raspberry Pi of the Zero 2's class (its board model names it), DEV_FAST
+    on a Pi 5's class or a computer (no board model), else DEV_PC (a Pi 4)."""
     try:
         with open(model_file, "rb") as f:
             model = f.read().decode("ascii", "replace")
     except OSError:
-        return DEV_PC
-    return DEV_ZERO if any(m in model for m in ZERO_MODELS) else DEV_PC
+        return DEV_FAST
+    if any(m in model for m in ZERO_MODELS):
+        return DEV_ZERO
+    return DEV_FAST if any(m in model for m in FAST_MODELS) else DEV_PC
 
 
 CONFIG = {"device_file": os.path.join(HERE, "device.json"),  # more config.py switches, set

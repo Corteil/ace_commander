@@ -585,10 +585,10 @@ check("235: a badge joins: FIELD: NONE (NOT ALL PIS), and NONE if started",
 hp.guests[0].device = ZERO
 check("236: a CardputerZero joins: FIELD: DENSE",
       hp.field_text() == "FIELD: DENSE" and hp.field_now() == 1, hp.field_text())
-hp.step_field(1)
+hp.step_field(2)        # (past HUGE: build 237)
 check("235: FIELD: NONE can be picked", hp.field_text() == "FIELD: NONE" and
       hp.field_now() == duel.FIELD_NONE)
-hp.step_field(-1)       # (back to DENSE)
+hp.step_field(-2)       # (back to DENSE)
 hp.is_server = True
 hp.guests[0].device = PI
 check("dense: a server (no ship) with Pis: DENSE", hp.field_now() == 1)
@@ -597,13 +597,85 @@ check("dense: only in Capture Flag", hp.field_now() == 0 and not hp.can_dense())
 sys.path.insert(0, os.path.join(REPO, "hosts", "pi"))
 import run as pi_run
 mf = os.path.join(HERE, "_model.tmp")
-for model, want in (("Raspberry Pi 5 Model B Rev 1.0", PI), ("Raspberry Pi Zero 2 W Rev 1.0", ZERO),
-                    ("Raspberry Pi 3 Model B Plus Rev 1.3", ZERO)):
+FAST = duel.DEV_FAST
+for model, want in (("Raspberry Pi 5 Model B Rev 1.0", FAST), ("Raspberry Pi Zero 2 W Rev 1.0", ZERO),
+                    ("Raspberry Pi 3 Model B Plus Rev 1.3", ZERO), ("Raspberry Pi 500 Rev 1.0", FAST),
+                    ("Raspberry Pi Compute Module 5 Lite Rev 1.0", FAST),
+                    ("Raspberry Pi 4 Model B Rev 1.5", PI), ("Raspberry Pi 400 Rev 1.0", PI),
+                    ("Raspberry Pi Compute Module 4 Rev 1.0", PI),
+                    ("Raspberry Pi Compute Module 0 Rev 1.0", ZERO)):
     with open(mf, "w") as f_:
         f_.write(model + "\0")
     check("device: the Pi host reads its model: " + model, pi_run.device_type(mf) == want)
 os.remove(mf)
-check("device: a computer (no model file) is DEV_PC", pi_run.device_type("/nonexistent") == PI)
+check("237: a computer (no model file) is DEV_FAST", pi_run.device_type("/nonexistent") == FAST)
+
+# build 237: HUGE, 4 x DENSE inside HUGE_R, only with every player (and a server) on a Pi 5 class
+hf = field.make(1234, duel.FIELD_HUGE)
+check("237: HUGE: 432 rocks, all inside HUGE_R, none touching", len(hf) == 432 and all(
+    math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) + r.far <= field.HUGE_R for r in hf), len(hf))
+check("237: HUGE: the same field from the same seed",
+      [(r.x, r.z) for r in field.make(77, 3)] == [(r.x, r.z) for r in field.make(77, 3)])
+check("237: sphere_r: DENSE 10000, HUGE 15874", field.sphere_r(1) == 10000 and field.sphere_r(3) == 15874)
+air = Air()
+h5 = duel.Duel(Link(air, bytes([2, 0, 0, 0, 9, 1])), "PI5", 1)
+h5.device = FAST
+h5.host(duel.CTF)
+order = []
+for _ in range(4):
+    order.append(h5.field_text())
+    h5.step_field(1)
+check("237: the FIELD line goes NORMAL, DENSE, HUGE, NONE",
+      order == ["FIELD: NORMAL", "FIELD: DENSE", "FIELD: HUGE", "FIELD: NONE"], order)
+h5.field_pick = duel.FIELD_HUGE
+check("237: a Pi 5 alone: HUGE", h5.field_now() == duel.FIELD_HUGE)
+h5.guests.append(duel.Player(b"\x02\x00\x00\x00\x09\x02"))
+h5.guests[0].device = PI
+check("237: a Pi 4 joins: DENSE, the line says why",
+      h5.field_now() == 1 and h5.field_text() == "FIELD: HUGE (NOT ALL PI 5S)", h5.field_text())
+h5.guests[0].device = ZERO
+check("237: a CardputerZero joins: DENSE", h5.field_now() == 1)
+h5.guests[0].device = BADGE
+check("237: a badge joins: NONE", h5.field_now() == duel.FIELD_NONE)
+h5.guests[0].device = FAST
+h5.is_server = True
+h5.device = PI
+check("237: a server on a Pi 4 (it draws them all): DENSE", h5.field_now() == 1)
+
+
+def ctf_huge(devices):
+    air_ = Air()
+    ds_ = [duel.Duel(Link(air_, bytes([2, 0, 0, 0, 6, i + 1])), "P%d" % i, i + 1)
+           for i in range(len(devices))]
+    for d_, dv in zip(ds_, devices):
+        d_.device = dv
+    ds_[0].host(duel.CTF)
+    ds_[0].field_pick = duel.FIELD_HUGE
+    for _ in range(8):
+        for d_ in ds_:
+            d_.lobby_step(DT)
+    for j in ds_[1:]:
+        j.join(j.hosts()[0])
+        for _ in range(8):
+            for d_ in ds_:
+                d_.lobby_step(DT)
+    assert ds_[0].start_game()
+    gs_ = [flight(80 + i) for i in range(len(devices))]
+    ds_[0].start(gs_[0])
+    for _ in range(2):
+        for d_ in ds_[1:]:
+            d_.lobby_step(DT)
+    for d_, g_ in zip(ds_[1:], gs_[1:]):
+        d_.start(g_)
+    return ds_, gs_
+
+
+ds, gs = ctf_huge([FAST, FAST])
+check("237: two Pi 5s: HUGE in START, the same 432 rocks in both games",
+      ds[0].field_size == 3 and ds[1].field_size == 3 and len(gs[0].field) == 432
+      and [(rk.x, rk.z) for rk, _ in ds[0].rocks] == [(rk.x, rk.z) for rk, _ in ds[1].rocks])
+ds, gs = ctf_huge([FAST, PI])
+check("237: a Pi 5 and a Pi 4: DENSE", ds[0].field_size == 1 and len(gs[1].field) == NDENSE)
 
 app = ace_commander.AceCommander()
 app.game = None
@@ -621,6 +693,8 @@ check("test field: flies and draws", app.tfield_f > 0 and len(c.fills) > 0)
 app._debug("TEST FIELD: NORMAL")
 check("test field: DENSE", app.tfield_kind == 2 and len(g.field) == NDENSE)
 app._debug("TEST FIELD: DENSE")
+check("237: test field: HUGE", app.tfield_kind == 3 and len(g.field) == 432, len(g.field))
+app._debug("TEST FIELD: HUGE")
 check("test field: OFF: rocks, rings and anchor gone", app.tfield is None and not g.field
       and g.anchor is None and not any(o.rock_r for o in g.objs))
 app._debug("TEST FIELD: OFF")

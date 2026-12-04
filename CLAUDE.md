@@ -128,7 +128,9 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   only with something behind it (`cockpit._draw_field`, `FILLS_MAX`). `tests/render_field.py`
   renders the field. The flag lamp and hollow rings on the radar: build 225. **Build 235 (Brian): no rocks on
   the badge or the Tufty**: a game has a field only when every player is on a Pi or a computer
-  (`duel.ROCK_DEVICES`), else FIELD NONE (open space).
+  (`duel.ROCK_DEVICES`), else FIELD NONE (open space). **Build 237: HUGE** (432 rocks inside
+  `field.HUGE_R`) when every player and a server is on a Pi 5 class or a computer (`duel.DEV_FAST`,
+  `HUGE_DEVICES`; a Pi 4 is `DEV_PC`).
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.

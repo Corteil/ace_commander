@@ -124,17 +124,22 @@ NO_TEAM = 255
 # The sender's device (build 227, config.device_type, set by each host): who can draw a DENSE field
 DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
 DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
-DEV_PC = 2                  # a Raspberry Pi 4 / 5 or a computer
+DEV_PC = 2                  # a Raspberry Pi 4 (a Pi 5 or a computer: DEV_FAST since build 237)
 DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): DENSE since build 236
-DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
+DEV_FAST = 4                # a Raspberry Pi 5 or a computer (build 237: can draw HUGE)
+DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO", "PI 5")
 DEV_MASK = 7
 FIELD_SHIFT = 3
-FIELD_NAMES = ("NORMAL", "DENSE", "NONE")   # Capture Flag's field (field.make: dense); NONE: no
-                            # rocks (build 235)
+FIELD_NAMES = ("NORMAL", "DENSE", "NONE", "HUGE")  # Capture Flag's field (field.make's kind);
+                            # NONE: no rocks (build 235); HUGE: 4 x DENSE (build 237)
 FIELD_NONE = 2
-DENSE_DEVICES = (DEV_PC, DEV_ZERO)   # every player on one of these, or the host can't pick DENSE
+FIELD_HUGE = 3
+FIELD_ORDER = (0, 1, 3, 2)  # the FIELD line's order: NORMAL, DENSE, HUGE, NONE
+HUGE_DEVICES = (DEV_FAST,)  # every player (and a server: it draws them all) on one of these, or
+                            # no HUGE (build 237, Brian: "max size for pi5", 432 rocks)
+DENSE_DEVICES = (DEV_PC, DEV_ZERO, DEV_FAST)   # every player on one of these, or the host can't pick DENSE
                             # (build 236: the CardputerZero too, Brian; ~39 fps, dips to 21)
-ROCK_DEVICES = (DEV_PC, DEV_ZERO)   # every player on one of these, or no rocks at all (build 235,
+ROCK_DEVICES = (DEV_PC, DEV_ZERO, DEV_FAST)   # every player on one of these, or no rocks at all (build 235,
                             # Brian: no asteroids on the badge or the Tufty, too slow to draw)
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
@@ -916,16 +921,30 @@ class Duel:
                 return False
         return True
 
+    def huge_ok(self):
+        """Every player can draw HUGE (build 237): us and every guest on a HUGE_DEVICES device,
+        a server too (it draws every rock, in several views)."""
+        if self.device not in HUGE_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in HUGE_DEVICES:
+                return False
+        return True
+
     def field_now(self):
         """The field a game started now would have: the FIELD picked if every player can draw
-        it, NORMAL for a DENSE some can't, NONE if some can't draw rocks at all."""
+        it, else the biggest below it they can (HUGE, DENSE, NORMAL), NONE if some can't draw
+        rocks at all."""
         if self.mode != CTF:
             return 0
         if not self.rocks_ok():
             return FIELD_NONE
-        if self.field_pick == 1 and not self.dense_ok():
+        pick = self.field_pick
+        if pick == FIELD_HUGE and not self.huge_ok():
+            pick = 1
+        if pick == 1 and not self.dense_ok():
             return 0
-        return self.field_pick
+        return pick
 
     def can_dense(self):
         """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw rocks
@@ -933,13 +952,16 @@ class Duel:
         return self.mode == CTF and (self.is_server or self.device in ROCK_DEVICES)
 
     def step_field(self, step=1):
-        self.field_pick = (self.field_pick + step) % len(FIELD_NAMES)
+        i = FIELD_ORDER.index(self.field_pick)
+        self.field_pick = FIELD_ORDER[(i + step) % len(FIELD_ORDER)]
 
     def field_text(self):
         """The FIELD line: rocks wait for every player to be on a Pi or a computer
         (ROCK_DEVICES), DENSE for every player on a Pi 4 / 5 or a computer (DENSE_DEVICES)."""
         if self.field_pick != FIELD_NONE and not self.rocks_ok():
             return "FIELD: NONE (NOT ALL PIS)"
+        if self.field_pick == FIELD_HUGE and not self.huge_ok():
+            return "FIELD: HUGE (NOT ALL PI 5S)"
         if self.field_pick == 1 and not self.dense_ok():
             return "FIELD: NOT ALL PIS"
         return "FIELD: " + FIELD_NAMES[self.field_pick]
@@ -2304,7 +2326,7 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = (field.make(self.field_seed, self.field_size == 1)
+            self.field = (field.make(self.field_seed, self.field_size)
                           if self.mode == CTF and self.field_size != FIELD_NONE else [])
             self.kills = self.deaths = 0
             self.round = 1
@@ -2506,7 +2528,7 @@ class Duel:
         """DENSE (build 231): the sphere is the playing field's edge, never drawn. Near it a
         warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at 0 we are out of the
         match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
-        if (self.field_size != 1 or self.mode != CTF or self.is_server or g.over
+        if (self.field_size not in (1, FIELD_HUGE) or self.mode != CTF or self.is_server or g.over
                 or self.result or self._is_out(self.slot)):
             self.edge = 0
             self.edge_t = EDGE_TIME
@@ -2514,7 +2536,7 @@ class Duel:
         pose = g.world_pose()
         if pose is None:
             return
-        r = field.SPHERE_R
+        r = field.sphere_r(self.field_size)
         d2 = pose[0] * pose[0] + pose[1] * pose[1] + pose[2] * pose[2]
         if d2 > r * r:
             if self.edge != 2:

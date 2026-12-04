@@ -214,7 +214,8 @@ CAREER_ONLY = ("+1000 CR", "HARDCORE", "ADD A TRADER", "ADD POLICE", "ADD A HUNT
 # all but SPEED TEST need a commander, as does SHIP (the equipment) there
 OFF_FLIGHT = ("+10 KILLS", "+1000 CR", "LEVEL", "HARDCORE", "LEGAL", "MISSION", "SPEED TEST")
 NO_COMMANDER = ("SPEED TEST",)
-TEST_FIELDS = ("OFF", "NORMAL", "DENSE")     # DEBUG > DISPLAY > TEST FIELD (build 227)
+TEST_FIELDS = ("OFF", "NORMAL", "DENSE", "HUGE")     # DEBUG > DISPLAY > TEST FIELD (build 227;
+                                                    # HUGE: build 237)
 MSG_TIME = 1.5          # seconds a DEBUG message stays on the Options' DEBUG page
 
 
@@ -1529,7 +1530,7 @@ class AceCommander(PLATFORM.App):
             g.say("TEST FIELD OFF")
             return
         g.set_anchor(0.0, 0.0, -(dm.RING_Z + dm.RING_BEHIND), [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
-        rocks = field.make(random.getrandbits(16), kind == 2)
+        rocks = field.make(random.getrandbits(16), (0, 0, 1, 3)[kind])    # (field.make's kinds)
         self.tfield = dm.rock_objs(g, rocks)
         bp = dm.ring_blueprint()
         for k in (0, 1):
@@ -2970,7 +2971,7 @@ class AceCommander(PLATFORM.App):
     def _cheat_ok(self, key, flying):
         if key == "TEST FIELD":     # any flight but a multiplayer game's (build 227), on a
             # device that draws rocks: not the badge or the Tufty (build 235; duel.ROCK_DEVICES)
-            return flying and not self.dueling and getattr(config, "device_type", 0) in (2, 3)
+            return flying and not self.dueling and getattr(config, "device_type", 0) in (2, 3, 4)
         if flying:
             if self.career:
                 return key != "NEXT WAVE"       # waves are for combat practice
