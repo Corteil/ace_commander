@@ -2968,8 +2968,9 @@ class AceCommander(PLATFORM.App):
     # ---- DEBUG, in groups ---------------------------------------------------
 
     def _cheat_ok(self, key, flying):
-        if key == "TEST FIELD":     # any flight but a multiplayer game's (build 227)
-            return flying and not self.dueling
+        if key == "TEST FIELD":     # any flight but a multiplayer game's (build 227), on a
+            # device that draws rocks: not the badge or the Tufty (build 235; duel.ROCK_DEVICES)
+            return flying and not self.dueling and getattr(config, "device_type", 0) in (2, 3)
         if flying:
             if self.career:
                 return key != "NEXT WAVE"       # waves are for combat practice

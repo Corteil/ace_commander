@@ -2901,3 +2901,19 @@ what is now `ace.py` (renamed in build 50).
    past LIM, and with the clipping off it fails; `_line`, `_clip_poly`). Badge (ROCK_WIRE 40,
    1 fill): draw 70-79 ms in two runs, against 57-65 before: the clipping on close rocks may
    cost up to ~10 ms (runs vary by 10-20 ms). Not yet seen by Brian.
+   **Build 235** (2026-12-04, Brian after flying the field on badge 7c4fad: "I don't like how
+   quick the change is" (the diamonds turning into wireframes at 40 px), "badge version not to
+   have asteroids in"; then: no rocks for anyone with a badge in the game, none on the Tufty
+   either): `duel.FIELD_NAMES` gets NONE (2, `FIELD_NONE`, sent in the same bits 3-4 of HELLO /
+   START's device byte: no packet change, but a build before 235 would make NORMAL rocks from it,
+   so every device updates together). `ROCK_DEVICES` (DEV_PC, DEV_ZERO): `rocks_ok()` needs the
+   host (unless a server) and every guest on one, else `field_now()` is NONE; DENSE still needs
+   DENSE_DEVICES (else NORMAL). No rocks: `field.make` isn't called (duel and the spectator),
+   Capture Flag is the rings in open space. The FIELD line (on a Pi / computer host or a server)
+   offers NORMAL / DENSE / NONE and says "FIELD: NONE (NOT ALL PIS)" with a badge or a Tufty in.
+   DEBUG > DISPLAY > TEST FIELD only on a Pi or a computer (`config.device_type` 2 or 3). Builds
+   233-234 stay: the Pi draws every rock as a wireframe (rock_wire 0), and 234's clipping helps
+   any big object close by. The CardputerZero (DEV_ZERO) gets NORMAL rocks: not yet timed.
+   Tests: test_field (a badge, a Tufty, badges alone: NONE, the game still runs with its rings;
+   a Pi Zero 2: NORMAL; the FIELD line's texts; NONE can be picked; `ctf()` now uses Pis),
+   test_pi_spectate_view (badges: no field heard; the rock checks with Pis).

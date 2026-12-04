@@ -129,8 +129,12 @@ DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3
 DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
 DEV_MASK = 7
 FIELD_SHIFT = 3
-FIELD_NAMES = ("NORMAL", "DENSE")   # Capture Flag's field (field.make: dense)
+FIELD_NAMES = ("NORMAL", "DENSE", "NONE")   # Capture Flag's field (field.make: dense); NONE: no
+                            # rocks (build 235)
+FIELD_NONE = 2
 DENSE_DEVICES = (DEV_PC,)   # every player on one of these, or the host can't pick DENSE
+ROCK_DEVICES = (DEV_PC, DEV_ZERO)   # every player on one of these, or no rocks at all (build 235,
+                            # Brian: no asteroids on the badge or the Tufty, too slow to draw)
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
 # (game.LEVELS: how well they aim, how hard they hit, how tough they are), in options bits 1-2
@@ -901,21 +905,41 @@ class Duel:
                 return False
         return True
 
+    def rocks_ok(self):
+        """Every player can draw rocks (build 235): us (unless a server) and every guest on a
+        ROCK_DEVICES device; a badge or a Tufty in the game: no field."""
+        if not self.is_server and self.device not in ROCK_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in ROCK_DEVICES:
+                return False
+        return True
+
     def field_now(self):
-        """The field a game started now would have: the FIELD picked if every player can."""
-        return self.field_pick if self.mode == CTF and self.dense_ok() else 0
+        """The field a game started now would have: the FIELD picked if every player can draw
+        it, NORMAL for a DENSE some can't, NONE if some can't draw rocks at all."""
+        if self.mode != CTF:
+            return 0
+        if not self.rocks_ok():
+            return FIELD_NONE
+        if self.field_pick == 1 and not self.dense_ok():
+            return 0
+        return self.field_pick
 
     def can_dense(self):
-        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw DENSE
+        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw rocks
         (or a server)."""
-        return self.mode == CTF and (self.is_server or self.device in DENSE_DEVICES)
+        return self.mode == CTF and (self.is_server or self.device in ROCK_DEVICES)
 
     def step_field(self, step=1):
         self.field_pick = (self.field_pick + step) % len(FIELD_NAMES)
 
     def field_text(self):
-        """The FIELD line: DENSE waits for every player to be on a Pi (DENSE_DEVICES)."""
-        if self.field_pick and not self.dense_ok():
+        """The FIELD line: rocks wait for every player to be on a Pi or a computer
+        (ROCK_DEVICES), DENSE for every player on a Pi 4 / 5 or a computer (DENSE_DEVICES)."""
+        if self.field_pick != FIELD_NONE and not self.rocks_ok():
+            return "FIELD: NONE (NOT ALL PIS)"
+        if self.field_pick == 1 and not self.dense_ok():
             return "FIELD: NOT ALL PIS"
         return "FIELD: " + FIELD_NAMES[self.field_pick]
     def friendly_fire(self):
@@ -2279,7 +2303,8 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = field.make(self.field_seed, self.field_size == 1) if self.mode == CTF else []
+            self.field = (field.make(self.field_seed, self.field_size == 1)
+                          if self.mode == CTF and self.field_size != FIELD_NONE else [])
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS

@@ -56,12 +56,15 @@ NAMES = ("ANN", "BEN", "CAT", "DAN")
 class Match:
     """n players (the first hosts mode) and a spectator, all on one radio."""
 
-    def __init__(self, mode, n, seed=1):
+    def __init__(self, mode, n, seed=1, device=None):
         self.air = Air()
         self.slink = Link(self.air, bytes([9, 9, 9, 9, 9, seed]))
         self.s = spectate.Spectator(self.slink)
         self.d = [duel.Duel(Link(self.air, bytes([2, 0, 0, 0, seed, i + 1])), NAMES[i], i + 1)
                   for i in range(n)]
+        if device is not None:      # the players' device (build 235: rocks only on Pis)
+            for d_ in self.d:
+                d_.device = device
         h = self.d[0]
         h.host(mode)
         self.lobby()

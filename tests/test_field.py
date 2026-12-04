@@ -59,7 +59,7 @@ def ctf(n=2, devices=None, dense=False):
     air = Air()
     ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
     for i, d_ in enumerate(ds):
-        d_.device = devices[i] if devices else duel.DEV_BADGE
+        d_.device = devices[i] if devices else duel.DEV_PC     # (build 235: rocks need Pis)
     ds[0].host(duel.CTF)
     ds[0].field_pick = 1 if dense else 0
     for _ in range(8):
@@ -555,8 +555,18 @@ check("dense: two Pis: DENSE, in START, the same rocks in both games",
 fly(ds, gs, 5)
 check("dense: rocks don't count against MAX_OBJECTS", gs[0].n_objs() < game.MAX_OBJECTS)
 ds, gs = ctf(2, [PI, BADGE], dense=True)
-check("dense: a badge in the game: NORMAL (24 rocks), the line says so",
-      ds[0].field_size == 0 and len(gs[1].field) == 24, ds[0].field_size)
+check("235: a badge in the game: no rocks at all (NONE)",
+      ds[0].field_size == duel.FIELD_NONE and ds[1].field_size == duel.FIELD_NONE
+      and not gs[0].field and not gs[1].field and not ds[1].rocks, ds[0].field_size)
+fly(ds, gs, 20)
+check("235: ... a Capture Flag game still runs without them (rings there)",
+      not gs[0].over and any(o.bp.name == "RING" for o in gs[1].objs))
+ds, gs = ctf(2, [PI, duel.DEV_RP2350])
+check("235: a Tufty in the game: no rocks", ds[0].field_size == duel.FIELD_NONE and not gs[0].field)
+ds, gs = ctf(2, [BADGE, BADGE])
+check("235: badges alone: no rocks", ds[0].field_size == duel.FIELD_NONE and not gs[1].field)
+ds, gs = ctf(2, [PI, ZERO])
+check("235: a Pi Zero 2 class: NORMAL rocks", ds[0].field_size == 0 and len(gs[1].field) == 24)
 ds, gs = ctf(2, [PI, ZERO], dense=True)
 check("dense: a Pi Zero 2 class in the game: NORMAL until measured", ds[0].field_size == 0)
 air = Air()
@@ -569,8 +579,16 @@ hp.host(duel.CTF)
 hp.step_field(1)
 check("dense: a Pi hosting alone: FIELD: DENSE", hp.can_dense() and hp.field_text() == "FIELD: DENSE")
 hp.guests.append(duel.Player(b"\x02\x00\x00\x00\x08\x03"))
-check("dense: a badge joins: FIELD: NOT ALL PIS (and NORMAL if started)",
+check("235: a badge joins: FIELD: NONE (NOT ALL PIS), and NONE if started",
+      hp.field_text() == "FIELD: NONE (NOT ALL PIS)" and hp.field_now() == duel.FIELD_NONE,
+      hp.field_text())
+hp.guests[0].device = ZERO
+check("dense: a Pi Zero 2 joins: FIELD: NOT ALL PIS (and NORMAL if started)",
       hp.field_text() == "FIELD: NOT ALL PIS" and hp.field_now() == 0)
+hp.step_field(1)
+check("235: FIELD: NONE can be picked", hp.field_text() == "FIELD: NONE" and
+      hp.field_now() == duel.FIELD_NONE)
+hp.step_field(-1)       # (back to DENSE)
 hp.is_server = True
 hp.guests[0].device = PI
 check("dense: a server (no ship) with Pis: DENSE", hp.field_now() == 1)
