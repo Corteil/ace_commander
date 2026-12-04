@@ -2943,3 +2943,7 @@ what is now `ace.py` (renamed in build 50).
    a Pi 5 alone HUGE, a Pi 4 / CardputerZero DENSE, a badge NONE, a server on a Pi 4 DENSE; two
    Pi 5s get the same 432 rocks through START; a Pi 5 and a Pi 4 DENSE; the model names; TEST
    FIELD HUGE).
+   Build 237, the server / spectator view with HUGE (timed on the CM5, headless, 4 players on Pi
+   5s flying): 960 x 540 none 6.5 ms, DENSE 12.1, HUGE 30.8 (worst 44.5); 1920 x 1080 none 15.8,
+   DENSE 19.7, HUGE 42.4 (worst 76.2). With the rocks drawn as a player's (not solid, 3 fills a
+   view) HUGE was 18.8 / 27.3 ms. Brian: keep them solid ("solid as now").
