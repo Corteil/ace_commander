@@ -277,7 +277,7 @@ check("tunes: level: a draw", M.d[0].outcome() == 0 and M.d[1].outcome() == 0)
 M = Match(duel.CTF, 2, seed=4)
 M.fly(5)
 for i, g_ in enumerate(M.g):
-    rings = kind(g_, "mark")
+    rings = [o for o in kind(g_, "mark") if not o.rock_r]     # (and the rocks: build 224)
     check("ctf %d: two rings, red and blue" % i, sorted(o.rgb for o in rings) == sorted(duel.TEAM_RGB))
 check("ctf: each starts behind its own ring", wpos(M.g[0])[2] < -duel.RING_Z and wpos(M.g[1])[2] > duel.RING_Z)
 red = [o for o in kind(M.g[1], "mark") if o.rgb == duel.TEAM_RGB[0]][0]
@@ -584,7 +584,7 @@ for _ in range(5):
         g_.step(DT, 0.0, 0.0, 0.0, False, False)
         o.flight_step(g_, DT)
     bs.tick(a)
-check("app: rings and two other ships", len(kind(a.game, "mark")) == 2 and len(kind(a.game, "player")) == 2)
+check("app: rings and two other ships", len([o for o in kind(a.game, "mark") if not o.rock_r]) == 2 and len(kind(a.game, "player")) == 2)
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]

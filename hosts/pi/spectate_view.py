@@ -125,6 +125,8 @@ class Scene:
         self.shots = {}             # (slot, n) -> Obj
         self.marks = []             # [(kind, Obj)]
         self.marks_for = None       # (mode, station) they were made for
+        self.rocks = []             # Capture Flag's rocks (build 224): [(field.Rock, Obj)]
+        self.rocks_for = None       # (the field they were made for)
         rnd = self.rnd = random.Random(178)
         self.clouds = {}            # id(spectator's boom) -> (boom, dot velocities)
         self.dust = [[rnd.uniform(-DUST_R, DUST_R) for _ in range(3)] for _ in range(DUST_N)]
@@ -196,12 +198,28 @@ class Scene:
                     continue
                 o = game.Obj(bp, "convoy" if kind == "convoy" else "mark", 0.0, 0.0, 0.0)
                 self.marks.append((kind, o))
+        fld = s.field if s.flying else []
+        if fld is not self.rocks_for:       # the field's rocks, solid (cockpit.SOLID_SHIPS)
+            self.rocks_for = fld
+            self.rocks = []
+            bps = spectate.field.blueprints()
+            for rk in fld:
+                o = game.Obj(bps[rk.shape], "mark", 0.0, 0.0, 0.0)
+                o.rgb = duel.ROCK_RGB
+                o.rock_r = rk.r
+                o.rock_fill = rk.size != spectate.field.SMALL
+                self.rocks.append((rk, o))
+        for rk, o in self.rocks:            # turned by the match's time, as on the badges
+            a = rk.axes_at(s.mtime)
+            o.world = ((rk.x, rk.y, rk.z), [v / 16384.0 for v in a])
         for (kind, o), (_, pos, rgb) in zip(self.marks, s.marks() if s.flying else ()):
             o.rgb = rgb if kind == "ring" else None
             o.world = (pos, _IDENT)
 
     def objs(self):
         for _, o in self.marks:
+            yield o
+        for _, o in self.rocks:
             yield o
         yield from self.npcs.values()
         yield from self.ships.values()
@@ -226,6 +244,7 @@ class Scene:
             objs.append(o)
         objs.sort(key=lambda o: -o.z)       # far ones first
         g.objs = objs
+        g.field = [o for _, o in self.rocks]    # (cockpit._draw_field: rocks hide what's behind)
         g.dust = (self._dust(cam) if dust else []) + self._stars(cam, hw, hh)
         cockpit.VIEW_HW, cockpit.VIEW_HH = int(hw), int(hh)
         if first and cam_p is not None:     # their lasers as on their own screen

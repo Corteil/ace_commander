@@ -38,6 +38,7 @@ for _p in (HERE, os.path.dirname(REPO)):
 
 duel = importlib.import_module(PKG + ".duel")
 game = importlib.import_module(PKG + ".game")
+field = importlib.import_module(PKG + ".field")
 netplay = importlib.import_module(PKG + ".netplay")
 import tally                            # noqa: E402  (build 208: the results)
 tally.SPEED_K = game.SPEED_K            # (a pose's speed in world units a second)
@@ -219,6 +220,8 @@ class Spectator:
         self.match = 0
         self.result = 0
         self.mtime = 0.0
+        self.field_seed = 0         # Capture Flag's rocks (build 224): the host's seed, and the
+        self.field = []             # field made from it (field.Rock each)
         self.scores = [0] * duel.MAX_SLOTS
         self.team = [0, 0]
         self.carrier = [duel.NOBODY, duel.NOBODY]
@@ -273,6 +276,7 @@ class Spectator:
         self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
         self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
+        self.field = field.make(self.field_seed) if mode == duel.CTF else []
         self.served = served
         self.roster = {} if served else {0: host}
         host.slot = 0               # (a server: heard, no ship, so not in the roster)
@@ -437,7 +441,7 @@ class Spectator:
 
     def _hear_hello(self, hid, kind, msg):
         (_, _, role, colour, mode, target, name, ids, pref, opts,
-         teams, opts2, dcol, topt, rounds, laser, _copt) = struct.unpack_from(duel.FMT, msg, 0)
+         teams, opts2, dcol, topt, rounds, laser, _copt, fseed) = struct.unpack_from(duel.FMT, msg, 0)
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)
@@ -458,6 +462,7 @@ class Spectator:
             p.teams, p.lives, p.opts, p.defend_colour = tuple(bytes(teams)), opts2, opts, dcol & 1
             p.rounds = rounds
             if not self.flying and self.want in (None, hid):
+                self.field_seed = fseed
                 self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
@@ -474,6 +479,7 @@ class Spectator:
                   and not (role == duel.JOIN and p.target == self.host_id)):
                 self._drop(p, "LEFT")   # (a JOIN from before START isn't leaving)
         elif hosting_flight and self.want in (None, hid):
+            self.field_seed = fseed
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _drop(self, p, word):
@@ -541,9 +547,11 @@ class Spectator:
             if s is None:
                 return
             tp = self._target_pos(s.target)
-            near = tp is not None and math.dist(tp, s.pos) < HIT_NEAR
+            near = tp is not None and math.dist(tp, s.pos) < HIT_NEAR and why != duel.GONE_ROCK
             if why == duel.GONE_ECM:
                 word = "ECM"
+            elif why == duel.GONE_ROCK:     # into a rock of Capture Flag's field (build 224)
+                word = "ROCK"
             else:
                 word = "HIT" if near else "MISSED"
             self.booms.append([s.pos[0], s.pos[1], s.pos[2], 0.0, BOOM_MISSILE])

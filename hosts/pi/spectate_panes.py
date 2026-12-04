@@ -159,6 +159,12 @@ class Map:
             ctx.move_to(*sp(0.0, duel.CONVOY_Z0))
             ctx.line_to(*sp(0.0, duel.CONVOY_END))
             ctx.stroke()
+        for rk in (spec.field if spec.flying else ()):     # Capture Flag's rocks (build 224)
+            x, y = sp(rk.x, rk.z)
+            ctx.rgb(*[c * 0.6 for c in duel.ROCK_RGB])
+            ctx.begin_path()
+            ctx.arc(x, y, max(1.5, rk.r * k), 0, 2 * math.pi)
+            ctx.fill()
         for kind, pos, rgb in spec.marks():
             x, y = sp(pos[0], pos[2])
             if kind == "ring":

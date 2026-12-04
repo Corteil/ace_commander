@@ -397,6 +397,36 @@ for mode, n, want in ((duel.COOP, 2, ("convoy", "mark")), (duel.SCOOP, 2, ("mark
     kinds = tuple(o.kind for _, o in v.scene.marks)
     check("%s: its marks in the scene" % duel.MODE_NAMES[mode], sorted(kinds) == sorted(want), kinds)
     shot("spectate_" + duel.MODE_NAMES[mode].lower().replace(" ", "_"))
+# ---- Capture Flag's rocks (build 224): the same field everywhere, solid here --------------
+M = Match(duel.CTF, 4, seed=6)
+v = sv.View(M.s, pkg.ace.SHIPS, surf)
+v.director.on = False
+frame(v, 5, M)
+host_f = M.d[0].field
+check("ctf rocks: the spectator heard the host's seed", M.s.field_seed == M.d[0].field_seed
+      and len(M.s.field) == len(host_f) > 20)
+check("ctf rocks: the same field (shapes and places)",
+      [(r.shape, r.x, r.y, r.z) for r in M.s.field] == [(r.shape, r.x, r.y, r.z) for r in host_f])
+check("ctf rocks: all in the scene, the big ones filled (SOLID_SHIPS)",
+      len(v.scene.rocks) == len(host_f) and cockpit.SOLID_SHIPS
+      and any(o.rock_fill for _, o in v.scene.rocks))
+far = 0.0
+for d_, g_ in zip(M.d, M.g):
+    for (rk, o) in d_.rocks:
+        x, y, z = g_.world_point(o.x, o.y, o.z)
+        far = max(far, abs(x - rk.x), abs(y - rk.y), abs(z - rk.z))
+check("ctf rocks: every badge has each rock where the field puts it", far < 5, far)
+v.pick(1)
+frame(v, 3, M)
+shot("spectate_ctf_follow")
+v.main = spectate_panes.OVERALL
+frame(v, 3, M)
+shot("spectate_ctf_overall")
+v.key(pygame.K_m)
+frame(v, 3, M)
+check("ctf rocks: drawn on the map", v.use_map and lit(0, 0, W, H) > 300)
+shot("spectate_ctf_map")
+v.key(pygame.K_m)
 M = Match(duel.COOP, 2, seed=5)
 v = sv.View(M.s, pkg.ace.SHIPS, surf)
 frame(v, int(duel.WAVE_FIRST / DT) + 10, M)

@@ -1,0 +1,176 @@
+"""Capture Flag's asteroid field (build 224, plans/MULTIPLAYER_EXTRAS.md section 4).
+
+The host picks a seed and sends it in START; every device makes the same field from
+it (make), so the rocks cost nothing on the radio. Rules only: no badge imports.
+
+The rocks are rock_ships.py's nine shapes (three designs, each SMALL, MEDIUM, LARGE).
+They stay where they are, turn slowly (each about one of its own axes, by the match's
+time, so every device has them the same way round) and can't be destroyed: ramming
+one bounces and hurts, a laser stops at one, a missile touching one explodes, and
+there is no missile lock through one (game.py: Obj.rock_r, Game.field).
+
+The field: FIELD_LARGE large rocks near the middle (where the fight is), FIELD_MEDIUM
+medium and FIELD_SMALL small further out, none within CLEAR of the line from a team's
+ring back past its start (so the starts and the rings are open), none touching another.
+
+Random numbers come from our own generator (_Rand), not the random module: MicroPython's
+random isn't CPython's, and every device must draw the same field.
+"""
+import math
+
+from . import game
+
+FIELD_LARGE = 4
+FIELD_MEDIUM = 8
+FIELD_SMALL = 12
+FIELD_X = 4500          # the field: x within this either side of the middle,
+FIELD_Y = 2000          # y within this,
+FIELD_Z = 5500          # and z (the rings are at +-5000: duel.RING_Z)
+LARGE_Z = 2500          # the large rocks within this of the middle along z,
+MEDIUM_Z = 4500         # the medium ones within this
+CLEAR = 1800            # nothing within this (plus its size) of the tube from a ring back
+CLEAR_FROM = 3500       # from this far along z from the middle
+CLEAR_TO = 7500         # to this far (past the starts: duel.RING_Z + RING_BEHIND = 6500)
+GAP = 300               # rocks at least this far apart (surface to surface)
+SPIN_MIN = 0.02         # radians a second each rock turns, from this
+SPIN_MAX = 0.07         # to this
+SMALL, MEDIUM, LARGE = 0, 1, 2      # the sizes, as rock_ships.ROCKS's order within a design
+LUMP, SPLINTER, CHUNK = 0, 1, 2     # the designs
+
+_BPS = None
+
+
+def blueprints():
+    """The nine rock blueprints, rock_ships.ROCKS's order: design * 3 + size."""
+    global _BPS
+    if _BPS is None:
+        from . import rock_ships
+        _BPS = [game.Blueprint(e) for e in rock_ships.ROCKS]
+    return _BPS
+
+
+class _Rand:
+    """A small generator that gives the same numbers on every device (xorshift32)."""
+
+    def __init__(self, seed):
+        self.s = (seed * 2654435761 + 12345) & 0xFFFFFFFF or 1
+        for _ in range(8):      # stir: nearby seeds give quite different fields
+            self.next()
+
+    def next(self):
+        s = self.s
+        s ^= (s << 13) & 0xFFFFFFFF
+        s ^= s >> 17
+        s ^= (s << 5) & 0xFFFFFFFF
+        self.s = s
+        return s
+
+    def below(self, n):
+        return (self.next() >> 8) % n       # (the high bits: the low ones repeat soonest)
+
+    def within(self, a):
+        """A whole number from -a to a."""
+        return self.below(2 * a + 1) - a
+
+
+class Rock:
+    """One rock of the field: its shape (blueprints() number), where it is in the world
+    (whole numbers), its axes (side, roof, nose x 16384, whole numbers), the two of them
+    it turns between (0 side, 1 roof, 2 nose) and how fast, and its size for the game's
+    tests: r (a sphere: collisions, lasers, lock) and box (a splinter's, game.Obj.box)."""
+
+    def __init__(self, shape, x, y, z, axes, turn, spin):
+        self.shape = shape
+        self.x, self.y, self.z = x, y, z
+        self.axes = axes
+        self.turn = turn
+        self.spin = spin
+        bp = blueprints()[shape]
+        self.size = shape % 3
+        self.design = shape // 3
+        d = 0.0
+        for vx, vy, vz in bp.verts:
+            d += math.sqrt(vx * vx + vy * vy + vz * vz)
+        self.r = int(d / len(bp.verts))     # its middle radius (lumps and chunks are round)
+        self.far = bp.isize                 # its furthest corner
+        self.out = [0] * 9                  # axes_at's (made once)
+
+    def axes_at(self, t):
+        """Its axes at match time t (x 16384, whole numbers; the same list each call)."""
+        a = self.spin * t
+        c = int(math.cos(a) * 16384)
+        s = int(math.sin(a) * 16384)
+        b = self.axes
+        o = self.out
+        o[:] = b
+        p, q = self.turn
+        p *= 3
+        q *= 3
+        for k in (0, 1, 2):
+            u = b[p + k]
+            v = b[q + k]
+            o[p + k] = (c * u + s * v + 8192) >> 14
+            o[q + k] = (c * v - s * u + 8192) >> 14
+        return o
+
+
+def _axes(rnd):
+    """Random axes (rows side, roof, nose, x 16384)."""
+    while True:
+        n = (rnd.within(1000), rnd.within(1000), rnd.within(1000))
+        ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+        if 100 < ln <= 1000:
+            break
+    nz = (n[0] / ln, n[1] / ln, n[2] / ln)
+    up = (0.0, 1.0, 0.0) if abs(nz[1]) < 0.9 else (1.0, 0.0, 0.0)
+    sx = (up[1] * nz[2] - up[2] * nz[1], up[2] * nz[0] - up[0] * nz[2], up[0] * nz[1] - up[1] * nz[0])
+    ln = math.sqrt(sx[0] * sx[0] + sx[1] * sx[1] + sx[2] * sx[2])
+    sx = (sx[0] / ln, sx[1] / ln, sx[2] / ln)
+    ry = (nz[1] * sx[2] - nz[2] * sx[1], nz[2] * sx[0] - nz[0] * sx[2], nz[0] * sx[1] - nz[1] * sx[0])
+    return [int(v * 16384) for v in sx + ry + nz]
+
+
+def _clear(x, y, z, r):
+    """Not in either team's open tube (from CLEAR_FROM to CLEAR_TO along z, round the axis)."""
+    for s in (-1, 1):
+        zz = z * s
+        if zz < CLEAR_FROM:
+            dz = CLEAR_FROM - zz
+        elif zz > CLEAR_TO:
+            dz = zz - CLEAR_TO
+        else:
+            dz = 0
+        if x * x + y * y + dz * dz < (CLEAR + r) ** 2:
+            return False
+    return True
+
+
+def make(seed):
+    """The field for seed (0-65535): a list of Rock, large ones first."""
+    rnd = _Rand(seed)
+    rocks = []
+    for size, n, zr in ((LARGE, FIELD_LARGE, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
+                        (SMALL, FIELD_SMALL, FIELD_Z)):
+        made = 0
+        tries = 0
+        while made < n and tries < 400:
+            tries += 1
+            design = rnd.below(3)
+            shape = design * 3 + size
+            far = blueprints()[shape].isize
+            x = rnd.within(FIELD_X)
+            y = rnd.within(FIELD_Y)
+            z = rnd.within(zr)
+            if not _clear(x, y, z, far):
+                continue
+            if any((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 < (far + o.far + GAP) ** 2
+                   for o in rocks):
+                continue
+            axes = _axes(rnd)
+            turn = (0, 1) if design != SPLINTER else (1, 2)     # a splinter tumbles end over end
+            spin = SPIN_MIN + (SPIN_MAX - SPIN_MIN) * rnd.below(1001) / 1000.0
+            if rnd.below(2):
+                spin = -spin
+            rocks.append(Rock(shape, x, y, z, axes, turn, spin))
+            made += 1
+    return rocks
