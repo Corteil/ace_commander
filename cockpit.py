@@ -1205,6 +1205,7 @@ def _draw_obj(ctx, g, o):
 
 FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
                     # on the badge; to set by measuring)
+_BOXR = [0] * 128       # and whether each was a rock (build 229: covering a ring or ship first)
 _BOX = [0] * 4 * 128     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
 
 
@@ -1220,13 +1221,17 @@ def _draw_field(ctx, g):
     through a rock that had nothing else behind it (plans/MULTIPLAYER_EXTRAS.md 4).
     Two passes: the boxes on screen far to near (which big rocks cover something), then
     the drawing (build 226: the nearest big rocks that cover something, not the nearest
-    big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring)."""
+    big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring).
+    Build 229: a rock covering a ring or a ship (not only other rocks) comes first: the
+    nearest FILLS_MAX of those, then any fills left to the nearest covering only rocks."""
     objs = sorted(g.objs, key=_far)
     box = _BOX
+    rockb = _BOXR
     nb = 0
     hw = VIEW_HW
     hh = VIEW_HH
-    fills = None
+    fills = None            # rocks covering a ring or a ship, far to near
+    lesser = None           # rocks covering only rocks
     for o in objs:          # pass 1: each object's box on screen (None off it)
         z = int(o.z)
         if z < INEAR:
@@ -1242,21 +1247,40 @@ def _draw_field(ctx, g):
         y1 = sy + pr
         if o.rock_fill and not SOLID_SHIPS and FILLS_MAX > 0 and pr >= WIRE_MIN:
             i = 0
+            over = 0            # 1: covers rocks only, 2: covers a ring or a ship
             while i < nb:       # something farther, under it on screen?
                 if box[i] < x1 and box[i + 2] > x0 and box[i + 1] < y1 and box[i + 3] > y0:
-                    if fills is None:
-                        fills = []
-                    fills.append(o)     # far to near: the last FILLS_MAX are the nearest
-                    if len(fills) > FILLS_MAX:
-                        fills.pop(0)
-                    break
+                    if not rockb[i >> 2]:
+                        over = 2
+                        break
+                    over = 1
                 i += 4
+            if over == 2:
+                if fills is None:
+                    fills = []
+                fills.append(o)     # far to near: the last FILLS_MAX are the nearest
+                if len(fills) > FILLS_MAX:
+                    fills.pop(0)
+            elif over:
+                if lesser is None:
+                    lesser = []
+                lesser.append(o)
+                if len(lesser) > FILLS_MAX:
+                    lesser.pop(0)
         if nb < len(box):
             box[nb] = x0
             box[nb + 1] = y0
             box[nb + 2] = x1
             box[nb + 3] = y1
+            rockb[nb >> 2] = o.rock_r
             nb += 4
+    if lesser is not None:  # fills left over: the nearest rocks covering only rocks
+        if fills is None:
+            fills = []
+        k = len(lesser)
+        while len(fills) < FILLS_MAX and k > 0:
+            k -= 1
+            fills.append(lesser[k])
     for o in objs:          # pass 2: draw
         z = int(o.z)
         if z < INEAR:

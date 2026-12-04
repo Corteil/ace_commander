@@ -2801,3 +2801,13 @@ what is now `ace.py` (renamed in build 50).
    - Tests: test_field (a ring draws no fill with solid ships, checked to fail when forced;
      DENSE's counts, width and its behind group's balance). PC only; field.py and cockpit.py
      compile with mpy-cross 1.28. Not measured: 93 rocks' frame time on any Pi.
+   **Build 229** (2026-12-04, Brian: "on the render of the ring you could see the ring when it
+   was behind a rock"): on the badge (`FILLS_MAX` 3 fills a frame, the Pi fills every big rock)
+   three nearer rocks at the edges, each covering another rock, took the fills, and blue's
+   ring showed through the blocker from red's start (`field_red_start.png`). Now
+   `cockpit._draw_field` gives the fills first to the nearest rocks covering a ring or a ship
+   (`_BOXR` marks which screen boxes are rocks), and only any left over to rocks covering
+   rocks. Test: test_field (a rock before a ring and three nearer rock-on-rock pairs: the
+   ring's is filled, still 3 fills; checked to fail on build 228's code). The render
+   `field_flag_home.png` keeps its camera clear of the rocks (`_clear_of`). PC only;
+   cockpit.py compiles with mpy-cross 1.28.

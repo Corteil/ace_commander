@@ -423,6 +423,32 @@ g, o = rock_game(at=(0, 0, 3000))
 check("draw: SOLID_SHIPS (the Pi's spectator): filled always", draw_count(g) == 1)
 cockpit.SOLID_SHIPS = False
 
+# build 229: a rock in front of a ring is filled before nearer rocks that cover only rocks
+g, front = rock_game(at=(0, 0, 9000))
+ring = game.Obj(duel.ring_blueprint(), "mark", 0.0, 0.0, 30000.0)
+g.objs.append(ring)
+for k in range(3):          # three nearer pairs at the edge, each a rock in front of a rock
+    for z in (6000.0, 4000.0):
+        _, r = rock_game(field.LUMP, field.MEDIUM, at=(-1700.0 * z / 4000.0,
+                                                       (900.0 * k - 900.0) * z / 4000.0, z))
+        g.objs.append(r)
+        g.field.append(r)
+seen = {}
+real = cockpit.draw_ship
+
+
+def spy(ctx, o, rgb=None, wire_min=cockpit.WIRE_MIN, solid=False):
+    seen[id(o)] = solid
+    return real(ctx, o, rgb, wire_min, solid)
+
+
+cockpit.draw_ship = spy
+draw_count(g)
+cockpit.draw_ship = real
+nfill = sum(1 for v in seen.values() if v)
+check("draw: the rock in front of a ring is filled first (build 229)", seen.get(id(front)) is True
+      and nfill == cockpit.FILLS_MAX, (seen.get(id(front)), nfill))
+
 # ---- build 225: the flag lamp and the rings on the radar ----------------------------------
 ds, gs = ctf(2)
 check("lamp: Capture Flag: unlit while you carry nothing", cockpit.flag_lamp(gs[0]) is False)

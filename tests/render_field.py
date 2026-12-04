@@ -177,6 +177,15 @@ def _hull(pts):
     return out
 
 
+def _clear_of(rocks, p):
+    """p, moved up and aside until no rock is within its size and 1500 of it."""
+    x, y, z = p
+    while any(math.dist((x, y, z), (r.x, r.y, r.z)) < r.far + 1500 for r in rocks):
+        x += 250
+        y += 150
+    return (x, y, z)
+
+
 def main():
     field_map("field_map.png")
     rocks = field.make(SEED)
@@ -189,7 +198,7 @@ def main():
     carrying(g, d, None)
     frame(g, "field_ring_view.png")
     # carrying blue's flag home, past the middle: the flag lamp lit blue
-    g, d = arena((300, 200, 1500), (-500, 0, -6500))
+    g, d = arena(_clear_of(rocks, (300, 200, 1500)), (-500, 0, -6500))
     carrying(g, d, 1)
     frame(g, "field_flag_home.png")
     # a blue ship just behind the nearest large rock, seen from 2500 in front of it
