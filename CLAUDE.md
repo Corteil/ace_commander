@@ -104,6 +104,10 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   `~/Videos/Ace Commander/`; `run.py --replay [FILE]` plays it in the spectator's views (`Player`,
   `ReplayLink`), `--export` / E make an MP4 through ffmpeg. A packet format change makes old
   replays unplayable (refused by the header's envelope version and player count).
+  **Build 208:** the server's results (`plans/MULTIPLAYER_EXTRAS.md`): `hosts/pi/tally.py` (per-round
+  counts fed by the spectator, match score, Elite rating, awards) and `hosts/pi/results_pane.py`
+  (the table and kill table, after each round over the views and after the game in the lobby).
+  Server-hosted games only; nothing sent.
   **Builds 181-182 (2026-12-01):** the lobby's link lines (the Pi: BADGES / NETWORK,
   `hosts/pi/links_pi.py`, found by ace through `platform.radio.rows()` / `toggle(i)`); TIME,
   LIVES and ROUNDS for every mode (kept per `duel.mode_kind`), the host scores a duel too, a

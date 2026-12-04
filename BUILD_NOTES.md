@@ -2493,3 +2493,28 @@ what is now `ace.py` (renamed in build 50).
    - test_pi_replay (new): record mid-game, save, load, the replay's roster, positions within 60
      of live at the end, the kill in the feed, pause, speeds, seeks, the end, refusals, saving on
      close, video length (ffprobe), run.py --replay / --export. PC only: not yet on the Pi.
+   **Build 208** (2026-12-04, Brian: results for every mode on the Pi server: "kill table, kills to
+   death ratio, elite ratings for the match, badges like golden eye 64 ... sitting duck, cannon
+   fodder, missile magnet"; plan `plans/MULTIPLAYER_EXTRAS.md`, Build A): server only, no
+   protocol or badge change.
+   - `hosts/pi/tally.py` (new): a `Tally` per round, summed into the game's (`add`). The spectator
+     feeds it from what it already hears: KILLED (kills, deaths, crashes = by NOBODY, pirates =
+     NPC_SRC, SITTING DUCK = destroyed at pose speed <= `SLOW`), HIT and NPC_HIT (now read: laser
+     hits given and taken; a pirate's killer is whoever hit it last within `NPC_CREDIT`), MISSILE /
+     GONE (fired, taken, beaten by ECM), NPCS (pirates destroyed, near the convoy = GUARDIAN),
+     STATE (flags taken / captured, the round over), POSE (time alive, firing time).
+   - Match score (`PTS_*`) and the Elite rating from points a minute (`RATE`, the game's ten ranks
+     with its own ACE). Awards (15, `AWARD_NAMES`, order kept for Build B's mask): the most of each
+     wins (ties: lower slot); anyone with none gets the one they came closest to. The most-kills
+     award is MOST WANTED (ACE is a rank). A team kill isn't a kill: TRAITOR, -10. Brian added
+     SLOTH (the lowest average pose speed alive, at least `SLOTH_MIN`) and MARATHON RUNNER (the
+     furthest flown: pose speed x `game.SPEED_K` while alive), 17 awards.
+   - `hosts/pi/results_pane.py` (new): the table (player, K, D, K/D, score, rating; awards on a
+     line under each), the kill table (row destroyed column; the diagonal = crashes). Over the
+     spectator's views while a round's result shows (`View._draw_results`; replays too), the game's
+     totals after the last round; in the server's lobby after the game until any key
+     (`ServerApp.final_up`). Each line keeps its colour and number (`Spectator._dress`), since the
+     roster is cleared when the game ends.
+   - Tests: test_pi_tally (new: the rules, a real duel on the pretend radio, the panel drawn),
+     test_pi_server (results kept after GAME OVER, the lobby panel, any key). PC only: not yet on
+     the Pi's server with players.

@@ -31,6 +31,7 @@ import time
 import pygame
 
 import replay
+import results_pane
 import spectate
 import spectate_panes
 from ctx_pygame import Ctx
@@ -443,6 +444,14 @@ def hd_ctx(surf, scale):
         ctx.hd = True
         ctx.line_k = max(1.0 / 1.5, scale * HD_LINE_K)
     return ctx
+def draw_results_for(ctx, spec, lines, title, hw, hh, foot=None):
+    """The results panel in the players' colours and numbers (kept on each line)."""
+    by = {l.slot: l for l in lines}
+    results_pane.draw_results(ctx, lines, title, hw, hh,
+                              lambda s: getattr(by.get(s), "rgb", cockpit.WHITE),
+                              lambda s: getattr(by.get(s), "number", s + 1), foot)
+
+
 HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  R RECORD"
 EDGE = (60, 60, 70)
 
@@ -614,12 +623,28 @@ class View:
         if self.layout != "MAIN" and self.spec.flying:
             for _, _, rect in self.panes():
                 pygame.draw.rect(self.window, EDGE, rect, 1)
+        self._draw_results()
         if self.esc_waiting():
             w, h = self.window.get_size()
             scale = h / float(VIEW)
             cockpit.text(hd_ctx(self.window, scale), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
                          cockpit.YELLOW)
         self._draw_rec()
+
+    def _draw_results(self):
+        """A round over: its results over the views till the next starts (the game's
+        after the last round). Build 208."""
+        s = self.spec
+        if not (s.flying and s.result):
+            return
+        final = s.final and s.game_results is not None
+        lines = s.game_results if final else s.round_results
+        if lines is None:
+            return
+        w, h = self.window.get_size()
+        ctx = hd_ctx(self.window, h / float(VIEW))
+        hw, hh = w / 2.0 / (h / float(VIEW)), VIEW / 2.0
+        draw_results_for(ctx, s, lines, results_pane.title_for(s, final), hw * 0.94, hh * 0.96)
 
     def _draw_rec(self):
         """Top middle: REC and how long while recording; the file's name once saved."""

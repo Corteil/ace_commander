@@ -111,6 +111,7 @@ class ServerApp:
         self.srv.spec.want = link.id        # the spectator watches our game (W: another)
         self.sel = 0
         self.end_at = None                  # when E was pressed (E twice ends the game)
+        self.seen_final = None              # the game results put away (any key, build 208)
 
     # the loop's view interface: .window, .full, key, step, draw
     @property
@@ -133,7 +134,15 @@ class ServerApp:
         """The views are up: our game, or another we chose to watch."""
         return self.srv.spec.flying
 
+    def final_up(self):
+        """The last game's results on show in the lobby (till a key: build 208)."""
+        r = self.srv.spec.game_results
+        return not self.watching() and r is not None and r is not self.seen_final
+
     def key(self, k):
+        if self.final_up():
+            self.seen_final = self.srv.spec.game_results    # any key puts them away
+            return True
         if k == pygame.K_ESCAPE:
             return self.view.key(k)         # (Esc twice leaves, as the spectator)
         if self.watching():
@@ -191,6 +200,13 @@ class ServerApp:
         surf = self.view.window
         surf.fill(spectate_view.BG)
         w, h = surf.get_size()
+        if self.final_up():                 # the game's results first (build 208)
+            scale = h / float(VIEW)
+            ctx = spectate_view.hd_ctx(surf, scale)
+            spectate_view.draw_results_for(ctx, self.srv.spec, self.srv.spec.game_results,
+                                           "GAME OVER: FINAL RESULTS", w / 2.0 / scale,
+                                           VIEW / 2.0, "ANY KEY: CONTINUE")
+            return
         half = w // 2
         for x0, fn in ((0, self._draw_setup), (half, self._draw_lobby)):
             sub = surf.subsurface(pygame.Rect(x0, 0, w - half if x0 else half, h))
