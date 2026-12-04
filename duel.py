@@ -92,6 +92,8 @@ STATE_PKT = 12              # the host's: match, result, time x10, scores, team 
 STATE_FMT = "<2sBBBH" + "h" * MAX_SLOTS + "hhBBBBB" + "B" * MAX_SLOTS + "B"
 # (match, result, time, a score per slot, team scores, flags, convoy, docked, shield, matches
 # won per slot (by team in [0], [1]), FINAL: the last match, then the lobby)
+RESULTS_PKT = 14            # a server's results for one player, at the game's end (build 221):
+RESULTS_FMT = "<2sBBBBBhI"  # slot, kills, deaths, Elite rating 0-9, score, awards (awards.py mask)
 NPCS_PKT = 13               # the host's ships: count, then NPC_FMT each
 NPCS_HEAD = "<2sBB"
 NPC_FMT = "<BBBBhhhhhhhhh"  # id, type (game.PIRATES), flags, speed, x y z / 8, nose, roof x 16384
@@ -513,6 +515,11 @@ class Duel:
         self.hello_t = 0.0
         self.start_t = 0.0      # host: how long START is still repeated
         self.start_gap = 0.0
+        self.results_out = []   # a server: the RESULTS packets it is repeating (build 221)
+        self.results_t = 0.0
+        self.results_gap = 0.0
+        self.results = None     # ours from the server at the game's end: (kills, deaths,
+                                # rating, score, awards mask), for the YOUR RESULTS page
         self.buf = bytearray(netplay.SIZE)     # made once: no garbage per packet
         self.hello = bytearray(struct.calcsize(FMT))
         self.pkt = bytearray(struct.calcsize(MISSILE_FMT))     # combat packets, made once
@@ -1287,6 +1294,11 @@ class Duel:
             n = MAX_SLOTS
             self._set_state(v[2], v[3], v[4] / 10.0, v[5:5 + n], v[5 + n:7 + n], v[7 + n:9 + n],
                             v[9 + n], v[10 + n], v[11 + n], v[12 + n:12 + 2 * n], v[12 + 2 * n])
+        elif (kind == RESULTS_PKT and p.slot == self.hslot and self.served
+              and len(msg) >= struct.calcsize(RESULTS_FMT)):
+            v = struct.unpack_from(RESULTS_FMT, msg, 0)
+            if v[2] == self.slot:       # ours (each player's own packet)
+                self.results = v[3:8]
         elif kind == NPCS_PKT and p.slot == self.hslot:
             self._hear_npcs(msg)
         elif self.hosting() and kind == NPC_HIT_PKT and len(msg) >= struct.calcsize(NPC_HIT_FMT):
@@ -1769,6 +1781,7 @@ class Duel:
         self.game_deaths = 0
         self.killed_by = {}     # slot -> times that player destroyed us this game
         self.last_killer = NOBODY
+        self.results = None     # (the server's RESULTS come at the game's end: build 221)
 
     def _tally_kill(self, victim, by):
         """Our own counts: a kill when we destroyed another player (a team-mate isn't one), a
@@ -1814,6 +1827,18 @@ class Duel:
         if n is not None:
             out += (("NEMESIS: %s (%d)" % (n[0], n[1]), 12, n[2]),)
         return out
+
+    def send_results(self, rows):
+        """A server, at the game's end (build 221): each player's results, one packet each,
+        repeated for START_FOR. rows: (slot, kills, deaths, rating, score, awards mask)."""
+        out = []
+        for slot, kills, deaths, rating, score, mask in rows:
+            out.append(struct.pack(RESULTS_FMT, netplay.MAGIC, RESULTS_PKT, slot & 0xFF,
+                                   min(255, max(0, kills)), min(255, max(0, deaths)), rating & 0xFF,
+                                   max(-32768, min(32767, score)), mask & 0xFFFFFFFF))
+        self.results_out = out
+        self.results_t = START_FOR
+        self.results_gap = 0.0
 
     def _side(self, k):
         """(name, plural) of team k as the end screens say it (build 215): RED TEAM, BLUE
@@ -2396,6 +2421,7 @@ class Duel:
         self.round = 1
         self.flying = False
         self.start_t = 0.0
+        self.results_t = 0.0
         self.roster = {}
         self.by_id = {}
         self._match_reset()
@@ -2430,6 +2456,13 @@ class Duel:
             if self.start_gap <= 0:
                 self.start_gap = START_EVERY
                 self._send_start()
+        if self.results_t > 0:          # a server: RESULTS again, as START
+            self.results_t -= dt
+            self.results_gap -= dt
+            if self.results_gap <= 0:
+                self.results_gap = START_EVERY
+                for pkt in self.results_out:
+                    self.link.send(pkt)
         self.hello_t -= dt
         if self.hello_t <= 0:           # now and then, so the lobby knows we are busy
             self.hello_t = FLY_HELLO_EVERY

@@ -2630,3 +2630,21 @@ what is now `ace.py` (renamed in build 50).
    any, else the old firing-time estimate. So SHARPSHOOTER, SPRAY AND PRAY and CAN'T HIT A BARN
    DOOR use real shots. Under build 219's envelope 0xA4. Tests: test_pi_spectate (the count, with
    lost poses), test_pi_tally. PC only; game.py, duel.py and netplay.py compile with mpy-cross 1.28.
+   **Build 221** (2026-12-04, Brian: the player's results on "own page after" the game over
+   screen): **RESULTS** (`duel.RESULTS_PKT` 14, `RESULTS_FMT`, 13 bytes): at a server game's end
+   the server (`hosts/pi/server.py`) sends each player its own line from the spectator's
+   `game_results` once: slot, kills, deaths, Elite rating 0-9, score and the awards as a 32-bit
+   mask (`Duel.send_results`, repeated for START_FOR as START is). Each player keeps its own
+   (`Duel.results`, cleared when a game starts); only from its server (`served`, the host's slot).
+   - **YOUR RESULTS** (`ace._draw_mresults`, mode "mresults"): when the game over screen ends
+     (FINAL_FOR), a player that heard its RESULTS gets a page first: the rating (the rank's name),
+     SCORE / KILLS / DEATHS, then each award (at most 2) with its reason, until C or F, or
+     `MRESULTS_FOR` (15 s); then the lobby (a party's game then asks for the next players). A
+     game hosted by a badge or a player's Pi has no results: straight to the lobby, as before.
+     The same page on the badge, the Pi and the Tufty (the 240 canvas).
+   - `awards.py` (new, imports nothing, only the page imports it): the award names and reasons,
+     moved out of `hosts/pi/tally.py` (which keeps `AWARD_NAMES` / `AWARD_WHY` as names for them),
+     so the players' games can name the mask's awards. Keep the order; add at the end.
+   - Tests: test_pi_server (each badge gets its own line, sent once), test_multiplayer (the page,
+     C, the time, none without RESULTS). PC only; duel.py, ace.py and awards.py compile with
+     mpy-cross 1.28. Under build 219's envelope 0xA4.

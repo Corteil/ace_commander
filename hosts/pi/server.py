@@ -98,6 +98,7 @@ class Server:
         self.spec = spectate.Spectator(self.tee.spectator)
         self.g = None
         self.notice = None          # why the last game ended (the setup screen shows it)
+        self.results_sent = False   # this game's RESULTS have gone (build 221)
         self.on = True              # hosting (OFF: watching others' games only)
         d.host()
 
@@ -127,6 +128,7 @@ class Server:
         d.start(g)
         g.speed = 0.0
         self.notice = None
+        self.results_sent = False   # (each player's RESULTS at the game's end: build 221)
         return True
 
     def step(self, dt):
@@ -143,6 +145,11 @@ class Server:
         g.step(dt, 0.0, 0.0, -1.0, False, False)
         g.speed = 0.0               # parked
         d.flight_step(g, dt)
+        lines = self.spec.game_results
+        if lines is not None and d.final and d.result and not self.results_sent:  # each player's
+            self.results_sent = True                        # own results, at the game's end
+            d.send_results([(l.slot, l.kills, l.deaths, l.rating, l.points, l.mask())
+                            for l in lines])
         if d.ended is not None:     # GAME OVER, or everyone left: back to the lobby
             self.notice = d.ended
             self._back()

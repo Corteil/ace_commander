@@ -16,6 +16,7 @@ _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 _PKG = os.path.basename(_REPO)
 duel = importlib.import_module(_PKG + ".duel")
 commander = importlib.import_module(_PKG + ".commander")
+awards = importlib.import_module(_PKG + ".awards")
 
 # the match score (plans/MULTIPLAYER_EXTRAS.md; tuned after playing)
 PTS_KILL = 10               # a player destroyed
@@ -54,17 +55,8 @@ SPEED_K = 1.0               # world units a second for each unit of pose speed (
 GRIM_REAPER, SITTING_DUCK, CANNON_FODDER, MISSILE_MAGNET, ECM_WIZARD, SHARPSHOOTER, SPRAY, \
     SURVIVOR, KAMIKAZE, PIRATE_HUNTER, FLAG_RUNNER, GUARDIAN, TRAITOR, GHOST, \
     MOSTLY_HARMLESS, SLOTH, MARATHON, BARN_DOOR = range(18)
-AWARD_NAMES = ("GRIM REAPER", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET", "ECM WIZARD",
-               "SHARPSHOOTER", "SPRAY AND PRAY", "SURVIVOR", "KAMIKAZE", "PIRATE HUNTER",
-               "FLAG RUNNER", "GUARDIAN", "TRAITOR", "GHOST", "MOSTLY HARMLESS", "SLOTH",
-               "MARATHON RUNNER", "CAN'T HIT A BARN DOOR")
-AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
-             "the most missiles taken", "the most missiles beaten by ECM",
-             "the best laser accuracy", "the most shots missed",
-             "the longest life", "the most crashes", "the most pirates destroyed",
-             "the most flags captured", "the most pirates stopped near the convoy",
-             "destroyed a team-mate", "no hits taken", "the fewest kills",
-             "the slowest flying", "the furthest flown", "the worst laser accuracy")
+AWARD_NAMES = awards.NAMES      # (build 221: in awards.py, which the players' games read too)
+AWARD_WHY = awards.WHY
 
 
 class Stat:

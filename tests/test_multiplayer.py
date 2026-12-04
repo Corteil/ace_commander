@@ -1032,6 +1032,30 @@ texts = [t[0] for t in c.texts]
 check("app: the FRIENDLY FIRE line", "< FRIENDLY FIRE: OFF >" in texts, str(texts))
 bs.tick(a, fresh=["RIGHT"])
 check("app: right turns it on", a.duel.ff_on and a.duel.teamopt() & duel.FRIENDLY_FIRE)
+# YOUR RESULTS (build 221): a server's game over, its RESULTS heard: the page, then the lobby
+d = a.duel
+a.dueling = True
+d.final, d.result, d.ended = True, 11, "ANN WON"
+d.results = (3, 1, 6, 42, (1 << 0) | (1 << 5))      # GRIM REAPER, SHARPSHOOTER
+bs.tick(a)
+check("app: after a server's game, YOUR RESULTS", a.mode == "mresults" and not a.dueling, a.mode)
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("app: rating, score, kills, deaths and both awards with why", "YOUR RESULTS" in texts
+      and "DANGEROUS" in texts and "SCORE 42   KILLS 3  DEATHS 1" in texts and "GRIM REAPER" in texts
+      and "the most kills" in texts and "SHARPSHOOTER" in texts and "the best laser accuracy" in texts,
+      str(texts))
+bs.tick(a, fresh=["CONFIRM"])
+check("app: C goes on to the lobby", a.mode == "duel", a.mode)
+a.mode, a.mr_t = "mresults", 0.05
+bs.tick(a)
+bs.tick(a)
+check("app: or by itself after MRESULTS_FOR", a.mode == "duel", a.mode)
+a.dueling = True
+d.final, d.result, d.ended, d.results = True, 11, "ANN WON", None
+bs.tick(a)
+check("app: no RESULTS (a badge's game): straight to the lobby", a.mode == "duel", a.mode)
 a._to_title()
 
 # ---- packet sizes: the NPCS packet fits ESP-NOW's 250 bytes --------------------------------

@@ -120,6 +120,9 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.
+- `awards.py` - the multiplayer awards' names and reasons (build 221), for the server's tally
+  and a player's YOUR RESULTS page (the server's RESULTS packet sends them as a mask): keep the
+  order, add at the end.
 - `rules.py` - `GameRules`: Hardcore Mode's flags, one per assist. Rules only.
 - `optmenu.py` - **OPTIONS, one menu** (build 202, `plans/MENUS.md`): the page list and the
   moves round it (`Menu`: page, sel; up / down, left / right or C, F back). The lines are
