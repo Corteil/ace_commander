@@ -2760,3 +2760,110 @@ what is now `ace.py` (renamed in build 50).
    at three match times; checked to fail with the blocker moved 400 aside). Render:
    `field_ring_view.png` (from red's ring at blue's). PC only; field.py and cockpit.py compile
    with mpy-cross 1.28.
+   **Build 227** (2026-12-04, Brian: "more rocks in the same space, there should also be some
+   behind the rings as well", for Pi-only games): **DENSE, the device in HELLO, the test field.**
+   - `field.make(seed, dense=True)`: 7 large (the blocker one of them), 16 medium and 24 small in
+     the same space, plus 2 large, 4 medium and 8 small behind the rings (`BEHIND_FROM` 5600 to
+     `BEHIND_TO` 9500 along z, the teams' in turn so each ring has as many), the tubes still
+     open: 61 rocks for every seed tried.
+   - **HELLO's last byte** (under 0xA4): bits 0-2 the sender's device (`duel.DEV_*`: 0 badge,
+     1 RP2350 (the Tufty), 2 a Pi 4 / 5 or a computer, 3 the Pi Zero 2's class), bits 3-4 the
+     host's FIELD (`FIELD_NAMES`). `config.device_type`, set by each host (`config.device()` was
+     already the device file): the Tufty 1, the CardputerZero 3 (a CM0), the Pi's run.py by its
+     board model (`run.device_type`: "Zero 2", "Pi 3", "Compute Module 0 / 3" are 3, else 2).
+   - The HOSTING page (and the server's SETUP) has **FIELD: NORMAL / DENSE** in Capture Flag when
+     the host is a `DENSE_DEVICES` device or a server; DENSE is used only if every player is on
+     one (`Duel.dense_ok`, `field_now`), else the line says "FIELD: NOT ALL PIS" and the game is
+     NORMAL. `DENSE_DEVICES` is (DEV_PC,) for now: the Pi Zero 2 class joins it once measured.
+     START carries the game's field; the spectator reads it.
+   - **DEBUG > DISPLAY > TEST FIELD: OFF / NORMAL / DENSE** (any flight but a multiplayer game's):
+     the field round you at red's start, the two rings, rocks turning and put back as in a game
+     (`duel.rock_objs` / `place_rocks`, shared with `Duel`), for timing a device without a network
+     game (the CardputerZero's `--perf`). Gone when turned off or with a new flight.
+   - `Game.n_objs()`: objects counted against `MAX_OBJECTS` (14) leave out the field's rocks (so
+     practice's enemies still come in a test field); `cockpit._BOX` room for 96 objects.
+   - Rocks still turn as before (each about one axis by match time, 0.02-0.07 rad/s).
+   - Tests: test_field (DENSE over 33 seeds: counts, balance, tubes, gaps, the blocker; devices
+     heard; DENSE with two Pis, NORMAL with a badge or a Pi Zero 2 class; no line on a badge host;
+     a server; the model file; the test field on, DENSE, off, gone with a new flight, not in a
+     multiplayer game). Renders: `field_dense_map.png`, `field_dense_start.png`,
+     `field_dense_ring_view.png`. PC only; the changed badge files compile with mpy-cross 1.28.
+     **Not measured:** the frame time of 61 rocks on a Pi 5, a Pi 4 or the CardputerZero.
+   **Build 228** (2026-12-04, Brian: "you should be able to see through the rings, and the
+   playing field should be wider, and far back to the sides of the rings"):
+   - **Rings are hoops:** never filled, even with `SOLID_SHIPS` (the Pi's spectator and server,
+     where a ring hid everything behind it); `cockpit._draw_obj` leaves out blueprint "RING".
+   - **DENSE is wider and deeper:** x out to `DENSE_X` (8000; NORMAL keeps `FIELD_X`, 4500);
+     9 large, 22 medium, 32 small across the field, and 4 large, 10 medium, 16 small beside and
+     behind the rings (`BEHIND_FROM` 4500 to `BEHIND_TO` 12500 along z, either team's in turn):
+     93 rocks for every seed tried, the starts and the tubes still open, the blocker in place.
+     NORMAL (the badges') is unchanged. `cockpit._BOX` has room for 128 objects.
+   - Tests: test_field (a ring draws no fill with solid ships, checked to fail when forced;
+     DENSE's counts, width and its behind group's balance). PC only; field.py and cockpit.py
+     compile with mpy-cross 1.28. Not measured: 93 rocks' frame time on any Pi.
+   **Build 229** (2026-12-04, Brian: "on the render of the ring you could see the ring when it
+   was behind a rock"): on the badge (`FILLS_MAX` 3 fills a frame, the Pi fills every big rock)
+   three nearer rocks at the edges, each covering another rock, took the fills, and blue's
+   ring showed through the blocker from red's start (`field_red_start.png`). Now
+   `cockpit._draw_field` gives the fills first to the nearest rocks covering a ring or a ship
+   (`_BOXR` marks which screen boxes are rocks), and only any left over to rocks covering
+   rocks. Test: test_field (a rock before a ring and three nearer rock-on-rock pairs: the
+   ring's is filled, still 3 fills; checked to fail on build 228's code). The render
+   `field_flag_home.png` keeps its camera clear of the rocks (`_clear_of`). PC only;
+   cockpit.py compiles with mpy-cross 1.28.
+   **Build 230** (2026-12-04, Brian: what can be done for "a rock with a corner behind you isn't
+   filled"): **a rock partly behind you is cut at the near plane.** Before, a rock with any
+   corner behind you wasn't filled, and one whose middle was behind you wasn't drawn at all,
+   though its side could fill the view. Now (rocks only; ships and stations as before)
+   `draw_ship` treats a rock whose middle is nearer than its furthest corner as `near` and
+   draws it with `_draw_cut`: edges in front as before, an edge running behind you drawn to
+   where it crosses the near plane (`_cut`, whole numbers), and the fill round its corners in
+   front and those crossings (a convex rock's cut, `_fill_pts`). `_screen_box` gives such a
+   rock the box of its part in front of you (off the screen if that is, so a near rock to the
+   side takes no fill). Stardust through an unfilled rock is still a limit (Brian: not a worry).
+   Found on the way: `_fill_pts` with fewer than three points (a rock cut to almost nothing)
+   raised IndexError, and `draw_ship` on an object without `rock_r` (the tests' stand-ins, and
+   any caller's own object) raised AttributeError: both fixed before committing. Tests:
+   test_field (a rock beside you, its middle level or 300 ahead: lines drawn and filled over a
+   ship behind it, both failing on build 229's code; wholly behind: not drawn; far to the side:
+   off the screen; every distance from almost wholly behind to in front at two turns: no error).
+   Render: `field_near.png` (right by a large lump, part of it behind you, a ship hidden behind
+   it). PC only; cockpit.py compiles with mpy-cross 1.28. **Not measured on the badge:** the
+   cut's cost (a few more points in a near rock's fill) and drawing with points far off the
+   screen (a crossing can project thousands of pixels out).
+   **Build 231** (2026-12-04, Brian: "the playing field should be a sphere", from a render first,
+   then "sphere for Pi only, invisible edge, warning when getting to the edge of the playing
+   field, leaving the playing will disqualify a player, count timer to return to the playing
+   field"): **DENSE is a sphere, and the sphere is the playing field's edge.**
+   - **The field:** `field._sphere`: after the blocker, 11 large rocks wholly inside
+     `LARGE_K` (0.55) of `SPHERE_R` (10000), 36 medium inside `MEDIUM_K` (0.8), 60 small inside
+     all of it: 108 rocks for every seed tried, crowded in the middle and thinning out, the tubes
+     and starts open, some behind each ring. `DENSE_X` and `BEHIND_*` are gone. NORMAL (the
+     badges') is unchanged.
+   - **The edge (duel.py `_edge_step`, DENSE Capture Flag only, not a server):** never drawn.
+     Within `EDGE_WARN` (1500) of it: "FIELD EDGE: TURN BACK" and a beep. Outside it: "RETURN TO
+     FIELD 10", counting down once a second with a beep (`EDGE_TIME`, 10 s); back inside: "BACK IN
+     THE FIELD", and the count starts again from 10 next time. At 0 (`_leave_field`): the ship is
+     destroyed (the DEBUG invincibility too) and KILLED goes out with `by = DQ_SRC` (253).
+   - **Disqualified:** every device's `_killed` puts the player in `Duel.dq` and says "NAME LEFT
+     THE FIELD"; `_is_out` counts it (no respawn) till the next match (`_match_reset`); last
+     standing (`_side_out`, `_end_result`) counts it with LIVES off too, so a team all out loses.
+     Their end screen: DISQUALIFIED / YOU LEFT THE FIELD / OUT TILL THE NEXT MATCH. The spectator
+     says "NAME LEFT THE FIELD"; the server's tally counts it as a crash (nobody's kill). No
+     packet changed.
+   - Found on the way: the edge check first ran after the KILLED block, so the respawn timer
+     (still 0) brought the ship straight back before KILLED went out: it runs before it now.
+   - Tests: test_field (the sphere: counts, every rock inside, the large ones inside 0.55 R, out
+     past NORMAL's box, rocks behind each ring; the warning, the count, back inside, out of time
+     even with the cheat, the others told, the other side wins a 1 v 1, the next match back in; 3
+     players: the DISQUALIFIED screen, the match goes on, no respawn; LIVES off: a team all out
+     loses; NORMAL: no edge). Renders: `field_dense_map.png` (the edge in red, FIELD EDGE in
+     amber), `field_dense_edge.png` (outside, the count on screen). PC only; field.py and duel.py
+     compile with mpy-cross 1.28. Not measured: 108 rocks' frame time on any Pi.
+   **Build 232** (2026-12-04, Brian: "during multiplayer play, the energy bomb and escape
+   buttons should be disabled"): `Game.energy_bomb()` and `Game.eject()` do nothing while
+   `Game.net` is set (a multiplayer game), whatever asks: the keyboard's Tab / Backspace (bomb)
+   and Esc (escape pod), the Pi pad's held Home / Xbox button. Silent, so Esc pressed out of habit
+   says nothing; a fitted bomb isn't used up. B was already the ECM in multiplayer. Single
+   player unchanged. Tests: test_duel_combat (both refused in a duel, both still work alone). PC
+   only; game.py compiles with mpy-cross 1.28.

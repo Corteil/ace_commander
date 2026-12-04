@@ -60,6 +60,9 @@ layout = None
 # the device's own defaults (device.json: "tilt_axes" and so on); None: device.json in the
 # app's folder (the badge's); a host sets its own (hosts/<host>/device.json)
 device_file = None
+# which kind of device this is, for multiplayer (build 227; duel.DEV_*: 0 badge, 1 RP2350 (the
+# Tufty), 2 a Pi 4 / 5 or a computer, 3 a Pi Zero 2 class): who can play a DENSE field
+device_type = 0
 
 
 def device():

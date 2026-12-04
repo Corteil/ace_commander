@@ -93,7 +93,8 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   the badge's `net_espnow.py` is that library's `radio.Link` plus the envelope (`espnow_bridge/`
   at the top, a copy: `tools/vendor.py .`; test_net_espnow checks it; the build takes that
   one folder). Measured first: the same garbage and time a recv() (BUILD_NOTES, build 197). Lobby: B or its last line opens NETWORK INFO. Multiplayer is
-  on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key).
+  on standard rules but the ECM by hand (B; R on a keyboard, also Hardcore's ECM key), and no
+  energy bomb or escape pod (build 232: `Game.net` set).
   **Builds 178-179 (spectator, Pi and PC only, plans/SPECTATOR.md):** `hosts/pi/spectate.py`
   hears a game with no ship and never sends; it reads duel.py's packet formats (a packet change
   there must follow here) and flies its own copy of each missile. `hosts/pi/spectate_view.py`
@@ -119,7 +120,9 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3; 0xA4 since build 219 (Build B: FRIENDLY FIRE, bit 128).
 - `field.py`, `rock_ships.py` - Capture Flag's asteroid field (builds 224-226): 24 rocks from
   the host's seed in START (`field.make`, our own generator; the first, a large lump, always
-  blocks the line between the rings: build 226), nine original shapes made by
+  blocks the line between the rings: build 226; DENSE for Pi-only games: builds 227-228 (rings never filled: 228), since build 231 a
+  sphere of 108 inside `field.SPHERE_R` that is also the playing field's edge (warning, RETURN TO
+  FIELD count, then out of the match: `duel.DQ_SRC`, `Duel.dq`), `duel.DEV_*` / `DENSE_DEVICES`, `config.device_type`), nine original shapes made by
   `tools/make_rocks.py` (committed); rocks are marks with `Obj.rock_r`, listed in `Game.field`:
   solid, stop lasers and missiles (`GONE_ROCK`), block lock; drawn far to near, a big one filled
   only with something behind it (`cockpit._draw_field`, `FILLS_MAX`). `tests/render_field.py`

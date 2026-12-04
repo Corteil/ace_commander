@@ -12,6 +12,8 @@ there is no missile lock through one (game.py: Obj.rock_r, Game.field).
 The field: FIELD_LARGE large rocks near the middle (where the fight is), FIELD_MEDIUM
 medium and FIELD_SMALL small further out, none within CLEAR of the line from a team's
 ring back past its start (so the starts and the rings are open), none touching another.
+DENSE (make(seed, True), Pi-only games) is a sphere (build 231): DENSE_* of each inside
+SPHERE_R, crowded in the middle and thinning out, the tubes still open.
 The first large rock is always a lump across the middle of the line between the rings
 (the blocker, build 226). Every straight line from one ring to the other crosses the
 middle within a ring's radius (duel.RING_R, 480) of the line between their centres, and
@@ -28,6 +30,17 @@ from . import game
 FIELD_LARGE = 4
 FIELD_MEDIUM = 8
 FIELD_SMALL = 12
+# DENSE (Pi-only games: duel.DENSE_DEVICES; build 227, a sphere since build 231, Brian):
+# every rock wholly inside a sphere of SPHERE_R round the middle (the rings at 5000, the starts
+# at 6500 inside it), the large ones within LARGE_K of it, the medium MEDIUM_K, the small all
+# of it. The sphere is also the playing field's edge in a DENSE game (duel.py: a warning, then
+# RETURN TO FIELD, then out of the match), never drawn.
+SPHERE_R = 10000
+DENSE_LARGE = 12
+DENSE_MEDIUM = 36
+DENSE_SMALL = 60
+LARGE_K = 0.55
+MEDIUM_K = 0.8
 FIELD_X = 4500          # the field: x within this either side of the middle,
 FIELD_Y = 2000          # y within this,
 FIELD_Z = 5500          # and z (the rings are at +-5000: duel.RING_Z)
@@ -158,13 +171,19 @@ def _spin(rnd):
     return -spin if rnd.below(2) else spin
 
 
-def make(seed):
-    """The field for seed (0-65535): a list of Rock, the blocker first, then the other large ones."""
+def make(seed, dense=False):
+    """The field for seed (0-65535): a list of Rock, the blocker first, then the other large
+    ones. dense: DENSE's (build 227), more rocks and some behind the rings."""
     rnd = _Rand(seed)
     rocks = [Rock(LUMP * 3 + LARGE, rnd.within(BLOCK_XY), rnd.within(BLOCK_XY),
                   rnd.within(BLOCK_Z), _axes(rnd), (0, 1), _spin(rnd))]
-    for size, n, zr in ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
-                        (SMALL, FIELD_SMALL, FIELD_Z)):
+    if dense:
+        return _sphere(rnd, rocks)
+    else:
+        groups = ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
+                  (SMALL, FIELD_SMALL, FIELD_Z))
+    wx = FIELD_X
+    for size, n, zr in groups:
         made = 0
         tries = 0
         while made < n and tries < 400:
@@ -172,7 +191,7 @@ def make(seed):
             design = rnd.below(3)
             shape = design * 3 + size
             far = blueprints()[shape].isize
-            x = rnd.within(FIELD_X)
+            x = rnd.within(wx)
             y = rnd.within(FIELD_Y)
             z = rnd.within(zr)
             if not _clear(x, y, z, far):
@@ -183,5 +202,33 @@ def make(seed):
             axes = _axes(rnd)
             turn = (0, 1) if design != SPLINTER else (1, 2)     # a splinter tumbles end over end
             rocks.append(Rock(shape, x, y, z, axes, turn, _spin(rnd)))
+            made += 1
+    return rocks
+
+
+def _sphere(rnd, rocks):
+    """DENSE's rocks after the blocker (rocks[0]): inside SPHERE_R (build 231)."""
+    for size, n, k in ((LARGE, DENSE_LARGE - 1, LARGE_K), (MEDIUM, DENSE_MEDIUM, MEDIUM_K),
+                       (SMALL, DENSE_SMALL, 1.0)):
+        rr = int(SPHERE_R * k)
+        made = 0
+        tries = 0
+        while made < n and tries < 3000:
+            tries += 1
+            design = rnd.below(3)
+            shape = design * 3 + size
+            far = blueprints()[shape].isize
+            x = rnd.within(rr)
+            y = rnd.within(rr)
+            z = rnd.within(rr)
+            if x * x + y * y + z * z > (rr - far) * (rr - far):
+                continue        # (all of it inside)
+            if not _clear(x, y, z, far):
+                continue
+            if any((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 < (far + o.far + GAP) ** 2
+                   for o in rocks):
+                continue
+            turn = (0, 1) if design != SPLINTER else (1, 2)
+            rocks.append(Rock(shape, x, y, z, _axes(rnd), turn, _spin(rnd)))
             made += 1
     return rocks

@@ -103,6 +103,9 @@ NPCS_HEAD_SIZE = struct.calcsize(NPCS_HEAD)
 NPC_BIT = 0x80              # a missile's target: one of the host's ships
 NPC_SRC = 254               # a hit or a kill by the host's pirates
 NOBODY = 255                # killed by nobody (the sun, a crash...); no flag carrier
+DQ_SRC = 253                # KILLED's by: left the playing field (DENSE's sphere, build 231)
+EDGE_WARN = 1500            # DENSE: "FIELD EDGE" within this of the sphere (field.SPHERE_R)
+EDGE_TIME = 10.0            # and outside it, this long to come back, or out of the match
 
 BEAM_CONE = 0.98            # their laser drawn at you when their nose is this close to you
 # MAGIC, kind, role, colour, mode, target id (the host's, for JOIN and FLYING),
@@ -110,13 +113,24 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBH" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
 # bits 2-3 PIRATES MAX (PIRATES_MAXES); and the host's Capture Flag field (field.py: its seed,
-# build 224)
+# build 224); and (build 227) the sender's device (bits 0-2, DEV_*) and the host's FIELD
+# (bits 3-4, FIELD_NAMES)
 NO_TEAM = 255
+# The sender's device (build 227, config.device_type, set by each host): who can draw a DENSE field
+DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
+DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
+DEV_PC = 2                  # a Raspberry Pi 4 / 5 or a computer
+DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): not yet measured
+DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
+DEV_MASK = 7
+FIELD_SHIFT = 3
+FIELD_NAMES = ("NORMAL", "DENSE")   # Capture Flag's field (field.make: dense)
+DENSE_DEVICES = (DEV_PC,)   # every player on one of these, or the host can't pick DENSE
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
 # (game.LEVELS: how well they aim, how hard they hit, how tough they are), in options bits 1-2
@@ -464,6 +478,37 @@ def _flank_way():
     return game._unit(math.sin(a), game._rnd(-0.3, 0.3), math.cos(a))
 
 
+def rock_objs(g, rocks):
+    """A field's rocks (field.make) as Objs in g: marks, solid (a splinter a box), listed
+    in g.field (build 224; the DEBUG test field's too, build 227). [(Rock, Obj), ...]."""
+    out = []
+    bps = field.blueprints()
+    for rk in rocks:
+        bp = bps[rk.shape]
+        o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
+        o.rgb = ROCK_RGB
+        o.rock_r = rk.r
+        o.rock_fill = rk.size != field.SMALL
+        if rk.design == field.SPLINTER:
+            o.box = solid_box(bp)   # long: a box, not a sphere, to bump into
+        out.append((rk, o))
+        g.objs.append(o)
+    g.field = [o for _, o in out]
+    return out
+
+
+def place_rocks(g, rocks, t, f=None):
+    """rocks (rock_objs) where they are in the world at match time t: all of them, or
+    (f, a frame number) those whose turn it is, a few a frame (whole numbers)."""
+    i = 0 if f is None else f % MARK_FRAMES
+    step = 1 if f is None else MARK_FRAMES
+    n = len(rocks)
+    while i < n:
+        rk, o = rocks[i]
+        g.place_i(o, rk.x, rk.y, rk.z, rk.axes_at(t))
+        i += step
+
+
 def solid_box(bp):
     """bp's box in its own axes for Obj.box (build 223): (x0, x1, y0, y1, z0, z1, reach)."""
     v = bp.verts
@@ -495,6 +540,8 @@ class Player:
         self.rounds = ROUNDS
         self.defend_colour = DEFEND_COLOUR
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
+        self.device = DEV_BADGE     # their device (build 227, DEV_*)
+        self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
         self.ship = None        # their ship in our game (an Obj, kind "player")
@@ -544,6 +591,9 @@ class Duel:
         self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
         self.party_game = False     # the game started (or being joined) is a party one
         self.ff_on = False      # FRIENDLY FIRE (build 219, the host's choice; off as before)
+        self.device = getattr(config, "device_type", DEV_BADGE)   # ours (build 227)
+        self.field_pick = 0     # the HOSTING page's FIELD (build 227): DENSE if every player can
+        self.field_size = 0     # this game's (FIELD_NAMES; field.make's dense)
         self.field_seed = 0     # Capture Flag's rocks: the host's seed (build 224, field.py),
         self.field = []         # sent in START; the field made from it at the game's start
         self.ff_game = False    # the game started (or being joined) has it
@@ -604,6 +654,10 @@ class Duel:
         self.hp = 255           # the convoy's (or station's) energy, 0-255
         self.docked = 0         # the station modes: pirates that have docked
         self.out = set()        # LIVES: the slots out of lives this match
+        self.dq = set()         # and those that left the playing field (DQ_SRC; build 231)
+        self.edge = 0           # DENSE: 0 inside, 1 near the edge, 2 outside it
+        self.edge_t = EDGE_TIME     # outside: seconds left to come back
+        self.edge_n = -1        # (the count last said)
         self.lives_lost = [0] * MAX_SLOTS   # and how many times each has been destroyed
         self.my_deaths = 0      # times our own ship was destroyed this round (the end screen)
         self.my_kills = 0       # players we destroyed this round (not team-mates; build 217)
@@ -667,12 +721,12 @@ class Duel:
         return self.slot == self.hslot
 
     def _side_out(self, team):
-        """Fixed lives: every player on team (still here) is out of lives."""
-        if not self.lives:
+        """Every player on team (still here) is out: of lives, or left the field."""
+        if not self.lives and not self.dq:
             return False
         slots = self._slots()
         side = [s for s in slots if self.team_of(s) == team]
-        return bool(side) and all(s in self.out for s in side)
+        return bool(side) and all(self._is_out(s) for s in side)
 
     def _counts(self):
         """(defenders, raiders): how many players on each team now (us included)."""
@@ -836,6 +890,34 @@ class Duel:
         self.ff_on = bool(on)
         self.hello_t = 0.0
 
+
+    def dense_ok(self):
+        """Every player can draw a DENSE field (build 227): us (unless a server, with no
+        ship) and every guest on a DENSE_DEVICES device."""
+        if not self.is_server and self.device not in DENSE_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in DENSE_DEVICES:
+                return False
+        return True
+
+    def field_now(self):
+        """The field a game started now would have: the FIELD picked if every player can."""
+        return self.field_pick if self.mode == CTF and self.dense_ok() else 0
+
+    def can_dense(self):
+        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw DENSE
+        (or a server)."""
+        return self.mode == CTF and (self.is_server or self.device in DENSE_DEVICES)
+
+    def step_field(self, step=1):
+        self.field_pick = (self.field_pick + step) % len(FIELD_NAMES)
+
+    def field_text(self):
+        """The FIELD line: DENSE waits for every player to be on a Pi (DENSE_DEVICES)."""
+        if self.field_pick and not self.dense_ok():
+            return "FIELD: NOT ALL PIS"
+        return "FIELD: " + FIELD_NAMES[self.field_pick]
     def friendly_fire(self):
         """The game being flown lets team-mates hit each other."""
         return self.ff_game
@@ -1145,6 +1227,7 @@ class Duel:
         self.party_game = self.party_on
         self.ff_game = self.ff_on
         self.field_seed = random.getrandbits(16)    # Capture Flag's rocks (build 224)
+        self.field_size = self.field_now()          # NORMAL or DENSE (build 227)
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -1193,12 +1276,14 @@ class Duel:
             teams = self.teams if (self.flying or kind == START_PKT) else self.lobby_teams()
         else:
             teams = (0, 1, 0, 1, 0)
+        fs = self.field_size if (self.flying or kind == START_PKT) else (
+            self.field_now() if hosting else 0)
         struct.pack_into(FMT, self.hello, 0, netplay.MAGIC, kind, role, self.colour, self.mode,
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
-                         self.field_seed & 0xFFFF)
+                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT))
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1231,7 +1316,7 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt, rounds, laser, copt, fseed) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev) = struct.unpack_from(FMT, msg, 0)
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1243,6 +1328,7 @@ class Duel:
                 p.base = p.name = nm
             p.colour = colour
             p.laser = laser
+            p.device = dev & DEV_MASK
             if kind == END_PKT:
                 if self.flying and self.by_id.get(hid) is p:
                     self._drop(p, "LEFT")   # leaving: they are out of our game
@@ -1263,6 +1349,7 @@ class Duel:
                     self._take_teamopt(topt)
                     self._take_copt(copt)
                     self.field_seed = fseed
+                    self.field_size = (dev >> FIELD_SHIFT) & 3
                 continue
             p.role = role
             p.mode = mode
@@ -1274,6 +1361,7 @@ class Duel:
                 p.rounds = rounds
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
+                p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
             if self.role == HOST and not self.flying:
@@ -1811,13 +1899,16 @@ class Duel:
         return p.name if p is not None else "?"
 
     def _is_out(self, slot):
-        return bool(self.lives) and slot in self.out
+        """Out till the next match: no lives left, or left the playing field."""
+        return (bool(self.lives) and slot in self.out) or slot in self.dq
 
     def _killed(self, victim, by):
         """Someone (victim, a slot) was destroyed by `by`: the host scores it; all say it."""
         g = self.g
         if self.result == 0:
             self._tally_kill(victim, by)
+        if by == DQ_SRC and victim < MAX_SLOTS:
+            self.dq.add(victim)         # left the playing field: out till the next match
         if self.lives and victim < MAX_SLOTS:
             self.lives_lost[victim] += 1
             if self.lives_lost[victim] >= self.lives:
@@ -1842,6 +1933,8 @@ class Duel:
                 g.say("YOU DESTROYED " + self._name(victim), 2.5)
             elif by < MAX_SLOTS:
                 g.say("%s DESTROYED BY %s" % (self._name(victim), self._name(by)), 2.5)
+            elif by == DQ_SRC:
+                g.say(self._name(victim) + " LEFT THE FIELD", 2.5)
             else:
                 g.say(self._name(victim) + " DESTROYED", 2.5)
 
@@ -1887,7 +1980,7 @@ class Duel:
         slots = self._slots()
         timed = self.time_limit() and self.mtime >= self.time_limit()
         if TEAMED[m]:
-            if self.lives and len(slots) > 1:
+            if (self.lives or self.dq) and len(slots) > 1:
                 out0, out1 = self._side_out(0), self._side_out(1)
                 if out0 or out1:
                     return DRAW if out0 and out1 else (2 if out0 else 1)
@@ -1895,8 +1988,8 @@ class Duel:
                 t0, t1 = self.team
                 return DRAW if t0 == t1 else (1 if t0 > t1 else 2)
             return 0
-        if self.lives and len(slots) > 1:
-            left = [s for s in slots if s not in self.out]
+        if (self.lives or self.dq) and len(slots) > 1:
+            left = [s for s in slots if not self._is_out(s)]
             if len(left) <= 1:
                 return 10 + left[0] if left else DRAW
         if timed:
@@ -2186,7 +2279,7 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = field.make(self.field_seed) if self.mode == CTF else []
+            self.field = field.make(self.field_seed, self.field_size == 1) if self.mode == CTF else []
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
@@ -2284,19 +2377,7 @@ class Duel:
                 o.world = (0, 0, int(RING_Z) if k else -int(RING_Z))
                 self.rings[k] = o
                 self.marks.append(o)
-            self.rocks = []         # the field (build 224): fixed in the world, solid
-            bps = field.blueprints()
-            for rk in self.field:
-                bp = bps[rk.shape]
-                o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
-                o.rgb = ROCK_RGB
-                o.rock_r = rk.r
-                o.rock_fill = rk.size != field.SMALL
-                if rk.design == field.SPLINTER:
-                    o.box = solid_box(bp)   # long: a box, not a sphere, to bump into
-                self.rocks.append((rk, o))
-                g.objs.append(o)
-            g.field = [o for _, o in self.rocks]
+            self.rocks = rock_objs(g, self.field)   # the field (build 224): fixed, solid
             self._place_rocks(g)
         if GUARDED[self.mode] and not STATIONED[self.mode]:
             st = g.types.get("CORIOLIS") or g.types.get("DODO")
@@ -2336,15 +2417,7 @@ class Duel:
     def _place_rocks(self, g, f=None):
         """The rocks where they are in the world, turned by the match's time: all of them,
         or (f, a frame number) those whose turn it is, a few a frame (whole numbers)."""
-        rocks = self.rocks
-        t = self.mtime
-        i = 0 if f is None else f % MARK_FRAMES
-        step = 1 if f is None else MARK_FRAMES
-        n = len(rocks)
-        while i < n:
-            rk, o = rocks[i]
-            g.place_i(o, rk.x, rk.y, rk.z, rk.axes_at(t))
-            i += step
+        place_rocks(g, self.rocks, self.mtime, f)
 
     def _place_marks(self, g):
         for o in self.marks:
@@ -2403,6 +2476,61 @@ class Duel:
         """True while the end screen (over_lines) is up: destroyed, or a match result."""
         return g.over or (self.result != 0 and self.result_t > 0)
 
+    def _edge_step(self, g, dt):
+        """DENSE (build 231): the sphere is the playing field's edge, never drawn. Near it a
+        warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at 0 we are out of the
+        match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
+        if (self.field_size != 1 or self.mode != CTF or self.is_server or g.over
+                or self.result or self._is_out(self.slot)):
+            self.edge = 0
+            self.edge_t = EDGE_TIME
+            return
+        pose = g.world_pose()
+        if pose is None:
+            return
+        r = field.SPHERE_R
+        d2 = pose[0] * pose[0] + pose[1] * pose[1] + pose[2] * pose[2]
+        if d2 > r * r:
+            if self.edge != 2:
+                self.edge = 2
+                self.edge_t = EDGE_TIME
+                self.edge_n = -1
+            self.edge_t -= dt
+            n = int(self.edge_t) + 1
+            if self.edge_t <= 0:
+                self._leave_field(g)
+            elif n != self.edge_n:      # (said and beeped once a second)
+                self.edge_n = n
+                g.say("RETURN TO FIELD %d" % n, 1.2)
+                g.sfx("beep")
+        elif d2 > (r - EDGE_WARN) * (r - EDGE_WARN):
+            if self.edge != 1:
+                if self.edge == 2:
+                    g.say("BACK IN THE FIELD", 1.5)
+                else:
+                    g.say("FIELD EDGE: TURN BACK", 2.0)
+                    g.sfx("beep")
+                self.edge = 1
+            self.edge_t = EDGE_TIME
+        else:
+            if self.edge == 2:
+                g.say("BACK IN THE FIELD", 1.5)
+            self.edge = 0
+            self.edge_t = EDGE_TIME
+
+    def _leave_field(self, g):
+        """Out of time outside the field: destroyed, and out till the next match."""
+        self.edge = 0
+        self.edge_t = EDGE_TIME
+        self.last_by = DQ_SRC
+        self.last_by_t = 0.0
+        god = g.god
+        g.god = False               # (the DEBUG cheat doesn't save you from this)
+        g.shield = 0.0
+        g._hurt(1e6)
+        g.god = god
+        g.say("DISQUALIFIED", 3.0)
+
     def over_lines(self):
         """The end screen: (text, size, rgb) lines."""
         from . import cockpit as ck
@@ -2412,6 +2540,9 @@ class Duel:
         by = self.last_by if self.last_by_t < 10 else NOBODY
         who = ("BY " + self._name(by)) if by < MAX_SLOTS else ("BY PIRATES" if by == NPC_SRC else "")
         left = self.lives_left()
+        if self.slot in self.dq:
+            return (("DISQUALIFIED", 24, ck.RED), ("YOU LEFT THE FIELD", 13, ck.WHITE),
+                    ("OUT TILL THE NEXT MATCH", 14, ck.YELLOW), ("F: leave game", 12, ck.GREY))
         if self._is_out(self.slot):
             when = ("OUT: NO LIVES LEFT", 14, ck.YELLOW)
         elif self.launches():
@@ -2692,6 +2823,7 @@ class Duel:
         for n in (list(self.ghosts) if self.ghosts else ()):    # our copies that reached them, or ran out
             if self.ghosts[n].dead:
                 del self.ghosts[n]
+        self._edge_step(g, dt)          # (before: leaving the field sends KILLED this frame)
         if g.over and not self.dead_here:
             self.dead_here = True
             self.deaths += 1

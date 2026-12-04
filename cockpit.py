@@ -232,6 +232,8 @@ _OK = [False] * 96  # False if the vertex is behind the viewer
 _VIS = [False] * 64  # which faces of the ship being drawn can be seen
 _PZ = [0] * 96      # how far away each vertex is
 _VX = [0] * 96      # and where it is across and up, before the perspective
+_CX = [0]           # _cut's point on screen (build 230: a rock cut at the near plane)
+_CY = [0]
 _VY = [0] * 96
 
 
@@ -241,16 +243,22 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
     first, hiding whatever was drawn behind it. Returns True if any of it was
     on screen."""
     z = int(o.z)
-    if z < INEAR:
-        return False
     bp = o.bp
     x = int(o.x)
     y = int(o.y)
-    sx = x * IFOCAL // z
-    sy = -(y * IFOCAL // z)
-    pr = bp.isize * IFOCAL // z     # how big it looks, in pixels
-    if sx - pr > VIEW_HW or sx + pr < -VIEW_HW or sy - pr > VIEW_HH or sy + pr < -VIEW_HH:
-        return False
+    near = getattr(o, "rock_r", 0) and z < bp.isize     # a rock partly behind you (230): cut
+    if near:
+        if z + bp.isize <= INEAR:
+            return False
+        pr = 9999
+    else:
+        if z < INEAR:
+            return False
+        sx = x * IFOCAL // z
+        sy = -(y * IFOCAL // z)
+        pr = bp.isize * IFOCAL // z     # how big it looks, in pixels
+        if sx - pr > VIEW_HW or sx + pr < -VIEW_HW or sy - pr > VIEW_HH or sy + pr < -VIEW_HH:
+            return False
     ctx.rgb(*(RED if o.hit > 0 else rgb or COLOUR[o.kind]))
     if pr < 3 and wire_min > 0:     # too far away to make out: a dot (wire_min 0: never)
         ctx.rectangle(sx - 1, sy - 1, 2, 2).fill()
@@ -351,6 +359,9 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
                     ctx.line_to(px[b], py[b])
             ctx.stroke()
         return True
+    if near:
+        _draw_cut(ctx, bp, col, solid)
+        return True
     if solid:
         _fill_hull(ctx, range(len(bp.verts)))
     ctx.rgb(*col)
@@ -363,6 +374,61 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
     return True
 
 
+def _cut(a, b):
+    """Where the edge from vertex a (in front) to b (behind you) crosses the near plane,
+    on screen (into _CX, _CY; whole numbers)."""
+    za = _PZ[a]
+    zb = _PZ[b]
+    d = za - zb
+    t = za - INEAR
+    qx = _VX[a] + (_VX[b] - _VX[a]) * t // d
+    qy = _VY[a] + (_VY[b] - _VY[a]) * t // d
+    _CX[0] = qx * IFOCAL // INEAR
+    _CY[0] = -(qy * IFOCAL // INEAR)
+
+
+def _draw_cut(ctx, bp, col, solid):
+    """A rock some of which is behind you (build 230), cut at the near plane: its
+    edges in front, those running behind you to where they cross the plane, and (solid)
+    the fill round the part in front, its corners in front and those crossings (a convex
+    rock's cut is the smallest convex shape round them). Uses draw_ship's projection."""
+    ok = _OK
+    px = _PX
+    py = _PY
+    vis = _VIS
+    edges = bp.edges
+    if solid:
+        pts = []
+        for i in range(len(bp.verts)):
+            if ok[i]:
+                pts.append((px[i], py[i]))
+        for a, b, f1, f2 in edges:
+            if ok[a] != ok[b]:
+                if ok[a]:
+                    _cut(a, b)
+                else:
+                    _cut(b, a)
+                pts.append((_CX[0], _CY[0]))
+        _fill_pts(ctx, pts)
+    ctx.rgb(*col)
+    ctx.begin_path()
+    for a, b, f1, f2 in edges:
+        if not (vis[f1] or vis[f2]):
+            continue
+        if ok[a] and ok[b]:
+            ctx.move_to(px[a], py[a])
+            ctx.line_to(px[b], py[b])
+        elif ok[a] or ok[b]:
+            if ok[a]:
+                _cut(a, b)
+                ctx.move_to(px[a], py[a])
+            else:
+                _cut(b, a)
+                ctx.move_to(px[b], py[b])
+            ctx.line_to(_CX[0], _CY[0])
+    ctx.stroke()
+
+
 def _fill_hull(ctx, idx):
     """Fill black the outline round the projected vertices numbered in idx
     (the smallest convex shape holding them all), if none is behind the viewer."""
@@ -373,6 +439,14 @@ def _fill_hull(ctx, idx):
         if not _OK[i]:
             return
         pts.append((px[i], py[i]))
+    _fill_pts(ctx, pts)
+
+
+def _fill_pts(ctx, pts):
+    """Fill black the smallest convex shape round the screen points pts (a list, sorted
+    here); nothing if fewer than three (a rock cut to almost nothing, build 230)."""
+    if len(pts) < 3:
+        return
     pts.sort()
     # Andrew's monotone chain: the lower then the upper half of the outline
     hull = []
@@ -1190,7 +1264,8 @@ SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one 
 
 def _draw_obj(ctx, g, o):
     """One object, with another player's name under it and its laser if firing."""
-    drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN, SOLID_SHIPS)
+    drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN,
+                      SOLID_SHIPS and o.bp.name != "RING")    # a ring is a hoop: seen through (227)
     label = o.label
     if label and not SHOW_NAMES:    # names hidden: only who has a flag
         label = "*FLAG*" if label.endswith("*FLAG*") else None
@@ -1204,7 +1279,55 @@ def _draw_obj(ctx, g, o):
 
 FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
                     # on the badge; to set by measuring)
-_BOX = [0] * 4 * 64     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+_BOXR = [0] * 128       # and whether each was a rock (build 229: covering a ring or ship first)
+_BOX = [0] * 4 * 128     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+
+
+_SB = [0, 0, 0, 0]      # _screen_box's box: x0, y0, x1, y1
+
+
+def _screen_box(o):
+    """o's box on screen into _SB, and how big it looks (pixels; -1 off the screen or
+    behind you). A rock you are close enough to that some of it may be behind you (its
+    middle nearer than its furthest corner, build 230): the whole view, very big."""
+    z = int(o.z)
+    r = o.bp.isize
+    sb = _SB
+    if z < r and o.rock_r:
+        far = z + r
+        if far <= INEAR:
+            return -1
+        # its part in front of you is within x - r to x + r, y - r to y + r, and from
+        # INEAR to far ahead: on screen, each side at its nearest or its farthest
+        x = int(o.x)
+        y = -int(o.y)
+        a = x - r
+        b = x + r
+        x0 = min(a * IFOCAL // INEAR, a * IFOCAL // far)
+        x1 = max(b * IFOCAL // INEAR, b * IFOCAL // far)
+        a = y - r
+        b = y + r
+        y0 = min(a * IFOCAL // INEAR, a * IFOCAL // far)
+        y1 = max(b * IFOCAL // INEAR, b * IFOCAL // far)
+        if x0 > VIEW_HW or x1 < -VIEW_HW or y0 > VIEW_HH or y1 < -VIEW_HH:
+            return -1
+        sb[0] = x0
+        sb[1] = y0
+        sb[2] = x1
+        sb[3] = y1
+        return 9999
+    if z < INEAR:
+        return -1
+    sx = int(o.x) * IFOCAL // z
+    sy = -(int(o.y) * IFOCAL // z)
+    pr = r * IFOCAL // z
+    if sx - pr > VIEW_HW or sx + pr < -VIEW_HW or sy - pr > VIEW_HH or sy + pr < -VIEW_HH:
+        return -1
+    sb[0] = sx - pr
+    sb[1] = sy - pr
+    sb[2] = sx + pr
+    sb[3] = sy + pr
+    return pr
 
 
 def _far(o):
@@ -1219,51 +1342,64 @@ def _draw_field(ctx, g):
     through a rock that had nothing else behind it (plans/MULTIPLAYER_EXTRAS.md 4).
     Two passes: the boxes on screen far to near (which big rocks cover something), then
     the drawing (build 226: the nearest big rocks that cover something, not the nearest
-    big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring)."""
+    big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring).
+    Build 229: a rock covering a ring or a ship (not only other rocks) comes first: the
+    nearest FILLS_MAX of those, then any fills left to the nearest covering only rocks."""
     objs = sorted(g.objs, key=_far)
     box = _BOX
+    rockb = _BOXR
     nb = 0
     hw = VIEW_HW
     hh = VIEW_HH
-    fills = None
+    fills = None            # rocks covering a ring or a ship, far to near
+    lesser = None           # rocks covering only rocks
+    sb = _SB
     for o in objs:          # pass 1: each object's box on screen (None off it)
-        z = int(o.z)
-        if z < INEAR:
+        pr = _screen_box(o)
+        if pr < 0:
             continue
-        sx = int(o.x) * IFOCAL // z
-        sy = -(int(o.y) * IFOCAL // z)
-        pr = o.bp.isize * IFOCAL // z
-        if sx - pr > hw or sx + pr < -hw or sy - pr > hh or sy + pr < -hh:
-            continue
-        x0 = sx - pr
-        y0 = sy - pr
-        x1 = sx + pr
-        y1 = sy + pr
+        x0 = sb[0]
+        y0 = sb[1]
+        x1 = sb[2]
+        y1 = sb[3]
         if o.rock_fill and not SOLID_SHIPS and FILLS_MAX > 0 and pr >= WIRE_MIN:
             i = 0
+            over = 0            # 1: covers rocks only, 2: covers a ring or a ship
             while i < nb:       # something farther, under it on screen?
                 if box[i] < x1 and box[i + 2] > x0 and box[i + 1] < y1 and box[i + 3] > y0:
-                    if fills is None:
-                        fills = []
-                    fills.append(o)     # far to near: the last FILLS_MAX are the nearest
-                    if len(fills) > FILLS_MAX:
-                        fills.pop(0)
-                    break
+                    if not rockb[i >> 2]:
+                        over = 2
+                        break
+                    over = 1
                 i += 4
+            if over == 2:
+                if fills is None:
+                    fills = []
+                fills.append(o)     # far to near: the last FILLS_MAX are the nearest
+                if len(fills) > FILLS_MAX:
+                    fills.pop(0)
+            elif over:
+                if lesser is None:
+                    lesser = []
+                lesser.append(o)
+                if len(lesser) > FILLS_MAX:
+                    lesser.pop(0)
         if nb < len(box):
             box[nb] = x0
             box[nb + 1] = y0
             box[nb + 2] = x1
             box[nb + 3] = y1
+            rockb[nb >> 2] = o.rock_r
             nb += 4
+    if lesser is not None:  # fills left over: the nearest rocks covering only rocks
+        if fills is None:
+            fills = []
+        k = len(lesser)
+        while len(fills) < FILLS_MAX and k > 0:
+            k -= 1
+            fills.append(lesser[k])
     for o in objs:          # pass 2: draw
-        z = int(o.z)
-        if z < INEAR:
-            continue
-        sx = int(o.x) * IFOCAL // z
-        sy = -(int(o.y) * IFOCAL // z)
-        pr = o.bp.isize * IFOCAL // z
-        if sx - pr > hw or sx + pr < -hw or sy - pr > hh or sy + pr < -hh:
+        if _screen_box(o) < 0:
             continue
         if o.rock_r:
             solid = (SOLID_SHIPS and o.rock_fill) or (fills is not None and o in fills)

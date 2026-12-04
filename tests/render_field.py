@@ -7,6 +7,10 @@
   field_hide_*.png     a blue ship behind a large rock: fill when behind (the badge), no
                        fills (FILLS_MAX 0), and always solid (the Pi's spectator and server)
   field_close.png      flying close past a large splinter
+  field_near.png       right by a large rock, part of it behind you (build 230: cut at the
+                       near plane, filled over the ship behind it)
+  field_dense_*.png    DENSE (build 227, Pi-only games; a sphere since build 231; _edge: outside it): the map, the view from red's start
+                       and from red's ring, as the Pi draws them (rocks solid)
 
 python3 tests/render_field.py [SEED]
 """
@@ -56,14 +60,14 @@ def _look(fx, fy, fz, tx, ty, tz):
     return list(sx) + list(ry) + list(n)
 
 
-def arena(cam, at, ships=()):
+def arena(cam, at, ships=(), dense=False):
     """A Game with the field, the rings and ships ((x, y, z, colour, name) each, facing
     the camera) round a camera at cam looking at at."""
     g = game.Game(_ships())
     g.set_anchor(cam[0], cam[1], cam[2], _look(*(tuple(cam) + tuple(at))))
     d = duel.Duel(_Link(), "RENDER", 1)
     d.mode = duel.CTF
-    d.field = field.make(SEED)
+    d.field = field.make(SEED, dense)
     g.objs[:] = []
     d._make_marks(g)
     cobra = g.types.get("COBRA MK III") or list(g.types.values())[0]
@@ -96,14 +100,14 @@ def frame(g, name):
     print("wrote", name)
 
 
-def field_map(name):
+def field_map(name, dense=False):
     from PIL import Image, ImageDraw
-    rocks = field.make(SEED)
+    rocks = field.make(SEED, dense)
     bps = field.blueprints()
     W, H = 760, 1000
     img = Image.new("RGB", (W * 2 + 40, H + 60), (8, 8, 14))
     d = ImageDraw.Draw(img, "RGBA")
-    k = H / 16000.0          # world units to pixels: z from -8000 to 8000
+    k = (W / 21000.0) if dense else H / 16000.0     # world units to pixels
 
     def panel(ox, across, up, a_name, u_name, title):
         cx = ox + W // 2
@@ -113,16 +117,21 @@ def field_map(name):
             return (cx + a * k, cy - u * k)
         d.rectangle([ox, 30, ox + W, 30 + H], outline=(60, 60, 80))
         d.text((ox + 6, 8), title, fill=(220, 220, 220))
-        for g_ in range(-8000, 8001, 1000):      # a grid every 1000
+        for g_ in range(-14000, 14001, 1000):    # a grid every 1000
             col = (40, 40, 56) if g_ else (70, 70, 90)
             if -W / 2 <= g_ * k <= W / 2:
                 d.line([p(g_, -8000), p(g_, 8000)], fill=col)
-            d.line([p(-W / 2 / k, g_), p(W / 2 / k, g_)], fill=col)
+            if -H / 2 <= g_ * k <= H / 2:
+                d.line([p(-W / 2 / k, g_), p(W / 2 / k, g_)], fill=col)
         if across == 0:     # from above: the open tubes (x within CLEAR, beyond CLEAR_FROM)
             for s in (-1, 1):
                 a, b = s * field.CLEAR_FROM, s * field.CLEAR_TO
                 d.rectangle([p(-field.CLEAR, max(a, b))[0], p(0, max(a, b))[1],
                              p(field.CLEAR, 0)[0], p(0, min(a, b))[1]], outline=(90, 90, 40))
+        if dense:           # build 231: the playing field's edge (never drawn in the game)
+            for r_, col in ((field.SPHERE_R, (200, 80, 80)), (field.SPHERE_R - duel.EDGE_WARN,
+                                                            (150, 130, 60))):
+                d.ellipse([p(-r_, r_), p(r_, -r_)], outline=col, width=2)
         for rk in rocks:
             bp = bps[rk.shape]
             m = rk.axes_at(0.0)
@@ -146,7 +155,9 @@ def field_map(name):
                 w = (x, y, zz)
                 q = p(w[across], w[up])
                 d.ellipse([q[0] - 4, q[1] - 4, q[0] + 4, q[1] + 4], fill=rgb)
-        d.text((ox + 6, 30 + H + 8), "%s across, %s up; grid 1000; seed %d" % (a_name, u_name, SEED),
+        d.text((ox + 6, 30 + H + 8), "%s across, %s up; grid 1000; seed %d; %s, %d rocks" % (
+            a_name, u_name, SEED, ("DENSE (red: the edge, amber: FIELD EDGE)" if dense else "NORMAL"),
+            len(rocks)),
                fill=(160, 160, 160))
 
     panel(0, 0, 2, "x", "z", "FROM ABOVE: red's ring and starts at the bottom, blue's at the top")
@@ -173,6 +184,15 @@ def _hull(pts):
     return out
 
 
+def _clear_of(rocks, p):
+    """p, moved up and aside until no rock is within its size and 1500 of it."""
+    x, y, z = p
+    while any(math.dist((x, y, z), (r.x, r.y, r.z)) < r.far + 1500 for r in rocks):
+        x += 250
+        y += 150
+    return (x, y, z)
+
+
 def main():
     field_map("field_map.png")
     rocks = field.make(SEED)
@@ -185,7 +205,7 @@ def main():
     carrying(g, d, None)
     frame(g, "field_ring_view.png")
     # carrying blue's flag home, past the middle: the flag lamp lit blue
-    g, d = arena((300, 200, 1500), (-500, 0, -6500))
+    g, d = arena(_clear_of(rocks, (300, 200, 1500)), (-500, 0, -6500))
     carrying(g, d, 1)
     frame(g, "field_flag_home.png")
     # a blue ship just behind the nearest large rock, seen from 2500 in front of it
@@ -207,6 +227,27 @@ def main():
     rk = sp[0]
     g, _ = arena((rk.x - rk.far * 1.4, rk.y + 200, rk.z - rk.far * 1.2), (rk.x, rk.y, rk.z))
     frame(g, "field_close.png")
+    # right by a large lump, part of it behind you, a ship behind it (build 230)
+    rk = [r for r in rocks if r.size == field.LARGE and r.design == field.LUMP][0]
+    cam = (rk.x - 1150, rk.y + 150, rk.z - 650)
+    g, _ = arena(cam, (cam[0] + 900, cam[1], cam[2] + 4000),
+                 [(rk.x + 900, rk.y + 150, rk.z + 2600, 3, "CAT")])
+    frame(g, "field_near.png")
+    # DENSE (build 227): the Pi draws the rocks solid
+    field_map("field_dense_map.png", True)
+    cockpit.SOLID_SHIPS = True
+    g, d = arena((-500, 0, -6500), (0, 0, 0), dense=True)
+    carrying(g, d, None)
+    frame(g, "field_dense_start.png")
+    g, d = arena((0, 0, -duel.RING_Z), (0, 0, duel.RING_Z), dense=True)
+    carrying(g, d, None)
+    frame(g, "field_dense_ring_view.png")
+    # build 231: just outside the sphere, looking back in, the count on screen
+    g, d = arena((field.SPHERE_R * 0.6, 0, -field.SPHERE_R * 0.85), (0, 0, 0), dense=True)
+    carrying(g, d, None)
+    g.say("RETURN TO FIELD 7", 2.0)
+    frame(g, "field_dense_edge.png")
+    cockpit.SOLID_SHIPS = False
 
 
 if __name__ == "__main__":

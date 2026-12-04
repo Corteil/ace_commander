@@ -254,6 +254,7 @@ class Host:
             m.practice_upgrades = True  # practice waves drop upgrade canisters (build 113)
             m.laser_leds = False        # no laser colour on the LED border (Brian, build 113)
             m.more_hints = True         # a square screen: hints on the charts and title (build 129)
+            m.device_type = 1           # duel.DEV_RP2350 (build 227: no DENSE field)
             if self.wide:
                 m.wide = ASPECT         # the game's wide pages (charts, Shipyard, Hangar)
             self.ctx.labels = controls_tufty.LABELS     # hints name the Tufty's buttons
