@@ -70,8 +70,9 @@ round then the results"), the full results: score, rating, kill table and awards
 
 **Awards (our own, in the spirit of end-of-match awards in party shooters).** Each game the
 earned awards are taken in a random order (Brian: "randomly pick badges to be used, max 2
-per player"): each goes to the one with the most (ties to the lower slot) unless they
-already have two; then anyone with none gets the one they came closest to:
+per player"): each goes to the one with the most (a tie picked at random); if they already
+have two it passes to the runner-up, and so on down (build 210); then anyone with none gets
+the one they came closest to:
 
 | Award | For |
 |---|---|
@@ -89,7 +90,7 @@ already have two; then anyone with none gets the one they came closest to:
 | GUARDIAN | The most damage stopped near the convoy or station (defenders) |
 | TRAITOR | Destroyed a team-mate |
 | GHOST | No hits taken |
-| MOSTLY HARMLESS | No kills and no deaths |
+| MOSTLY HARMLESS | The longest alive with no kills and no deaths (build 210) |
 | SLOTH | The lowest average speed (Brian, 2026-12-04) |
 | MARATHON RUNNER | The furthest flown (Brian, 2026-12-04) |
 

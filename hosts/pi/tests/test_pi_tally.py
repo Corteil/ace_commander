@@ -101,6 +101,62 @@ check("a team kill: no kill, TRAITOR, points off", t.stats[0].kills == 0 and t.s
 check("MOSTLY HARMLESS / GHOST: no kills, no deaths", {"MOSTLY HARMLESS", "GHOST"} & ever(t)["CAT"],
       ever(t))
 
+# build 210: an award passes to the runner-up when the winner has MAX_AWARDS
+t = tally.Tally(duel.FFA)
+t.player(0, "ANN")
+t.player(1, "BEN")
+t.tick(60.0, {0, 1}, set())
+for _ in range(3):
+    t.kill(1, 0, speed=30)                  # ANN: MOST WANTED; BEN: CANNON FODDER, SITTING DUCK?
+t.kill(0, 1, speed=2)                       # BEN gets one back, ANN sitting still
+t.missile(1, ("p", 0))
+t.missile(0, ("p", 1))
+t.missile(0, ("p", 1))                      # BEN the bigger missile magnet
+t.end()
+passed = 0
+for k in range(300):
+    got = {l.name: l.award_names() for l in t.results(random.Random(k))}
+    assert all(len(v) <= tally.MAX_AWARDS for v in got.values()), got
+    # every award both qualify for is given to someone while either has room
+    if len(got["ANN"]) < tally.MAX_AWARDS or len(got["BEN"]) < tally.MAX_AWARDS:
+        both = {"MOST WANTED", "CANNON FODDER", "MISSILE MAGNET", "SITTING DUCK", "SURVIVOR"}
+        given = set(got["ANN"]) | set(got["BEN"])
+        assert len(given) == len(got["ANN"]) + len(got["BEN"]), got
+    if "MOST WANTED" in got["BEN"]:
+        passed += 1                         # ANN was full, so BEN (1 kill) took it
+check("an award passes to the runner-up when the winner is full", passed > 0, passed)
+
+# ties picked at random, not the lower slot
+t = tally.Tally(duel.FFA)
+t.player(0, "ANN")
+t.player(1, "BEN")
+t.tick(60.0, {0, 1}, set())
+t.kill(1, 0)
+t.kill(0, 1)                                # one kill and one death each
+t.end()
+wins = {"ANN": 0, "BEN": 0}
+for k in range(200):
+    for l in t.results(random.Random(k)):
+        if "MOST WANTED" in l.award_names():
+            wins[l.name] += 1
+check("a tie: either can win", wins["ANN"] > 20 and wins["BEN"] > 20, wins)
+
+# MOSTLY HARMLESS: the longest alive with no kills and no deaths
+t = tally.Tally(duel.FFA)
+for s, n in enumerate(("ANN", "BEN", "CAT")):
+    t.player(s, n)
+t.tick(20.0, {0, 1, 2}, set())
+t.tick(100.0, {0, 1}, set())                # CAT joined late / left early
+t.end()
+keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99   # (no limit: who ranks first wins)
+mh = set()
+for k in range(100):
+    got = [l.name for l in t.results(random.Random(k)) if "MOSTLY HARMLESS" in l.award_names()]
+    mh.update(n for n in got if n != "CAT")
+    assert {"ANN", "BEN"} & set(got), got   # (CAT only as the award it came closest to)
+tally.MAX_AWARDS = keep
+check("MOSTLY HARMLESS: the longest alive (a tie at random), not the shortest", mh == {"ANN", "BEN"}, mh)
+
 # Capture Flag: a flag taken, then brought home
 t = tally.Tally(duel.CTF)
 t.player(0, "ANN", 0)

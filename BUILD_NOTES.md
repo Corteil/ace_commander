@@ -2529,3 +2529,11 @@ what is now `ace.py` (renamed in build 50).
      the one with the most unless they have `MAX_AWARDS` (2) already; anyone with none then gets
      the one they came closest to.
    - Tests: test_pi_tally (award rules over 300 seeded games, the delay), test_pi_server.
+   **Build 210** (2026-12-04, Brian, after going through the awards: "pass to the runner-up,
+   random ties, fix mostly harmless"): server only, `hosts/pi/tally.py` `_awards`.
+   - An award whose winner already has `MAX_AWARDS` (2) passes to the runner-up, and on down the
+     ranking to the first with room; before, it was given to nobody.
+   - Ties are picked at random (a random number per player per award), not the lower slot.
+   - MOSTLY HARMLESS goes to the longest time alive with no kills and no deaths; it went to the
+     shortest.
+   - Tests: test_pi_tally (the runner-up, ties either way, MOSTLY HARMLESS). PC only.

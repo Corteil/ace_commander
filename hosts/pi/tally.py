@@ -58,7 +58,7 @@ AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
              "the best laser hit rate", "the most firing for the fewest hits",
              "the longest life", "the most crashes", "the most pirates destroyed",
              "the most flags captured", "the most pirates stopped near the convoy",
-             "destroyed a team-mate", "no hits taken", "no kills and no deaths",
+             "destroyed a team-mate", "no hits taken", "the longest with no kills and no deaths",
              "the slowest flying", "the furthest flown")
 
 
@@ -293,9 +293,9 @@ class Tally:
 
     def _awards(self, rng=None):
         """slot -> [award numbers]: the awards earned, taken in a random order (Brian: "randomly
-        pick badges to be used"), each to the one with the most (ties: the lower slot) unless
-        they already have MAX_AWARDS (then it isn't given); then anyone with none gets the
-        award they came closest to."""
+        pick badges to be used"), each to the one with the most (ties: picked at random); if
+        they already have MAX_AWARDS it passes to the runner-up, and so on down (build 210,
+        Brian); then anyone with none gets the award they came closest to."""
         rng = rng or random
         sts = [self.stats[s] for s in sorted(self.stats)]
         guarded = duel.GUARDED[self.mode]
@@ -315,7 +315,7 @@ class Tally:
             (TRAITOR, lambda s: s.team_kills, lambda s: s.team_kills > 0),
             (GHOST, lambda s: s.alive, lambda s: s.taken == 0 and s.deaths == 0
              and s.alive >= GHOST_MIN),
-            (MOSTLY_HARMLESS, lambda s: -s.alive, lambda s: s.kills == 0 and s.deaths == 0),
+            (MOSTLY_HARMLESS, lambda s: s.alive, lambda s: s.kills == 0 and s.deaths == 0),
             (SLOTH, lambda s: -s.mean_speed(), lambda s: s.alive >= SLOTH_MIN),
             (MARATHON, lambda s: s.flown, lambda s: s.flown > 0),
         )
@@ -327,11 +327,14 @@ class Tally:
             who = [s for s in sts if ok(s)]
             if not who:
                 continue
-            ranked = sorted(who, key=lambda s: (-value(s), s.slot))
-            if len(out[ranked[0].slot]) < MAX_AWARDS:
-                out[ranked[0].slot].append(award)
-            for place, s in enumerate(ranked[1:], 1):
-                near[s.slot].append((place, order, award))
+            tie = {s.slot: rng.random() for s in who}
+            ranked = sorted(who, key=lambda s: (-value(s), tie[s.slot]))
+            winner = next((s for s in ranked if len(out[s.slot]) < MAX_AWARDS), None)
+            if winner is not None:
+                out[winner.slot].append(award)
+            for place, s in enumerate(ranked):
+                if s is not winner:
+                    near[s.slot].append((place, order, award))
         for s in sts:
             if not out[s.slot] and near[s.slot]:
                 out[s.slot].append(min(near[s.slot])[2])
