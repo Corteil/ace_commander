@@ -1,4 +1,4 @@
-# Handover for the next session (updated 2026-12-04, after build 227)
+# Handover for the next session (updated 2026-12-04, after build 228)
 
 Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
 BUILD_NOTES.md.
@@ -31,10 +31,11 @@ BUILD_NOTES.md.
   spectator / server. The flag lamp (badge left of the radar, Pi and Tufty dashboards) and rings as
   hollow squares on the radar. Build 226: a large lump always blocks the line between the rings
   (no direct flight), and the fills go to the nearest big rocks with something behind them.
-  Build 227: DENSE (61 rocks, some behind the rings) for Pi-only games: HELLO says each
+  Build 227: DENSE (93 rocks since build 228: wider, out to 8000, and beside and far behind
+  the rings) for Pi-only games: HELLO says each
   player's device (`duel.DEV_*`), the host's FIELD line offers it when everyone is on a
   `DENSE_DEVICES` device ((DEV_PC,) until the CardputerZero is timed); DEBUG > DISPLAY > TEST
-  FIELD flies a field alone, for timing.
+  FIELD flies a field alone, for timing. Build 228: rings are never filled (seen through).
   Renders: `python3 tests/render_field.py`.
 - **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop

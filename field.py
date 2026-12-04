@@ -12,9 +12,9 @@ there is no missile lock through one (game.py: Obj.rock_r, Game.field).
 The field: FIELD_LARGE large rocks near the middle (where the fight is), FIELD_MEDIUM
 medium and FIELD_SMALL small further out, none within CLEAR of the line from a team's
 ring back past its start (so the starts and the rings are open), none touching another.
-DENSE (make(seed, True), build 227: Pi-only games) has DENSE_* of each in the same space,
-and BEHIND_* more behind the rings (BEHIND_FROM to BEHIND_TO either way along z), the
-tubes still open.
+DENSE (make(seed, True), build 227: Pi-only games) has DENSE_* of each, out to DENSE_X
+across (build 228), and BEHIND_* more beside and behind the rings (BEHIND_FROM to BEHIND_TO
+either way along z, the teams' in turn), the tubes still open.
 The first large rock is always a lump across the middle of the line between the rings
 (the blocker, build 226). Every straight line from one ring to the other crosses the
 middle within a ring's radius (duel.RING_R, 480) of the line between their centres, and
@@ -31,16 +31,18 @@ from . import game
 FIELD_LARGE = 4
 FIELD_MEDIUM = 8
 FIELD_SMALL = 12
-# DENSE (build 227, Pi-only games: duel.DENSE_DEVICES): more rocks in the same space, and
-# some behind the rings (beyond them along z, round the open tubes)
-DENSE_LARGE = 7
-DENSE_MEDIUM = 16
-DENSE_SMALL = 24
-BEHIND_LARGE = 2
-BEHIND_MEDIUM = 4
-BEHIND_SMALL = 8
-BEHIND_FROM = 5600      # behind a ring: from this far along z from the middle
-BEHIND_TO = 9500        # to this (the starts are at 6500, in the open tube)
+# DENSE (build 227, Pi-only games: duel.DENSE_DEVICES): more rocks, the field wider (build
+# 228: DENSE_X, Brian: "wider, and far back to the sides of the rings"), and some behind and
+# beside the rings (beyond them along z, round the open tubes)
+DENSE_X = 8000          # x within this either side of the middle (NORMAL: FIELD_X)
+DENSE_LARGE = 9
+DENSE_MEDIUM = 22
+DENSE_SMALL = 32
+BEHIND_LARGE = 4
+BEHIND_MEDIUM = 10
+BEHIND_SMALL = 16
+BEHIND_FROM = 4500      # behind and beside a ring: from this far along z from the middle
+BEHIND_TO = 12500       # to this (the starts are at 6500, in the open tube)
 FIELD_X = 4500          # the field: x within this either side of the middle,
 FIELD_Y = 2000          # y within this,
 FIELD_Z = 5500          # and z (the rings are at +-5000: duel.RING_Z)
@@ -184,6 +186,7 @@ def make(seed, dense=False):
     else:
         groups = ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
                   (SMALL, FIELD_SMALL, FIELD_Z))
+    wx = DENSE_X if dense else FIELD_X
     for size, n, zr in groups:
         made = 0
         tries = 0
@@ -192,7 +195,7 @@ def make(seed, dense=False):
             design = rnd.below(3)
             shape = design * 3 + size
             far = blueprints()[shape].isize
-            x = rnd.within(FIELD_X)
+            x = rnd.within(wx)
             y = rnd.within(FIELD_Y)
             if zr < 0:      # behind a ring: the teams' in turn, as many behind each
                 z = BEHIND_FROM + rnd.below(BEHIND_TO - BEHIND_FROM)

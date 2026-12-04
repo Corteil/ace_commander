@@ -105,7 +105,7 @@ def field_map(name, dense=False):
     W, H = 760, 1000
     img = Image.new("RGB", (W * 2 + 40, H + 60), (8, 8, 14))
     d = ImageDraw.Draw(img, "RGBA")
-    k = H / (21000.0 if dense else 16000.0)     # world units to pixels
+    k = H / (27000.0 if dense else 16000.0)     # world units to pixels
 
     def panel(ox, across, up, a_name, u_name, title):
         cx = ox + W // 2
@@ -115,7 +115,7 @@ def field_map(name, dense=False):
             return (cx + a * k, cy - u * k)
         d.rectangle([ox, 30, ox + W, 30 + H], outline=(60, 60, 80))
         d.text((ox + 6, 8), title, fill=(220, 220, 220))
-        for g_ in range(-10000, 10001, 1000):    # a grid every 1000
+        for g_ in range(-14000, 14001, 1000):    # a grid every 1000
             col = (40, 40, 56) if g_ else (70, 70, 90)
             if -W / 2 <= g_ * k <= W / 2:
                 d.line([p(g_, -8000), p(g_, 8000)], fill=col)

@@ -437,17 +437,18 @@ cockpit.draw_hud(c, gs[0])
 check("radar: the HUD draws with the field (no error)", len(c.fills) > 0)
 
 # ---- build 227: DENSE (Pi-only games), the device in HELLO, the DEBUG test field ----------
+NBEHIND = field.BEHIND_LARGE + field.BEHIND_MEDIUM + field.BEHIND_SMALL
+NDENSE = field.DENSE_LARGE + field.DENSE_MEDIUM + field.DENSE_SMALL + NBEHIND
 d1 = field.make(1234, True)
 check("dense: the same field from the same seed", [(r.shape, r.x, r.y, r.z) for r in d1]
       == [(r.shape, r.x, r.y, r.z) for r in field.make(1234, True)])
 ok_all = True
 for seed in range(0, 65536, 1999):
     f = field.make(seed, True)
-    behind = [r for r in f if abs(r.z) >= field.BEHIND_FROM]
-    want = field.DENSE_LARGE + field.DENSE_MEDIUM + field.DENSE_SMALL + field.BEHIND_LARGE \
-        + field.BEHIND_MEDIUM + field.BEHIND_SMALL
-    if len(f) != want or sum(r.z < 0 for r in behind) != sum(r.z > 0 for r in behind) \
-            or len(behind) < field.BEHIND_LARGE + field.BEHIND_MEDIUM + field.BEHIND_SMALL:
+    behind = f[-NBEHIND:]
+    if len(f) != NDENSE or sum(r.z < 0 for r in behind) != sum(r.z > 0 for r in behind) \
+            or not all(field.BEHIND_FROM <= abs(r.z) <= field.BEHIND_TO for r in behind) \
+            or max(abs(r.x) for r in f) <= field.FIELD_X:
         ok_all = False
     for i, a in enumerate(f):
         if not field._clear(a.x, a.y, a.z, a.far):
@@ -455,7 +456,8 @@ for seed in range(0, 65536, 1999):
         for b in f[i + 1:]:
             if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) < a.far + b.far + field.GAP:
                 ok_all = False
-check("dense: every seed: 61 rocks, as many behind each ring, the tubes open, none touching", ok_all)
+check("dense: every seed: %d rocks, wider, as many behind each ring, the tubes open, none touching"
+      % NDENSE, ok_all)
 starts = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m)[:3] for t in (0, 1) for m in range(4)]
 check("dense: the starts and the rings clear of every rock",
       all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in starts + rings for r in d1))
@@ -468,12 +470,22 @@ for seed in (5, 777, 31337):
                 blk = False
 check("dense: the blocker still blocks the line between the rings", blk)
 
+# build 228: rings are hoops, never filled (the Pi's solid ships too)
+cockpit.SOLID_SHIPS = True
+g = flight(3)
+o = game.Obj(duel.ring_blueprint(), "mark", 0.0, 0.0, 2000.0)
+g.objs = [o]
+c = CountCtx()
+cockpit._draw_obj(c, g, o)
+check("rings: not filled with solid ships (seen through)", len(c.fills) == 0, len(c.fills))
+cockpit.SOLID_SHIPS = False
+
 PI, BADGE, ZERO = duel.DEV_PC, duel.DEV_BADGE, duel.DEV_ZERO
 ds, gs = ctf(2, [PI, PI], dense=True)
 check("device: heard in HELLO", ds[0].guests[0].device == PI if ds[0].guests else
       all(p.device == PI for p in ds[0].players.values()))
-check("dense: two Pis: DENSE, in START, the same 61 rocks in both games",
-      ds[0].field_size == 1 and ds[1].field_size == 1 and len(gs[0].field) == 61
+check("dense: two Pis: DENSE, in START, the same rocks in both games",
+      ds[0].field_size == 1 and ds[1].field_size == 1 and len(gs[0].field) == NDENSE
       and [(rk.x, rk.z) for rk, _ in ds[0].rocks] == [(rk.x, rk.z) for rk, _ in ds[1].rocks])
 fly(ds, gs, 5)
 check("dense: rocks don't count against MAX_OBJECTS", gs[0].n_objs() < game.MAX_OBJECTS)
@@ -524,7 +536,7 @@ c = CountCtx()
 app.draw(c)
 check("test field: flies and draws", app.tfield_f > 0 and len(c.fills) > 0)
 app._debug("TEST FIELD: NORMAL")
-check("test field: DENSE", app.tfield_kind == 2 and len(g.field) == 61)
+check("test field: DENSE", app.tfield_kind == 2 and len(g.field) == NDENSE)
 app._debug("TEST FIELD: DENSE")
 check("test field: OFF: rocks, rings and anchor gone", app.tfield is None and not g.field
       and g.anchor is None and not any(o.rock_r for o in g.objs))

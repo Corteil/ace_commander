@@ -1190,7 +1190,8 @@ SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one 
 
 def _draw_obj(ctx, g, o):
     """One object, with another player's name under it and its laser if firing."""
-    drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN, SOLID_SHIPS)
+    drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN,
+                      SOLID_SHIPS and o.bp.name != "RING")    # a ring is a hoop: seen through (227)
     label = o.label
     if label and not SHOW_NAMES:    # names hidden: only who has a flag
         label = "*FLAG*" if label.endswith("*FLAG*") else None
@@ -1204,7 +1205,7 @@ def _draw_obj(ctx, g, o):
 
 FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
                     # on the badge; to set by measuring)
-_BOX = [0] * 4 * 96     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+_BOX = [0] * 4 * 128     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
 
 
 def _far(o):

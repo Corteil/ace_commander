@@ -2789,3 +2789,15 @@ what is now `ace.py` (renamed in build 50).
      multiplayer game). Renders: `field_dense_map.png`, `field_dense_start.png`,
      `field_dense_ring_view.png`. PC only; the changed badge files compile with mpy-cross 1.28.
      **Not measured:** the frame time of 61 rocks on a Pi 5, a Pi 4 or the CardputerZero.
+   **Build 228** (2026-12-04, Brian: "you should be able to see through the rings, and the
+   playing field should be wider, and far back to the sides of the rings"):
+   - **Rings are hoops:** never filled, even with `SOLID_SHIPS` (the Pi's spectator and server,
+     where a ring hid everything behind it); `cockpit._draw_obj` leaves out blueprint "RING".
+   - **DENSE is wider and deeper:** x out to `DENSE_X` (8000; NORMAL keeps `FIELD_X`, 4500);
+     9 large, 22 medium, 32 small across the field, and 4 large, 10 medium, 16 small beside and
+     behind the rings (`BEHIND_FROM` 4500 to `BEHIND_TO` 12500 along z, either team's in turn):
+     93 rocks for every seed tried, the starts and the tubes still open, the blocker in place.
+     NORMAL (the badges') is unchanged. `cockpit._BOX` has room for 128 objects.
+   - Tests: test_field (a ring draws no fill with solid ships, checked to fail when forced;
+     DENSE's counts, width and its behind group's balance). PC only; field.py and cockpit.py
+     compile with mpy-cross 1.28. Not measured: 93 rocks' frame time on any Pi.
