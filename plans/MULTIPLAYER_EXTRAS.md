@@ -157,9 +157,50 @@ goes with this build's update. The server's tally already counts a team kill (TR
   - Rocks stay put, turn slowly, and can't be destroyed (Brian). Ramming one
     bounces and hurts (as a ship). A laser stops at a rock, and a missile hitting one
     explodes, so hiding works.
-  - **Drawing:** solid (they hide what is behind them) on the Pi and the server. On the badge:
-    build it solid, measure the frame time with the field in view, then decide (Brian).
-    `cockpit.SOLID_SHIPS` is off on the badge today because of its cost.
+  - **The radar shows everything** (Brian, 2026-12-04): a ship behind a rock is still on it, as
+    in Elite. Rocks hide ships from your eyes and your lasers, not from the scanner.
+  - **Drawing: how a rock hides what is behind it** (2026-12-04). Two ways, both on the same
+    outline:
+    - **The outline:** the rocks are convex, and `draw_ship` already knows which faces point at
+      you, so the outline is the edges between a face that does and one that doesn't. Each
+      design's outlines can be kept in order once, when it is built, or `_fill_hull` run on those
+      corners only (fewer points than all of them). Either way less Python than today's ~2 ms.
+    - **Fill (painter's), the main way, on every device:** the objects are drawn far to near
+      (as now); a rock fills its outline black and then draws its lines, so it covers what was
+      drawn behind it. Measured on the badge: a fill is 1-1.5 ms even full-screen, a filled circle
+      worse (7 ms at radius 100), so outlines, not discs. To keep it cheap:
+      1. **Fill only when something is behind it:** each object drawn keeps its screen box
+         (centre and size, whole numbers, already worked out to cull it); a rock fills only if its
+         box overlaps one drawn before it (a ship, a ring, a farther rock). Most rocks most frames
+         have nothing behind them: no fill.
+      2. **Small rocks never fill** (they hide little); far ones are dots or markers as now.
+      3. **At most N fills a frame**, the nearest first (N set by measuring, say 3).
+      The cost: stardust and the stars are drawn first, so a speck can show through a rock that
+      had nothing else behind it.
+    - **Masking (a clip), an experiment on the badge only:** draw near to far instead; after
+      each rock, clip out its outline (a path of the whole screen with the outline wound the
+      other way), so everything drawn after it, stars and stardust included, is cut off there.
+      Each rock narrows the clip further. No fills, and it hides everything. But: the clip's cost
+      on the badge isn't known (and every line drawn after it pays it), `ctx.clip()` with the
+      inverse path isn't confirmed in the badge's binding, and the Pi (pygame clips to rectangles)
+      and the Tufty (Badgeware v3 clips to rectangles) can't do it: there they keep fills.
+    - **To decide, on the badge (with Brian):** a REPL test: does `ctx.clip()` exist, does the
+      screen-plus-reversed-outline path mask, how long one clip takes and how much it slows the
+      lines after it; and the frame time in the middle of the field with fills (N = 0, 1, 3).
+      If clipping is cheap the badge masks and the others fill; else fills, or none on the badge.
+      The Pi and the server always draw the rocks solid (as `SOLID_SHIPS`, build 188).
+    - Not used: a depth buffer (no pixel access in ctx, and too slow in Python), cutting each
+      line where a rock covers it (many floats a line, garbage), BSP trees (overkill for 24 rocks
+      that don't move).
+  - **Hiding in play** (separate from the drawing, and cheap):
+    - **Lasers:** when a shot is fired, the line from you to the target is checked against
+      each rock's sphere (once a shot, ~24 sums); a rock in the way takes the hit.
+    - **Missiles:** each frame its position against the rocks' spheres (whole numbers); touching
+      one explodes it.
+    - **Lock:** none while a rock is between you and the target (the same line test, a few
+      times a second, not every frame).
+    - **Ramming:** the big rocks are solid boxes, as the convoy (`Obj.box`, `Game._solid`, build
+      223); the small and medium ones bounce as a sphere.
 - **The flag lamp:** a lamp on the cockpit, lit in the enemy team's colour (the flag you
   carry) while you have it, off otherwise. On the badge's round HUD beside the radar; on the
   Pi's and the Tufty's dashboards with the other lamps.
@@ -177,9 +218,17 @@ Each step is tested on the PC, then on the badge and Pi with Brian.
    screen, the tunes; the FRIENDLY FIRE switch; the shot counter.
 3. **Build C (build 223, done):** the convoy: energy, the V, pirates from ahead then round
    about growing to PIRATES MAX, the solid convoy.
-4. **Build D:** Capture Flag: the nine rocks, the field from START's seed, collisions,
-   lasers and missiles stopped; the lamp; the bigger rings. Then measure solid rocks on the
-   badge and decide.
+4. **Build D:** Capture Flag, in this order:
+   1. The nine rocks (three sizes, three designs), made with `tools/shipmaker.py` and committed,
+      as the convoy ship is.
+   2. The field from a seed in START (under 0xA4 while no device has it): ~24 rocks, more big
+      ones near the middle, none on a team's line from its start to its ring.
+   3. Collisions; lasers, missiles and lock stopped by the rocks; the radar unchanged.
+   4. Drawing: fill only when something is behind, small rocks never, at most N a frame; solid
+      always on the Pi and the server. Masking left for the badge test.
+   5. The flag lamp, and the bigger rings on the radar.
+   6. On the badge with Brian: the clip test and the frame time in the field; then N, masking,
+      or no fills on the badge.
 5. Release, with every badge updated (UPDATE REQUIRED for older ones).
 
 ## Open questions for Brian
