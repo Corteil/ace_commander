@@ -2689,3 +2689,58 @@ what is now `ace.py` (renamed in build 50).
      earlier convoy tests for the new numbers), test_pi_server. PC only; duel.py, game.py and ace.py
      compile with mpy-cross 1.28. Not tried on a badge: the extra collision test every frame with
      the convoy in the game is not measured there.
+   **Build 224** (2026-12-04, Build D, `plans/MULTIPLAYER_EXTRAS.md` section 4; Brian: "build D",
+   "radar shows everything"): **Capture Flag's asteroid field.**
+   - **The rocks:** `rock_ships.py` (committed, original), made by `tools/make_rocks.py` with
+     `tools/shipmaker.py`: three designs, LUMP (an icosahedron's corners pushed in and out, 12
+     corners, 20 faces), SPLINTER (a twisted six-sided rod with two points, 20 corners) and CHUNK
+     (a squat block with its corners cut, rims on its biggest faces as lines, 32-48 corners), each
+     SMALL (~150 across), MEDIUM (~600) and LARGE (~2000). Convex, so a rock hides its own back by
+     its faces as a ship does. Loaded only when a Capture Flag game starts (`field.blueprints`).
+   - **The field:** `field.py` (rules only). The host draws a 16-bit seed at `start_game`
+     (`Duel.field_seed`) and sends it in a new `H` at the end of HELLO / START (under 0xA4: no device
+     has had 0xA4 yet); every device makes the same field from it (`field.make`, our own xorshift
+     generator, not `random`, whose MicroPython and CPython numbers differ): 4 large rocks within
+     2500 of the middle along z, 8 medium within 4500, 12 small anywhere, x within 4500, y within
+     2000; none within 1800 (plus its size) of the tube from 3500 to 7500 along z either side
+     (each team's ring and starts are open), none closer than 300 to another.
+   - **In the game:** each rock is a mark (`kind "mark"`) with `Obj.rock_r` (its middle radius) and
+     `rock_fill` (medium and large); `Game.field` lists them. They turn slowly (0.02-0.07 rad/s,
+     about one of their own axes: a splinter end over end) by the match's time, so every device has
+     them the same way round: `Rock.axes_at(mtime)`, put back two a frame (`Duel._place_rocks`,
+     whole numbers, a few floats for the angle).
+   - **Solid:** lumps and chunks are spheres (`Game._ball`: out along the line from the middle, a
+     bump's damage once a `RAM_AGAIN`), splinters boxes (`Obj.box`, `Game._solid`, as the convoy).
+     A laser shot stops at the nearest rock covering the crosshair (its sphere, no aim assist):
+     three sparks, no harm. A missile touching a rock's sphere explodes (`Game._rock_hit`, whole
+     numbers, `Obj.rocked`); one at you from another player sends GONE with **`GONE_ROCK`** (3),
+     not a hit, and the spectator says ROCK. **No lock through a rock** (`Game.hidden`: the line
+     to the target through a sphere), looked at every `HIDE_EVERY` (0.25 s).
+   - **The radar shows everything** (Brian): a ship behind a rock is still on it. The rocks are
+     small dim dots without sticks (`cockpit.ROCK_RADAR`), so the ships stand out.
+   - **Drawing** (`cockpit._draw_field`, only with a field): every object far to near (one
+     `sorted` a frame); a big rock is filled black (it hides what is behind it) only when its box
+     on screen overlaps something drawn before it, and only the nearest `FILLS_MAX` (3) on screen;
+     small rocks never. With `SOLID_SHIPS` (the Pi's spectator and server) big rocks always fill.
+     Stardust is drawn first, so a speck can show through an unfilled rock. A rock with a corner
+     behind you isn't filled (`_fill_hull`). Masking (a clip) not tried: the badge test first.
+   - **The spectator and server** (`hosts/pi/spectate.py`, `spectate_view.py`, `spectate_panes.py`)
+     read the seed and draw the rocks, solid, in the 3D views and as discs on the map.
+   - Renders: `python3 tests/render_field.py [SEED]` writes `tests/shots/field_*.png` (the map
+     from above and the side, the view from red's start, a ship behind a rock with fills on, off
+     and solid, flying close to a splinter).
+   - Tests: `tests/test_field.py` (new: the shapes, the field for every 997th seed, the seed in
+     START, the rocks where they belong in every game, ramming, lasers, lock, missiles, GONE_ROCK,
+     the fills), test_multiplayer (rings counted apart from rocks), test_pi_spectate_view (the
+     spectator's field, all four badges'). PC only; field.py, rock_ships.py, game.py, duel.py and
+     cockpit.py compile with mpy-cross 1.28. **Not measured on the badge:** 24 more objects turned
+     every frame (`Game._rotate`), the sort, the fills, the box tests, and the rocks' memory
+     (`rock_ships.mpy` is 14 KB; the blueprints are made only in Capture Flag). Fewer rocks if
+     slow: `FIELD_LARGE` / `MEDIUM` / `SMALL`.
+   **Build 225** (2026-12-04, Build D step 5): **the flag lamp and the rings on the radar.** In
+   Capture Flag a lamp left of the badge's radar (`cockpit.FLAG_LAMP`, across from the compass):
+   a grey square while you carry nothing, filled with the colour of the flag you carry
+   (`Duel.flag_lamp`, `cockpit.flag_lamp`); on the Pi's dashboard an F lamp left of S, on the
+   Tufty's right of E. The rings on every scanner are a hollow 7 x 7 square in their colour on
+   their stick (`cockpit.radar_kind`: "ring", "rock"). No text drawn (the screen reader). Tests:
+   test_field (the lamp, the radar). PC only.

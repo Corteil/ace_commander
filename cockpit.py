@@ -77,6 +77,7 @@ LASER_COLOURS = {
     "mining": YELLOW,
 }
 # enemy missiles are orange like enemy lasers (all enemy fire), yours light purple
+ROCK_RADAR = (0.45, 0.38, 0.3)  # Capture Flag's rocks on the radar (build 224): dim, so ships stand out
 UPGRADE_RGB = GREEN     # a practice upgrade canister (game.UPGRADES), on screen and radar
 COLOUR = {"ship": WHITE, "rock": GREY, "can": YELLOW, "missile": ORANGE, "pmissile": LIGHT_PURPLE,
           "station": WHITE, "player": (0.3, 0.9, 1),     # player: another player's ship (duel.py)
@@ -1201,6 +1202,76 @@ def _draw_obj(ctx, g, o):
         _enemy_beam(ctx, o)
 
 
+FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
+                    # on the badge; to set by measuring)
+_BOX = [0] * 4 * 64     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+
+
+def _far(o):
+    return -o.z
+
+
+def _draw_field(ctx, g):
+    """Every object far to near; a big rock (o.rock_fill) is filled black, hiding what is
+    behind it, only when its box on screen overlaps something already drawn, and only
+    the nearest FILLS_MAX such rocks (or always with SOLID_SHIPS: the Pi's spectator
+    and server). Small rocks never fill. Stardust is drawn first, so a speck can show
+    through a rock that had nothing else behind it (plans/MULTIPLAYER_EXTRAS.md 4)."""
+    objs = sorted(g.objs, key=_far)
+    fills = None
+    if not SOLID_SHIPS and FILLS_MAX > 0:
+        n = 0
+        for o in reversed(objs):    # the nearest big rocks on screen, big enough to be lines
+            if o.rock_fill and o.z > INEAR:
+                z = int(o.z)
+                pr = o.bp.isize * IFOCAL // z
+                sx = int(o.x) * IFOCAL // z
+                sy = int(o.y) * IFOCAL // z
+                if (pr >= WIRE_MIN and sx - pr < VIEW_HW and sx + pr > -VIEW_HW
+                        and sy - pr < VIEW_HH and sy + pr > -VIEW_HH):
+                    if fills is None:
+                        fills = []
+                    fills.append(o)
+                    n += 1
+                    if n >= FILLS_MAX:
+                        break
+    box = _BOX
+    nb = 0
+    hw = VIEW_HW
+    hh = VIEW_HH
+    for o in objs:
+        z = int(o.z)
+        if z < INEAR:
+            continue
+        sx = int(o.x) * IFOCAL // z
+        sy = -(int(o.y) * IFOCAL // z)
+        pr = o.bp.isize * IFOCAL // z
+        if sx - pr > hw or sx + pr < -hw or sy - pr > hh or sy + pr < -hh:
+            continue
+        x0 = sx - pr
+        y0 = sy - pr
+        x1 = sx + pr
+        y1 = sy + pr
+        if o.rock_r:
+            solid = SOLID_SHIPS and o.rock_fill
+            if not solid and fills is not None and o in fills:
+                i = 0
+                while i < nb:       # something drawn behind it, under it on screen?
+                    if box[i] < x1 and box[i + 2] > x0 and box[i + 1] < y1 and box[i + 3] > y0:
+                        solid = True
+                        break
+                    i += 4
+            draw_ship(ctx, o, o.rgb, WIRE_MIN, solid)
+        else:
+            _draw_obj(ctx, g, o)
+        if nb < len(box):
+            box[nb] = x0
+            box[nb + 1] = y0
+            box[nb + 2] = x1
+            box[nb + 3] = y1
+            nb += 4
+
+
 def _draw_world(ctx, g, station_wire=WIRE_MIN):
     ctx.rgb(0, 0, 0).rectangle(-VIEW_HW, -VIEW_HH, 2 * VIEW_HW, 2 * VIEW_HH).fill()
     ctx.line_width = 1.5
@@ -1258,10 +1329,14 @@ def _draw_world(ctx, g, station_wire=WIRE_MIN):
                 ctx.rectangle(int(p[0]) * IFOCAL // z, -(int(p[1]) * IFOCAL // z), 1.5, 1.5).fill()
 
 
-    for o in g.objs:
-        if st is not None and st.z > NEAR and o.z > st.z:
-            continue            # beyond the station: drawn before it (_draw_space)
-        _draw_obj(ctx, g, o)
+    field = getattr(g, "field", None)
+    if field:               # Capture Flag's rocks (build 224): far to near, rocks hiding
+        _draw_field(ctx, g)
+    else:
+        for o in g.objs:
+            if st is not None and st.z > NEAR and o.z > st.z:
+                continue            # beyond the station: drawn before it (_draw_space)
+            _draw_obj(ctx, g, o)
 
     for boom in g.booms:
         fade = 1.0 - boom.t / boom.life
@@ -1891,6 +1966,28 @@ def draw_net_line(ctx, g, y):
                 ctx.rgb(*(rgb if i < a else NET_DIM)).rectangle(x + i * 9, yy, 6, 6).fill()
 
 
+FLAG_LAMP = (-80, 70)    # Capture Flag's lamp on the round HUD (build 225), across from the compass
+
+
+def flag_lamp(g):
+    """Capture Flag's lamp (build 225): None (no lamp: not Capture Flag), False (unlit: you
+    carry no flag) or the colour of the flag you carry."""
+    net = getattr(g, "net", None)
+    if net is None or not hasattr(net, "flag_lamp"):
+        return None
+    return net.flag_lamp()
+
+
+def radar_kind(o):
+    """How a scanner shows o specially: "rock" (a dim dot, no stick), "ring" (a hollow
+    square) or None (as usual). Builds 224-225; the Pi's and the Tufty's scanners ask too."""
+    if o.rock_r:
+        return "rock"
+    if o.kind == "mark" and o.bp.name == "RING":
+        return "ring"
+    return None
+
+
 def _compass(ctx, t):
     ctx.rgb(*RADAR_GRID)        # its ring as bright as the radar's (build 139)
     for px, py in _COMPASS:
@@ -1971,6 +2068,22 @@ def _hud(ctx, g, ms=None, ring=True):
             h = 22
         elif h < -6:
             h = -6
+        if o.rock_r:        # a field rock (build 224): a small dim dot at its height, no stick
+            ctx.rgb(*ROCK_RADAR)
+            ctx.rectangle(bx - 1, by - h - 1, 2, 2).fill()
+            continue
+        if o.kind == "mark" and o.bp.name == "RING":    # Capture Flag's rings (build 225): a
+            ctx.rgb(*o.rgb)                             # bigger hollow square, to find at a glance
+            if h >= 0:
+                ctx.rectangle(bx, by - h, 1, h).fill()
+            else:
+                ctx.rectangle(bx, by, 1, -h).fill()
+            y = by - h
+            ctx.rectangle(bx - 3, y - 3, 7, 1).fill()
+            ctx.rectangle(bx - 3, y + 3, 7, 1).fill()
+            ctx.rectangle(bx - 3, y - 2, 1, 5).fill()
+            ctx.rectangle(bx + 3, y - 2, 1, 5).fill()
+            continue
         if o.rgb is not None and not o.upgrade:     # another player's, the convoy, a ring
             ctx.rgb(*o.rgb)
         elif o.kind == "ship" or o.kind == "npc":   # hostile ships red, the police blue, traders white
@@ -1990,6 +2103,14 @@ def _hud(ctx, g, ms=None, ring=True):
     t = compass_target(g)       # nothing to point at in witchspace
     if t is not None:
         _compass(ctx, t)
+    lamp = flag_lamp(g)
+    if lamp is not None:        # Capture Flag: the flag lamp, left of the radar (build 225)
+        x, y = FLAG_LAMP
+        if lamp:
+            ctx.rgb(*lamp).rectangle(x - 5, y - 5, 10, 10).fill()
+        else:
+            ctx.rgb(*GREY).rectangle(x - 5, y - 5, 10, 10).fill()
+            ctx.rgb(0, 0, 0).rectangle(x - 4, y - 4, 8, 8).fill()
     sp = g.space
     if sp is not None:
         st = sp.station     # far off it is beyond cheap whole numbers, so check first

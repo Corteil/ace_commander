@@ -117,6 +117,12 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   `server_view.py`, run.py --spectate): slot 0 with no ship (`Duel.served`), its players 1-4; per-slot fields are `MAX_SLOTS` long;
   duel.py asks `hosting()` / `hslot` / `seat()`, never "slot 0". A 3 s countdown before every
   match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3; 0xA4 since build 219 (Build B: FRIENDLY FIRE, bit 128).
+- `field.py`, `rock_ships.py` - Capture Flag's asteroid field (builds 224-225): 24 rocks from
+  the host's seed in START (`field.make`, our own generator), nine original shapes made by
+  `tools/make_rocks.py` (committed); rocks are marks with `Obj.rock_r`, listed in `Game.field`:
+  solid, stop lasers and missiles (`GONE_ROCK`), block lock; drawn far to near, a big one filled
+  only with something behind it (`cockpit._draw_field`, `FILLS_MAX`). `tests/render_field.py`
+  renders the field. The flag lamp and hollow rings on the radar: build 225.
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.

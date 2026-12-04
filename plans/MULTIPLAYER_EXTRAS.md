@@ -199,8 +199,9 @@ goes with this build's update. The server's tally already counts a team kill (TR
       one explodes it.
     - **Lock:** none while a rock is between you and the target (the same line test, a few
       times a second, not every frame).
-    - **Ramming:** the big rocks are solid boxes, as the convoy (`Obj.box`, `Game._solid`, build
-      223); the small and medium ones bounce as a sphere.
+    - **Ramming:** the splinters are solid boxes, as the convoy (`Obj.box`, `Game._solid`, build
+      223); the lumps and chunks, every size, spheres (a box round a lump would bump at its
+      empty corners: build 224).
 - **The flag lamp:** a lamp on the cockpit, lit in the enemy team's colour (the flag you
   carry) while you have it, off otherwise. On the badge's round HUD beside the radar; on the
   Pi's and the Tufty's dashboards with the other lamps.
@@ -218,7 +219,7 @@ Each step is tested on the PC, then on the badge and Pi with Brian.
    screen, the tunes; the FRIENDLY FIRE switch; the shot counter.
 3. **Build C (build 223, done):** the convoy: energy, the V, pirates from ahead then round
    about growing to PIRATES MAX, the solid convoy.
-4. **Build D:** Capture Flag, in this order:
+4. **Build D:** Capture Flag (steps 1-5: builds 224-225, done on the PC), in this order:
    1. The nine rocks (three sizes, three designs), made with `tools/shipmaker.py` and committed,
       as the convoy ship is.
    2. The field from a seed in START (under 0xA4 while no device has it): ~24 rocks, more big

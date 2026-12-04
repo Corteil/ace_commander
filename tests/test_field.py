@@ -1,0 +1,396 @@
+"""Capture Flag's asteroid field (build 224, field.py, plans/MULTIPLAYER_EXTRAS.md 4): the
+same field from the host's seed on every device, the open tubes, the rocks solid, stopping
+lasers and missiles and blocking lock, turning slowly, and drawn far to near with a big rock
+filled only when something is behind it. Uses the game's own ship data, so it runs without
+Elite's files. Proves the rules on a PC only."""
+import math, os, random, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(REPO))
+import badge_stubs as bs
+
+bs.install()
+import ace_commander
+from ace_commander import cockpit, duel, field, game, rules, rock_ships
+duel.COUNTDOWN = 0.0
+SHIPS = ace_commander.ace.SHIPS
+DT = 0.04
+fails = []
+
+
+def check(name, cond, extra=""):
+    print(("ok   " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
+    if not cond:
+        fails.append(name)
+
+
+class Air:
+    def __init__(self):
+        self.links = []
+
+
+class Link:
+    def __init__(self, air, ident):
+        self.air, self.id, self.inbox, self.sent = air, ident, [], []
+        air.links.append(self)
+
+    def send(self, msg):
+        self.sent.append(bytes(msg))
+        for l in self.air.links:
+            if l is not self:
+                l.inbox.append((self.id, bytes(msg)))
+
+    def recv(self):
+        if self.inbox:
+            host, msg = self.inbox.pop(0)
+            return bytearray(host), bytearray(msg)
+        return None, None
+
+
+def flight(seed):
+    random.seed(seed)
+    g = game.Game(SHIPS)
+    g.rules = rules.GameRules(False)
+    return g
+
+
+def ctf(n=2):
+    air = Air()
+    ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
+    ds[0].host(duel.CTF)
+    for _ in range(8):
+        for d_ in ds:
+            d_.lobby_step(DT)
+    for j in ds[1:]:
+        j.join(j.hosts()[0])
+        for _ in range(8):
+            for d_ in ds:
+                d_.lobby_step(DT)
+    assert ds[0].start_game()
+    gs = [flight(70 + i) for i in range(n)]
+    ds[0].start(gs[0])
+    for _ in range(2):
+        for d_ in ds[1:]:
+            d_.lobby_step(DT)
+    for d_, g_ in zip(ds[1:], gs[1:]):
+        assert d_.go
+        d_.start(g_)
+    for g_ in gs:
+        g_.speed = 0.0
+    return ds, gs
+
+
+def fly(ds, gs, n, ctl=None):
+    for _ in range(n):
+        for i, (d_, g_) in enumerate(zip(ds, gs)):
+            p, r, t, f, m = (ctl or {}).get(i, (0.0, 0.0, -1.0, False, False))
+            g_.step(DT, p, r, t, f, m)
+            d_.flight_step(g_, DT)
+
+
+# ---- the shapes -----------------------------------------------------------------------
+bps = field.blueprints()
+check("shapes: nine (three designs, three sizes)", len(rock_ships.ROCKS) == 9 and len(bps) == 9)
+for d in range(3):
+    sizes = [bps[d * 3 + s].isize for s in range(3)]
+    check("shapes: %s small ~75, medium ~300, large ~1000 from the middle" % rock_ships.ROCKS[d * 3][5],
+          abs(sizes[0] - 75) <= 2 and abs(sizes[1] - 300) <= 2 and abs(sizes[2] - 1000) <= 2, sizes)
+check("shapes: convex, every face's corners on or behind its plane (to the normals' rounding)",
+      all(all(sum(n[k] * (v[k] - bp.verts[bp.face_vert[f]][k]) for k in range(3)) <= 64 * (3 + bp.isize // 60)
+              for v in bp.verts) for bp in bps for f, n in enumerate(bp.normals) if bp.face_vert[f] >= 0))
+check("shapes: whole numbers small enough for draw_ship (no big ints on the badge)",
+      all(abs(c) <= 1024 for bp in bps for v in bp.verts for c in v))
+
+# ---- the field --------------------------------------------------------------------------
+f1 = field.make(1234)
+f2 = field.make(1234)
+f3 = field.make(1235)
+key = lambda f: [(r.shape, r.x, r.y, r.z, r.axes, r.spin) for r in f]
+check("field: the same seed, the same field", key(f1) == key(f2))
+check("field: another seed, another field", key(f1) != key(f3))
+counts = [sum(1 for r in f1 if r.size == s) for s in (field.SMALL, field.MEDIUM, field.LARGE)]
+check("field: 12 small, 8 medium, 4 large", counts == [field.FIELD_SMALL, field.FIELD_MEDIUM,
+                                                        field.FIELD_LARGE], counts)
+ok_all = True
+for seed in range(0, 65536, 997):
+    f = field.make(seed)
+    if len(f) != 24:
+        ok_all = False
+    for i, a in enumerate(f):
+        if not field._clear(a.x, a.y, a.z, a.far):
+            ok_all = False
+        for b in f[i + 1:]:
+            if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) < a.far + b.far + field.GAP:
+                ok_all = False
+check("field: every seed: 24 rocks, none in the open tubes, none touching", ok_all)
+starts = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m)[:3] for t in (0, 1) for m in range(4)]
+rings = [(0, 0, -duel.RING_Z), (0, 0, duel.RING_Z)]
+check("field: the starts and the rings clear of every rock",
+      all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in starts + rings for r in f1))
+check("field: the large rocks near the middle", all(abs(r.z) <= field.LARGE_Z for r in f1
+                                                     if r.size == field.LARGE))
+r0 = f1[0]
+a0 = list(r0.axes_at(0.0))
+a1 = list(r0.axes_at(30.0))
+check("field: a rock turns with the match's time", a0 != a1 and a0 == r0.axes)
+check("field: and stays square (unit axes)", all(abs(math.sqrt(sum(v * v for v in a1[i:i + 3])) - 16384) < 40
+                                               for i in (0, 3, 6)))
+
+# ---- the seed in START: the same field everywhere ------------------------------------------
+ds, gs = ctf(2)
+check("game: the guest has the host's seed and field", ds[1].field_seed == ds[0].field_seed
+      and key(ds[1].field) == key(ds[0].field) and len(ds[0].field) == 24)
+check("game: the rocks in each game, as marks with a size", all(len(g_.field) == 24 and all(
+      o.kind == "mark" and o.rock_r > 0 for o in g_.field) for g_ in gs))
+fly(ds, gs, 30)
+far = 0.0
+for d_, g_ in zip(ds, gs):
+    for rk, o in d_.rocks:
+        x, y, z = g_.world_point(o.x, o.y, o.z)
+        far = max(far, abs(x - rk.x), abs(y - rk.y), abs(z - rk.z))
+check("game: each rock where the field puts it, in both games", far < 5, far)
+spl = [o for rk, o in ds[0].rocks if rk.design == field.SPLINTER]
+check("game: splinters are boxes, lumps and chunks spheres", all(o.box is not None for o in spl)
+      and all(o.box is None for rk, o in ds[0].rocks if rk.design != field.SPLINTER))
+ds[0].stop(gs[0])
+check("game: leaving clears the field", gs[0].field == [] and not any(o.rock_r for o in gs[0].objs))
+d = duel.Duel(Link(Air(), b"\x02\x00\x00\x00\x08\x01"), "X", 1)
+d.host(duel.TEAMS)
+d.start_game()
+gt = flight(5)
+d.start(gt)
+check("game: no rocks in other modes", gt.field == [] and not d.rocks)
+
+
+# ---- the rules, on one Game ------------------------------------------------------------
+def rock_game(design=field.LUMP, size=field.LARGE, at=(0, 0, 3000)):
+    g = flight(9)
+    g.objs[:] = []
+    bp = bps[design * 3 + size]
+    o = game.Obj(bp, "mark", float(at[0]), float(at[1]), float(at[2]))
+    o.rock_r = field.Rock(design * 3 + size, 0, 0, 0, [16384, 0, 0, 0, 16384, 0, 0, 0, 16384],
+                          (0, 1), 0.0).r
+    o.rock_fill = size != field.SMALL
+    if design == field.SPLINTER:
+        o.box = duel.solid_box(bp)
+    g.objs.append(o)
+    g.field = [o]
+    g.speed = 0.0
+    g.quiet = True          # (no pirates arriving)
+    return g, o
+
+
+g, o = rock_game(at=(0, 0, 0))
+o.z = float(o.rock_r)       # its middle a radius ahead: you are inside
+h0 = g.shield + g.hull
+g.step(DT, 0.0, 0.0, 0.0, False, False)
+d_now = math.sqrt(o.x ** 2 + o.y ** 2 + o.z ** 2)
+check("ram: out of the rock (its size and yours, and the bounce)", d_now >= o.rock_r + game.PLAYER_R, d_now)
+check("ram: it hurts", g.shield + g.hull < h0)
+h1 = g.shield + g.hull
+o.z = float(o.rock_r) * 0.5
+g.step(DT, 0.0, 0.0, 0.0, False, False)
+check("ram: not again at once (RAM_AGAIN)", g.shield + g.hull == h1)
+
+g, o = rock_game(field.SPLINTER, field.LARGE, at=(0, 0, 0))
+o.y = 0.0
+o.z = 0.0           # in the middle of its box
+g.step(DT, 0.0, 0.0, 0.0, False, False)
+b = o.box
+m = o.m
+lx = -(o.x * m[0] + o.y * m[1] + o.z * m[2])
+ly = -(o.x * m[3] + o.y * m[4] + o.z * m[5])
+lz = -(o.x * m[6] + o.y * m[7] + o.z * m[8])
+inside = (b[0] - game.PLAYER_R < lx < b[1] + game.PLAYER_R and b[2] - game.PLAYER_R < ly < b[3] + game.PLAYER_R
+          and b[4] - game.PLAYER_R < lz < b[5] + game.PLAYER_R)
+check("ram: a splinter: out of its box", not inside, (lx, ly, lz))
+
+
+def target(g, z):
+    t = game.Obj(g.types[game.PIRATES[0]], "ship", 0.0, 0.0, float(z))
+    t.state = "trade"
+    g.objs.append(t)
+    return t
+
+
+g, o = rock_game(at=(0, 0, 3000))
+t = target(g, 6000)
+e0 = t.energy
+for _ in range(10):
+    g.step(DT, 0.0, 0.0, 0.0, True, False)
+check("laser: a rock in the way takes the shot", t.energy == e0 and not o.dead)
+o.x = 3000.0
+g.cool = 0.0
+for _ in range(10):
+    g.step(DT, 0.0, 0.0, 0.0, True, False)
+check("laser: moved aside, the shot hits", t.energy < e0)
+
+g, o = rock_game(at=(0, 0, 3000))
+t = target(g, 6000)
+check("lock: hidden behind the rock", g.hidden(t))
+g.armed = True
+for _ in range(int(game.LOCK_TIME / DT) + 10):
+    g.step(DT, 0.0, 0.0, 0.0, False, False)
+check("lock: none through a rock", g.lock is None and not g.locked)
+o.x = 3000.0
+for _ in range(int(game.LOCK_TIME / DT) + 10):
+    g.step(DT, 0.0, 0.0, 0.0, False, False)
+check("lock: in the clear, it locks", g.lock is t and g.locked)
+
+g, o = rock_game(at=(0, 0, 3000))
+t = target(g, 6000)
+mi = game.Obj(g.missile_bp, "pmissile", 0.0, -40.0, 80.0)
+mi.target = t
+mi.t = 8.0
+g.objs.append(mi)
+e0 = t.energy
+for _ in range(80):
+    g.step(DT, 0.0, 0.0, 0.0, False, False)
+check("missile: into the rock: explodes there", mi.dead and mi.rocked and t.energy == e0)
+g, o = rock_game(at=(0, 0, 3000))
+em = game.Obj(g.missile_bp, "missile", 0.0, 0.0, 6000.0)
+game._look(em.m, 0.0, 0.0, -1.0)
+em.t = 8.0
+g.objs.append(em)
+g.ecm = False
+h0 = g.shield + g.hull
+for _ in range(120):
+    g.step(DT, 0.0, 0.0, 0.0, False, False)
+check("missile: one at you, into the rock: explodes there, no harm",
+      em.dead and em.rocked and g.shield + g.hull == h0, (em.dead, em.rocked, em.z, g.shield + g.hull, h0))
+
+# a missile at you from another player, into a rock: GONE says so, not a hit
+ds, gs = ctf(2)
+key_ = (ds[1].slot, 1)
+mo = game.Obj(gs[0].missile_bp, "missile", 0.0, 0.0, 3000.0)
+mo.dead = True
+mo.rocked = True
+ds[0].incoming[key_] = mo
+ds[1].link.inbox.clear()
+fly(ds, gs, 1)
+gone = [m_ for m_ in ds[0].link.sent if m_[2] == duel.GONE_PKT]
+why = [duel.struct.unpack_from(duel.GONE_FMT, m_, 0)[3] for m_ in gone]
+check("missile: another's, into a rock: GONE_ROCK, and it didn't hit you",
+      duel.GONE_ROCK in why and ds[0].last_by == duel.NOBODY, why)
+
+
+# ---- drawing: far to near, a big rock filled only with something behind it ----------------
+class CountCtx:
+    CENTER = LEFT = RIGHT = MIDDLE = "x"
+
+    def __init__(self):
+        self.fills = []
+        self.col = None
+        self.line_width = 1
+
+    def rgb(self, r, g, b):
+        self.col = (r, g, b)
+        return self
+
+    def rgba(self, *a):
+        return self
+
+    def begin_path(self):
+        return self
+
+    def move_to(self, x, y):
+        return self
+
+    def line_to(self, x, y):
+        return self
+
+    def rectangle(self, *a):
+        return self
+
+    def arc(self, *a):
+        return self
+
+    def stroke(self):
+        return self
+
+    def text(self, s):
+        return self
+
+    def move_to_text(self, *a):
+        return self
+
+    def save(self):
+        return self
+
+    def restore(self):
+        return self
+
+    def translate(self, *a):
+        return self
+
+    def scale(self, *a):
+        return self
+
+    def close_path(self):
+        return self
+
+    def __getattr__(self, name):        # anything else the HUD calls: does nothing
+        return lambda *a, **k: self
+
+    def fill(self):
+        self.fills.append(self.col)
+        return self
+
+    def black_fills(self):
+        return sum(1 for c in self.fills if c == (0, 0, 0))
+
+
+def draw_count(g):
+    c = CountCtx()
+    cockpit.VIEW_HW = cockpit.VIEW_HH = 120
+    cockpit._draw_world(c, g)
+    return c.black_fills() - 1      # (the view's own black background)
+
+
+cockpit.SOLID_SHIPS = False
+g, o = rock_game(at=(0, 0, 3000))
+check("draw: a big rock with nothing behind: not filled", draw_count(g) == 0)
+t = target(g, 6000)
+check("draw: a ship behind it: filled (it hides the ship)", draw_count(g) == 1)
+cockpit.FILLS_MAX = 0
+check("draw: FILLS_MAX 0: never", draw_count(g) == 0)
+cockpit.FILLS_MAX = 3
+g, o = rock_game(size=field.SMALL, at=(0, 0, 400))
+t = target(g, 6000)
+check("draw: a small rock: never filled", draw_count(g) == 0)
+g, o = rock_game(at=(0, 0, 3000))
+t = target(g, 1500)
+check("draw: a ship in front of the rock: the rock not filled", draw_count(g) == 0)
+g = flight(3)
+g.objs[:] = []
+g.field = []
+rocks = []
+for i in range(6):          # six big rocks in a row, one behind the other, a ship at the back
+    _, o = rock_game(at=(0, 0, 0))
+    o.z = 3000.0 + 2500 * i
+    g.objs.append(o)
+    rocks.append(o)
+g.field = rocks
+target(g, 30000)
+check("draw: at most FILLS_MAX fills a frame", draw_count(g) == cockpit.FILLS_MAX)
+cockpit.SOLID_SHIPS = True
+g, o = rock_game(at=(0, 0, 3000))
+check("draw: SOLID_SHIPS (the Pi's spectator): filled always", draw_count(g) == 1)
+cockpit.SOLID_SHIPS = False
+
+# ---- build 225: the flag lamp and the rings on the radar ----------------------------------
+ds, gs = ctf(2)
+check("lamp: Capture Flag: unlit while you carry nothing", cockpit.flag_lamp(gs[0]) is False)
+ds[0].carrier[1] = ds[0].slot
+check("lamp: lit in the colour of the flag you carry", cockpit.flag_lamp(gs[0]) == duel.TEAM_RGB[1])
+check("lamp: none outside multiplayer", cockpit.flag_lamp(flight(1)) is None)
+check("lamp: none in other modes", cockpit.flag_lamp(gt) is None)
+kinds = sorted(set(cockpit.radar_kind(o) for o in gs[0].objs if o.kind == "mark"))
+check("radar: rocks and rings shown their own way", kinds == ["ring", "rock"], kinds)
+c = CountCtx()
+cockpit.draw_hud(c, gs[0])
+check("radar: the HUD draws with the field (no error)", len(c.fills) > 0)
+
+print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
+sys.exit(1 if fails else 0)

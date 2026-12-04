@@ -128,6 +128,7 @@ STATION_SPIN = 0.25        # radians per second, about the station's nose
 VIEW_NAMES = ("FRONT", "REAR", "LEFT", "RIGHT")     # the four space views (Elite's VIEW 0-3)
 DUST_MID = 800          # the stardust field's middle, for the views to the side and back (see Game.view_dust)
 
+HIDE_EVERY = 0.25          # seconds between looks for a rock between you and your lock (build 224)
 MASS_LOCK_K = 2.0          # the jump drive drops out within this many radii of the planet's or sun's centre
 JUMP_K = 8                 # the jump drive moves you this many times faster
 # Who turns up in a star system, as in the original (read from the main game
@@ -598,9 +599,13 @@ class Obj:
         self.ram_t = 0.0        # another player's ship: no ramming damage again until 0
         self.box = None         # solid (build 223, the convoy): its box in its own axes,
                                 # (x0, x1, y0, y1, z0, z1, reach): bounced off, never flown through
+        self.rock_r = 0         # a rock of Capture Flag's field (build 224, field.py): its sphere
+                                # (whole numbers): solid, stops lasers and missiles, blocks lock
+        self.rock_fill = False  # and big enough to fill (hide what is behind it: cockpit.py)
         self.ghost = False      # a missile at another player: shown only, their game decides
         self.net_id = 0         # a missile to or from another player: its number (duel.py)
         self.ecmed = False      # an enemy missile destroyed by your ECM
+        self.rocked = False     # a missile that flew into a field rock (build 224)
         self.ecm_warned = False  # an enemy missile: its beep came as it reached ECM range
         # multiplayer (duel.py): on your side (no lock, your lasers pass by it), the
         # player slot a ship is, a host's pirate's type and its target, who hit it last
@@ -710,6 +715,10 @@ class Game:
         self.set_level(level)
         self.god = False    # a cheat: hits flash but do no damage
         self.shots_fired = 0    # laser shots, never reset (multiplayer sends & 7: build 220)
+        self.field = []         # Capture Flag's rocks in objs (build 224: duel.py sets it)
+        self.hide_o = None      # the last ship looked at for a rock in the way, when,
+        self.hide_t = 0.0       # and whether one was (Game.hidden)
+        self.hide_v = False
         self.sounds = []    # sounds asked for this frame (sfx.py's names), which ace.py plays
         self.docking = "C"  # how docking works: see set_docking
         self.view = 0               # 0 front, 1 rear, 2 left, 3 right (Elite's VIEW)
@@ -1007,6 +1016,8 @@ class Game:
         self.msg_t = 2.5
         self.lock = None       # the ship in the missile sights
         self.lock_t = 0.0      # how long it has been there
+        self.field = []         # (duel.py's _make_marks puts Capture Flag's back)
+        self.hide_o = None
         self.locked = False    # long enough: a missile can be fired at it
         self.armed = False     # Hardcore: a missile is armed (see arm_missile)
         if not hasattr(self, "auto_missile"):
@@ -2241,6 +2252,9 @@ class Game:
                     self.sfx("beep")
                 self.say("MISSILE IN ECM RANGE", 0.3)
             o.t -= dt
+            if self.field and self._rock_hit(o):    # into a rock (build 224): explodes there
+                o.rocked = True
+                o.t = 0.0
             if o.t <= 0 or (d < 150 and not self.over):
                 if o.t > 0:
                     self._hurt(30.0 * self.damage_k)
@@ -2252,6 +2266,9 @@ class Game:
             v = MISSILE_SPEED * dt
         elif kind == "pmissile":
             o.t -= dt
+            if self.field and self._rock_hit(o):    # into a rock (build 224): explodes there
+                o.rocked = True
+                o.t = 0.0
             if o.t <= 0:
                 self._boom(o.x, o.y, o.z, 8)
                 self.sfx("crash")       # a missile exploding: Elite's EXNO3 (TA34)
@@ -2351,22 +2368,79 @@ class Game:
                 best = out
         k, i = best[0] + (SOLID_BOUNCE if best[0] > 0 else -SOLID_BOUNCE), best[1]
         self.nudge(m[3 * i] * k, m[3 * i + 1] * k, m[3 * i + 2] * k)
+        self._bumped(o)
+        return True
+
+    def _ball(self, o):
+        """o is a solid sphere (a field rock, o.rock_r): if you are inside it (and your
+        size), out along the line from its middle and hurt (once a RAM_AGAIN). True if you
+        touched it."""
+        r = o.rock_r + int(PLAYER_R)
+        x = int(o.x)
+        y = int(o.y)
+        z = int(o.z)
+        if x > r or x < -r or y > r or y < -r or z > r or z < -r:
+            return False
+        d2 = x * x + y * y + z * z
+        if d2 >= r * r:
+            return False
+        d = math.sqrt(d2)
+        if d < 1.0:
+            x, y, z, d = 0, 0, -1, 1.0
+        k = (r + SOLID_BOUNCE) / d - 1.0
+        self.nudge(-x * k, -y * k, -z * k)
+        self._bumped(o)
+        return True
+
+    def _bumped(self, o):
         if o.ram_t <= 0:
             o.ram_t = RAM_AGAIN
             self.sfx("crash")
             self._hurt(10.0 + self.speed * 0.5)
             self.speed *= 0.4
-        return True
+
+    def _rock_hit(self, o):
+        """A missile o touching a field rock (Game.field): True if so (whole numbers)."""
+        x = int(o.x)
+        y = int(o.y)
+        z = int(o.z)
+        for r in self.field:
+            dx = x - r.x
+            dy = y - r.y
+            dz = z - r.z
+            k = r.rock_r + 30
+            if -k < dx < k and -k < dy < k and -k < dz < k and dx * dx + dy * dy + dz * dz < k * k:
+                return True
+        return False
+
+    def hidden(self, t):
+        """A field rock is between you and t (a line from you to its middle through a rock's
+        sphere): no missile lock (build 224)."""
+        tx, ty, tz = t.x, t.y, t.z
+        tt = tx * tx + ty * ty + tz * tz
+        if tt < 1.0:
+            return False
+        for r in self.field:
+            rx, ry, rz = r.x, r.y, r.z
+            d = rx * tx + ry * ty + rz * tz
+            if d <= 0 or d >= tt:
+                continue        # behind you, or beyond it
+            if rx * rx + ry * ry + rz * rz - d * d / tt < r.rock_r * r.rock_r:
+                return True
+        return False
 
     def _collide(self):
         for o in self.objs:
             if o.dead or o.kind == "missile" or o.kind == "pmissile":
                 continue
+            if o.box is not None:
+                self._solid(o)  # the convoy (build 223), a splinter: out of it, never through
+                continue
+            if o.rock_r:
+                self._ball(o)   # a field rock (build 224)
+                continue
             if o.kind == "mark":
                 continue        # a ring or a marker (duel.py): flown through
-            if o.box is not None:
-                self._solid(o)  # the convoy (build 223): out of it, never through
-                continue
             if o.ram_t > 0 and o.kind in NET_KINDS:
                 continue        # just rammed: not again every frame
             r = o.bp.crash_r    # (a whole number: no floats a frame)
@@ -2511,6 +2585,14 @@ class Game:
             fire = missile = False
         elif self.looking:      # Elite skips missile and laser locking off a space view (MA15)
             t = self._pick(0.35) if (self.armed or not self.rules.missile_lock_required) else None
+            if t is not None and self.field:    # no lock through a rock (build 224): looked at
+                self.hide_t -= dt               # a few times a second, not every frame
+                if t is not self.hide_o or self.hide_t <= 0:
+                    self.hide_o = t
+                    self.hide_t = HIDE_EVERY
+                    self.hide_v = self.hidden(t)
+                if self.hide_v:
+                    t = None
             if t is None or t is not self.lock:    # a new ship, or none: start again
                 self.lock = t
                 self.lock_t = 0.0
@@ -2545,6 +2627,12 @@ class Game:
             best = None
             best_z = LASER_RANGE
             for o in (self.objs if self.looking else ()):   # off a space view: no hits
+                if o.rock_r:    # a field rock (build 224): stops the shot if it covers the
+                    k = o.rock_r    # crosshair (no aim assist), and takes no harm
+                    if o.z > 30 and o.z < best_z and o.x * o.x + o.y * o.y < k * k:
+                        best = o
+                        best_z = o.z
+                    continue
                 if (o.dead or o.kind == "pmissile" or o.z <= 30 or o.z >= best_z or o.upgrade
                         or o.friend or o.kind == "mark"):
                     continue    # (a practice upgrade canister can't be shot, nor a friend)
@@ -2557,6 +2645,9 @@ class Game:
                     best_z = o.z
             if best is None and self.space is not None and self.looking:
                 self._hit_station()
+            if best is not None and best.rock_r:    # into the rock: a few sparks on its face
+                self._boom(best.x * 0.97, best.y * 0.97, best.z - best.rock_r, 3)
+                best = None
             if best is not None and (best.kind == "player" or best.kind == "npc"):
                 best.hit = 0.12     # another player's, or the host's: their game takes it (duel.py)
                 self.sfx("hit")

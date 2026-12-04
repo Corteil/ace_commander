@@ -1,4 +1,4 @@
-# Handover for the next session (updated 2026-12-04, after build 223)
+# Handover for the next session (updated 2026-12-04, after build 225)
 
 Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
 BUILD_NOTES.md.
@@ -24,6 +24,12 @@ BUILD_NOTES.md.
   EASY / NORMAL / HARD (9000 / 4500 / 2250), PIRATES MAX 2-8, escorts in a V, each wave's first
   half from ahead and the rest 5 s later from any side, the convoy solid (players and pirates
   bounce off). One more byte at the end of HELLO / START.
+- **Build D, builds 224-225** (Capture Flag; under 0xA4): 24 indestructible rocks (`field.py`,
+  `rock_ships.py`, nine original shapes) from the host's seed (a 16-bit `H` at the end of HELLO /
+  START); solid, they stop lasers and missiles and block lock; the radar shows everything (rocks as
+  dim dots); a big rock filled only with something behind it (`FILLS_MAX` 3), always on the Pi's
+  spectator / server. The flag lamp (badge left of the radar, Pi and Tufty dashboards) and rings as
+  hollow squares on the radar. Renders: `python3 tests/render_field.py`.
 - **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop
   shortcuts "AC: Play" and "AC: Server / Watch". The README has the curl line.
@@ -52,6 +58,12 @@ updated at once (0xA4). With Brian's OK to copy:
 - **The convoy (223):** the V at the start and after being destroyed; waves from ahead then round
   about; bumping the convoy (pushed out, hurt, never through); the frame rate with the convoy in
   view (one more box test a frame); whether NORMAL's 4500 and PIRATES MAX feel right.
+- **The field (224-225), with Brian's OK, on the badge:**
+  - The frame time in the middle of the field (24 more objects a frame, the sort, up to 3 fills),
+    with `cockpit.FILLS_MAX` 0, 1 and 3; heap with the rocks loaded. Fewer rocks if slow.
+  - The masking test from the REPL (plan section 4): does `ctx.clip()` exist, does a screen path
+    with the outline wound the other way mask, its cost and how much it slows the lines after it.
+  - Does flying among them feel right: sizes, spacing, bumping, hiding behind a large one, the lamp.
 - Ask Brian whether the awards, the points (`PTS_*`) and the ratings (`RATE`) feel right.
 - **Release:** 0.12.0 once these are checked (every badge updated: 0xA4).
 - **Replays** with a real match: how big a 5-minute `.acr` is (the PC test measured about 3 KB a
@@ -59,14 +71,9 @@ updated at once (0xA4). With Brian's OK to copy:
   replay.
 
 ## Next: the multiplayer extras plan (`plans/MULTIPLAYER_EXTRAS.md`)
-Builds A (208-214), B (219-222) and C (223) are done. Still to build:
-1. **Build D, Capture Flag:**
-   - Nine indestructible asteroids (three sizes, three designs), the field built from a seed in
-     START (can go under 0xA4 while no device has it).
-   - Lasers and missiles are stopped by the rocks; ramming one bounces (`Obj.box` / `Game._solid`
-     from build 223 may do for the big ones).
-   - The flag lamp, and bigger rings on the radar.
-   - Then measure solid rocks on the badge and decide how they're drawn (Brian).
+Builds A (208-214), B (219-222), C (223) and D (224-225, on the PC) are done. Still to do:
+1. **Build D's last step:** measure the field on the badge and decide how rocks are drawn there
+   (fills, masking or none) with Brian; stardust showing through an unfilled rock is still open.
 2. Then a release with every badge updated: older ones show UPDATE REQUIRED.
 
 ## Still open from before

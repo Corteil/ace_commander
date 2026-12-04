@@ -57,7 +57,7 @@ import math
 import random
 import struct
 
-from . import config, game, netplay
+from . import config, field, game, netplay
 
 MAX_PLAYERS = getattr(config, "max_players", 4) or 4  # players in a game (config.max_players:
                             # 4 on the badges; a test host may set more, build 186)
@@ -78,6 +78,7 @@ MISSILE_FMT = "<2sBBBiiihhh"
 GONE_PKT = 7                # a missile is gone: number, why, whose
 GONE_FMT = "<2sBBBB"
 GONE_HIT, GONE_ECM = 1, 2
+GONE_ROCK = 3               # into a rock of Capture Flag's field (build 224)
 AGAIN = 3                   # combat packets that matter go this many times
 NEXT_PKT = 8                # a duel's next round (its number)
 NEXT_FMT = "<2sBBH"
@@ -109,11 +110,12 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBH" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
-# bits 2-3 PIRATES MAX (PIRATES_MAXES)
+# bits 2-3 PIRATES MAX (PIRATES_MAXES); and the host's Capture Flag field (field.py: its seed,
+# build 224)
 NO_TEAM = 255
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
@@ -184,6 +186,7 @@ def raid_rgb(defend_colour, t):
     """A raid team's colour: the defenders' (team 0) as chosen, the raiders' the other."""
     return TEAM_RGB[(t ^ defend_colour) & 1]
 TAKEN_RGB = (0.35, 0.35, 0.4)       # a ring whose flag is away
+ROCK_RGB = (0.72, 0.6, 0.45)        # Capture Flag's rocks (build 224), on screen and radar
 CONVOY_RGB = (1, 0.85, 0.2)
 FFA_WIN = 10
 TEAM_WIN = 10
@@ -541,6 +544,8 @@ class Duel:
         self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
         self.party_game = False     # the game started (or being joined) is a party one
         self.ff_on = False      # FRIENDLY FIRE (build 219, the host's choice; off as before)
+        self.field_seed = 0     # Capture Flag's rocks: the host's seed (build 224, field.py),
+        self.field = []         # sent in START; the field made from it at the game's start
         self.ff_game = False    # the game started (or being joined) has it
         self.wants_launch = False   # destroyed, penalty served: ace shows the launch tunnel
         self.is_server = False  # hosting with no ship (hosts/pi/server.py; never on a badge)
@@ -627,6 +632,7 @@ class Duel:
         self.marks = []         # rings and the station (kind "mark")
         self.rings = [None, None]
         self.convoy = None
+        self.rocks = []         # Capture Flag's rocks in the game: (field.Rock, its Obj)
         self.ring_rel = None    # how far we were through each ring's plane last frame
         self.hud_t = 0.0
         self.hud_cache = None
@@ -1138,6 +1144,7 @@ class Duel:
         self.teams = self.lobby_teams(final=True)     # (RANDOM: drawn now)
         self.party_game = self.party_on
         self.ff_game = self.ff_on
+        self.field_seed = random.getrandbits(16)    # Capture Flag's rocks (build 224)
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -1190,7 +1197,8 @@ class Duel:
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
-                         self.rounds & 0xFF, self.laser & 0xFF, self.copt())
+                         self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
+                         self.field_seed & 0xFFFF)
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1223,7 +1231,7 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt, rounds, laser, copt) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser, copt, fseed) = struct.unpack_from(FMT, msg, 0)
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1254,6 +1262,7 @@ class Duel:
                     self.defend_colour = dcol & 1
                     self._take_teamopt(topt)
                     self._take_copt(copt)
+                    self.field_seed = fseed
                 continue
             p.role = role
             p.mode = mode
@@ -2128,7 +2137,8 @@ class Duel:
         """A new match: score, flags and convoy afresh; everyone back to their start."""
         match = self.match
         keep = (self.death_no, self.claim_no)
-        for o in list(self.npcs.values()) + self.marks + ([self.convoy] if self.convoy else []):
+        for o in (list(self.npcs.values()) + self.marks + [ob for _, ob in self.rocks]
+                  + ([self.convoy] if self.convoy else [])):
             o.dead = True
         g.objs[:] = [o for o in g.objs if not o.dead]
         self._match_reset()
@@ -2176,6 +2186,7 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
+            self.field = field.make(self.field_seed) if self.mode == CTF else []
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
@@ -2263,6 +2274,7 @@ class Duel:
         """The rings (Capture Flag), the convoy and its station: placed in the shared world."""
         self.marks = []
         self.rings = [None, None]
+        g.field = []
         if self.mode == CTF:
             bp = ring_blueprint()
             for k in (0, 1):
@@ -2272,6 +2284,20 @@ class Duel:
                 o.world = (0, 0, int(RING_Z) if k else -int(RING_Z))
                 self.rings[k] = o
                 self.marks.append(o)
+            self.rocks = []         # the field (build 224): fixed in the world, solid
+            bps = field.blueprints()
+            for rk in self.field:
+                bp = bps[rk.shape]
+                o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
+                o.rgb = ROCK_RGB
+                o.rock_r = rk.r
+                o.rock_fill = rk.size != field.SMALL
+                if rk.design == field.SPLINTER:
+                    o.box = solid_box(bp)   # long: a box, not a sphere, to bump into
+                self.rocks.append((rk, o))
+                g.objs.append(o)
+            g.field = [o for _, o in self.rocks]
+            self._place_rocks(g)
         if GUARDED[self.mode] and not STATIONED[self.mode]:
             st = g.types.get("CORIOLIS") or g.types.get("DODO")
             if st is not None:
@@ -2306,6 +2332,19 @@ class Duel:
             g.objs.append(o)
         self._place_marks(g)
         self._place_convoy(g)
+
+    def _place_rocks(self, g, f=None):
+        """The rocks where they are in the world, turned by the match's time: all of them,
+        or (f, a frame number) those whose turn it is, a few a frame (whole numbers)."""
+        rocks = self.rocks
+        t = self.mtime
+        i = 0 if f is None else f % MARK_FRAMES
+        step = 1 if f is None else MARK_FRAMES
+        n = len(rocks)
+        while i < n:
+            rk, o = rocks[i]
+            g.place_i(o, rk.x, rk.y, rk.z, rk.axes_at(t))
+            i += step
 
     def _place_marks(self, g):
         for o in self.marks:
@@ -2496,6 +2535,16 @@ class Duel:
         self.rows = self._rows(ck)
         return c
 
+    def flag_lamp(self):
+        """Capture Flag's lamp on the cockpit (build 225): the colour of the flag we carry
+        (the other team's), False while we carry none; None in the other modes (no lamp)."""
+        if self.mode != CTF:
+            return None
+        for k in (0, 1):
+            if self.carrier[k] == self.slot:
+                return TEAM_RGB[k]
+        return False
+
     def hud_rows(self):
         """The line along the top as cockpit.draw_net_line draws it (build 163: gauges and
         rectangle digits, no text, which costs ~4-12 ms a call on the badge): a tuple of
@@ -2563,6 +2612,7 @@ class Duel:
             g.net = None
             g.rules.manual_ecm = g.rules.hardcore   # practice's own again
             g.laser_rgb = None
+            g.field = []
             g.objs[:] = [o for o in g.objs if o.kind not in _NET_KINDS
                          and getattr(o, "net_id", 0) == 0]
         for p in self.roster.values():
@@ -2634,10 +2684,11 @@ class Duel:
             mo = self.incoming[key]
             if mo.dead:
                 del self.incoming[key]
-                if not mo.ecmed:
+                if not mo.ecmed and not mo.rocked:
                     self.last_by = key[0]
                     self.last_by_t = 0.0
-                self._gone(key[1], GONE_ECM if mo.ecmed else GONE_HIT, key[0])
+                self._gone(key[1], GONE_ECM if mo.ecmed else (GONE_ROCK if mo.rocked else GONE_HIT),
+                           key[0])
         for n in (list(self.ghosts) if self.ghosts else ()):    # our copies that reached them, or ran out
             if self.ghosts[n].dead:
                 del self.ghosts[n]
@@ -2828,6 +2879,8 @@ class Duel:
         f = g.frame             # (whole numbers: a float a frame is garbage on the badge)
         if f % MARK_FRAMES == 0:        # the world's turning drifts them a little: put back
             self._place_marks(g)
+        if self.rocks:                  # and the rocks, a few each frame (build 224)
+            self._place_rocks(g, f)
         c = self.convoy
         if c is not None and not c.dead:
             back = c not in g.objs and self.hp > 0

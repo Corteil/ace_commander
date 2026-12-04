@@ -102,8 +102,18 @@ def _scanner(ctx, g):
         by = SC_Y - z * SC_RY // R
         h = int(o.y) * STICK // R
         h = STICK if h > STICK else (-4 if h < -4 else h)
+        rk = ck.radar_kind(o)
+        if rk == "rock":            # Capture Flag's rocks: a dim dot (build 224)
+            ctx.rgb(*ck.ROCK_RADAR).rectangle(bx - 1, by - h - 1, 2, 2).fill()
+            continue
         ctx.rgb(*_blip_colour(o))
         _stalk(ctx, bx, by, h, 3)
+        if rk == "ring":            # and its rings: a hollow square (build 225)
+            y = by - h
+            ctx.rectangle(bx - 3, y - 3, 7, 1).fill()
+            ctx.rectangle(bx - 3, y + 3, 7, 1).fill()
+            ctx.rectangle(bx - 3, y - 2, 1, 5).fill()
+            ctx.rectangle(bx + 3, y - 2, 1, 5).fill()
     sp = g.space
     if sp is not None:
         st = sp.station
@@ -184,6 +194,9 @@ def draw_dashboard(ctx, g):
     sp = g.space
     _lamp(ctx, S_X, S_Y, "S", sp is not None and sp.safe, ck.GREEN)
     _lamp(ctx, E_X, E_Y, "E", g.ecm_t > 0, ECM_RGB)
+    lamp = ck.flag_lamp(g)
+    if lamp is not None:        # Capture Flag: F, lit in the colour of the flag you carry (build 225)
+        _lamp(ctx, E_X + 16, E_Y, "F", bool(lamp), lamp or ck.DIM)
     _scanner(ctx, g)
 
 

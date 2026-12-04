@@ -125,8 +125,14 @@ def _scanner(ctx, ck, g, L):
         bx = x * rx / R
         by = SC_Y - z * SC_RY / R
         h = max(-5.0, min(float(STALK), o.y * STALK / R))
+        rk = ck.radar_kind(o)
+        if rk == "rock":            # Capture Flag's rocks: a dim dot (build 224)
+            ctx.rgb(*ck.ROCK_RADAR).rectangle(bx - 0.8, by - h - 0.8, 1.6, 1.6).fill()
+            continue
         ctx.rgb(*blip_colour(ck, o))
         _stalk(ctx, bx, by, h, 2.4)
+        if rk == "ring":            # and its rings: a hollow square (build 225)
+            _hollow(ctx, bx, by - h, 5.0)
     sp = g.space
     if sp is not None:
         st = sp.station
@@ -172,6 +178,15 @@ def altitude(ck, g):
         d = math.sqrt(sp.px * sp.px + sp.py * sp.py + sp.pz * sp.pz) - sp.pr
         f, rgb = d / (ALT_FULL * sp.pr), ck.CYAN
     return (0.0 if f < 0 else 1.0 if f > 1 else f), rgb
+
+
+def _hollow(ctx, x, y, s):
+    """A hollow square s across, centred on (x, y)."""
+    h = s / 2.0
+    ctx.rectangle(x - h, y - h, s, 0.8).fill()
+    ctx.rectangle(x - h, y + h - 0.8, s, 0.8).fill()
+    ctx.rectangle(x - h, y - h, 0.8, s).fill()
+    ctx.rectangle(x + h - 0.8, y - h, 0.8, s).fill()
 
 
 def _lamp(ctx, ck, x, y, letter, on, rgb):
@@ -227,6 +242,9 @@ def draw_dashboard(ctx, ck, g, L, stick=(0.0, 0.0)):
     (sx, sy), (ex, ey) = L.lamps
     _lamp(ctx, ck, sx, sy, "S", sp is not None and sp.safe, ck.GREEN)
     _lamp(ctx, ck, ex, ey, "E", g.ecm_t > 0, ECM_RGB)
+    lamp = ck.flag_lamp(g)
+    if lamp is not None:        # Capture Flag: F, lit in the colour of the flag you carry (build 225)
+        _lamp(ctx, ck, sx - 14, sy, "F", bool(lamp), lamp or ck.DIM)
     _scanner(ctx, ck, g, L)
     t = ck.compass_target(g)
     if t is not None:
