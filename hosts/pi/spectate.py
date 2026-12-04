@@ -135,6 +135,7 @@ class Seen:
         self.flags = 0
         self.pose_t = 99.0          # seconds since the last pose
         self.last_seq = None
+        self.shots = None           # the last pose's shot count (0-7, build 220)
         self.kills = 0
         self.deaths = 0
 
@@ -284,6 +285,7 @@ class Spectator:
         for p in self.roster.values():
             p.kills = p.deaths = 0
             p.last_seq = None
+            p.shots = None
         self.game_tally = tally.Tally(mode)
         self.round_results = self.game_results = None
         self.game_so_far = {}
@@ -512,6 +514,10 @@ class Spectator:
         p.m[:] = new
         p.speed, p.flags = r[5], r[6]
         p.pose_t = 0.0
+        n = (r[6] & netplay.SHOTS) >> netplay.SHOT_SHIFT     # the shots since the last pose
+        if p.shots is not None and self.tally is not None and not self.result:
+            self.tally.shots(p.slot, (n - p.shots) & 7)
+        p.shots = n
         if p.dead and not was_dead:
             self.booms.append([p.pos[0], p.pos[1], p.pos[2], 0.0, BOOM_SHIP])
             # (a duel sends KILLED and the host's STATE since build 182, like every mode)

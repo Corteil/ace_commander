@@ -38,7 +38,8 @@ GUARD_R = 3000.0            # a pirate destroyed this near the convoy or station
 NPC_CREDIT = 3.0            # a pirate's killer: whoever hit it last, this long before
 SHOT_ON = 0.07              # seconds a pulse laser shot shows as FIRING (game.py: beam = 0.07;
                             # every multiplayer ship has the pulse laser): firing / SHOT_ON is
-                            # the shots, near enough (poses come SEND_HZ 15 a second)
+                            # the shots, near enough (poses come SEND_HZ 15 a second). Since
+                            # build 220 the poses count each shot, and the time isn't used
 SHARP_SHOTS = 20            # shots to count for SHARPSHOOTER
 SPRAY_SHOTS = 20            # and for SPRAY AND PRAY (the most missed shots; build 213) and
                             # CAN'T HIT A BARN DOOR (the worst accuracy; build 214)
@@ -72,7 +73,7 @@ class Stat:
     FIELDS = ("kills", "deaths", "crashes", "pirate_deaths", "slow_deaths", "team_kills",
               "hits", "taken", "firing", "fired", "missile_hits", "missiles_taken", "ecm",
               "pirates", "guard", "takes", "captures", "alive", "longest", "points",
-              "defended", "minutes", "flown")
+              "defended", "minutes", "flown", "lasers", "counted")
 
     def __init__(self, slot, name, team=0):
         self.slot = slot
@@ -90,8 +91,9 @@ class Stat:
         return self.flown / self.alive if self.alive > 0 else 0.0
 
     def shots(self):
-        """Laser shots fired, worked out from the time the pose showed FIRING (SHOT_ON)."""
-        return self.firing / SHOT_ON
+        """Laser shots fired: counted by the poses (build 220), or else worked out from the
+        time the pose showed FIRING (SHOT_ON)."""
+        return self.lasers if self.counted else self.firing / SHOT_ON
 
     def misses(self):
         """Shots that hit nothing: the time spent firing and the accuracy together (build 213,
@@ -268,6 +270,13 @@ class Tally:
                 st = self.stats.get(was)
                 if st is not None and team_new[st.team] > team_old[st.team]:
                     st.captures += 1
+
+    def shots(self, slot, n):
+        """A pose from slot: n laser shots since its last one (build 220: the pose's count)."""
+        st = self.stats.get(slot)
+        if st is not None:
+            st.lasers += n
+            st.counted += 1
 
     def tick(self, dt, alive, firing, speeds=None):
         """Each frame: alive / firing, sets of slots; speeds, slot -> pose speed."""

@@ -197,6 +197,15 @@ a, b = t.stats[0], t.stats[1]
 check("shots worked out from the firing time", abs(a.shots() - 40) < 0.5, a.shots())
 check("accuracy: hits for each shot", abs(a.accuracy() - 0.75) < 0.01 and b.accuracy() < 0.15,
       (a.accuracy(), b.accuracy()))
+t.shots(0, 3)
+t.shots(0, 0)
+t.shots(0, 7)                               # (build 220: the poses' count, not the time)
+check("shots counted by the poses win over the firing time", a.shots() == 10 and a.counted == 3,
+      (a.shots(), a.counted))
+a.lasers = a.counted = 0                    # (the rest of these use the firing time)
+g2 = tally.Tally(duel.FFA)
+g2.add(t)
+check("a counted player's shots add up into the game", g2.stats[1].shots() == b.shots())
 keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
 sharp = all("SHARPSHOOTER" in l.award_names() for k in range(50)
             for l in t.results(random.Random(k)) if l.name == "ANN")

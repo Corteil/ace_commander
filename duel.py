@@ -2441,7 +2441,8 @@ class Duel:
             if self.send_t < 0:
                 self.send_t = 0.0
             self.seq = (self.seq + 1) & 0xFFFF
-            flags = (netplay.DEAD if g.over else 0) | (netplay.FIRING if g.beam > 0 else 0)
+            flags = ((netplay.DEAD if g.over else 0) | (netplay.FIRING if g.beam > 0 else 0)
+                     | ((g.shots_fired & 7) << netplay.SHOT_SHIFT))   # (the shots: build 220)
             netplay.pack_pose(self.buf, self.slot, self.seq, g.world_pose(), g.speed, flags)
             if not self.is_server:      # a server has no ship to show
                 self.link.send(self.buf)

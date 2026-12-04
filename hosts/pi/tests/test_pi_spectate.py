@@ -200,6 +200,29 @@ M.fly(5)
 check("ctf: two rings in team colours", [(k, rgb) for k, _, rgb in M.s.marks()]
       == [("ring", duel.TEAM_RGB[0]), ("ring", duel.TEAM_RGB[1])])
 
+# ---- the laser shots counted (build 220): bits 2-4 of each pose's flags --------------
+M = Match(duel.FFA, 2, seed=7)
+M.fly(5)
+g1 = M.g[1]
+before = g1.shots_fired
+dropped = [0]
+for i in range(int(4.0 / DT)):
+    for d_, g_ in zip(M.d, M.g):
+        g_.step(DT, 0.0, 0.0, -1.0, g_ is g1, False)
+        d_.flight_step(g_, DT)
+    if 30 <= i < 36:            # a few of BEN's poses lost on the way to the spectator
+        keep = [(h_, m_) for h_, m_ in M.slink.inbox if not (m_[2] == 1 and h_ == M.d[1].link.id)]
+        dropped[0] += len(M.slink.inbox) - len(keep)
+        M.slink.inbox[:] = keep
+    M.s.step(DT)
+M.fly(3)
+st = M.s.tally.stats[1]
+fired = g1.shots_fired - before
+check("shots: the game counts each shot", fired > 10, fired)
+check("shots: the spectator counts every one, a few lost poses too", st.counted and st.lasers == fired
+      and st.shots() == fired and dropped[0] > 0, (st.lasers, fired, dropped[0]))
+check("shots: none for the one not firing", M.s.tally.stats[0].lasers == 0)
+
 if fails:
     print("FAILED: %d" % len(fails))
     raise SystemExit(1)

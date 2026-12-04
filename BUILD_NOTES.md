@@ -2621,3 +2621,12 @@ what is now `ace.py` (renamed in build 50).
    - Tests: test_multiplayer (the switch, host and guest, co-op, the HOSTING line), test_net_espnow
      and test_pi_relay (the new version). PC only; duel.py, ace.py and net_espnow.py compile with
      the badge's mpy-cross 1.28.
+   **Build 220** (2026-12-04, Brian: the shot counter "in flags"): `Game.shots_fired` counts each
+   laser shot (each time the laser's period starts, a beam laser too), never reset. Each pose
+   carries it & 7 in bits 2-4 of its flags byte (`netplay.SHOT_SHIFT`, `SHOTS`; the packet stays
+   32 bytes). The spectator takes the difference from the last pose it heard, wrapping at 8,
+   so a few lost poses lose nothing (7 shots is about half a second), and gives it to the tally
+   (`Tally.shots`; `Stat.lasers`, `counted`). `Stat.shots()` is the counted shots when there are
+   any, else the old firing-time estimate. So SHARPSHOOTER, SPRAY AND PRAY and CAN'T HIT A BARN
+   DOOR use real shots. Under build 219's envelope 0xA4. Tests: test_pi_spectate (the count, with
+   lost poses), test_pi_tally. PC only; game.py, duel.py and netplay.py compile with mpy-cross 1.28.

@@ -103,13 +103,18 @@ Elite rating (0-9) and their awards (a 32-bit mask: 18 awards since build 214). 
 
 - **The server** shows the whole table (kill table, K/D, ratings, awards per player) over its
   views after each round and at the game's end, until the next round or the lobby.
-- **Each player** (badge, Pi, Tufty, CardputerZero) shows their own line on the round's
-  result screen: "RATING: DANGEROUS", "KILLS 3  DEATHS 1", then their awards one at a time.
-  At the game's end the same for the whole game.
+- **Each player** (badge, Pi, Tufty, CardputerZero): a YOUR RESULTS page after the game's
+  final end screen (Brian, 2026-12-04): "RATING: DANGEROUS", the score, then each award with
+  its reason, until a button is pressed, then the lobby. Only for the whole game (a round's end
+  shows kills, deaths and the nemesis, build 217).
 - **Tunes:** a short original victory tune for the winners and a defeat tune for the rest,
-  on every device that has sound (badge I2S, the Pi, the Tufty's buzzer), when the result
-  shows. Square-wave notes through `sfx.py` / `i2s_sound.Synth` (a tune = a list of notes and
+  on every device that has sound (badge I2S, the Pi, the Tufty's buzzer), on the game over
+  screen (Brian, 2026-12-04: the final end screen, not the results page). Square-wave notes through `sfx.py` / `i2s_sound.Synth` (a tune = a list of notes and
   lengths). Our own melodies, a few seconds long; a draw plays the defeat tune's softer cousin.
+
+**The laser shots, counted (Brian, 2026-12-04; build 220):** bits 2-4 of the pose's flags byte
+count each player's laser shots (wrapping at 8), so the server's accuracy awards use real shots,
+not the time spent firing. The packet stays 32 bytes.
 
 **Friendly fire, switchable (Brian, 2026-12-04):** a FRIENDLY FIRE line, ON / OFF (OFF by default,
 as today), on the HOSTING page of the server and of a badge or Pi host, in every mode with
