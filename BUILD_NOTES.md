@@ -3019,3 +3019,6 @@ what is now `ace.py` (renamed in build 50).
      unchanged; the wide layout as the Shipyard's. Left / right on the SHIP line still steps.
      The turning ship is `cockpit.spin_ship` now (was docked.py's), so practice doesn't load
      the docked screens. Render: tests/render_lobby.py writes ship_picker(_wide).png.
+   **Build 241** (2026-12-04, Brian: "in the lobby, the players names should line up"):
+   every device tag's box is two letters wide (`cockpit.dev_tag`), so the names after B / T
+   line up with those after P4 / CZ / P5, on the badges' lobby and the server's.

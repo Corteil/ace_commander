@@ -235,8 +235,9 @@ TAG_RGB = (0.85, 0.85, 0.85)
 
 def dev_tag(ctx, tag, x, y, size=9):
     """A device's tag (duel.DEV_TAGS: B, T, P4, CZ, P5; build 238): its letters in black on a
-    light box, its left edge at x, centred on y. Returns how wide it is."""
-    w = int(len(tag) * size * 0.62) + 4
+    light box, its left edge at x, centred on y. Returns how wide it is: the same for every
+    tag (two letters' width), so the names after them line up (Brian, build 241)."""
+    w = int(2 * size * 0.62) + 4
     h = size + 2
     ctx.rgb(*TAG_RGB).rectangle(x, y - h // 2, w, h).fill()
     text(ctx, tag, x + w // 2, y, size, (0, 0, 0))
