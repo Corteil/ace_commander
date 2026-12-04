@@ -80,6 +80,7 @@ EDGE_IN = 100           # a streak or speck this far from the middle (pixels) is
 EDGE_OUT = 140
 REPEAT_WAIT = 0.45      # seconds a market button is held before it starts repeating
 REPEAT_EVERY = 0.09     # then once every this many seconds
+MRESULTS_FOR = 15.0     # seconds YOUR RESULTS shows after a server's game, if no button (build 221)
 
 # Flight buttons (letters as printed on the badge)
 BTN_SPEED_UP = "F"
@@ -463,6 +464,9 @@ class AceCommander(PLATFORM.App):
         # asks each player on joining and after GAME OVER. mp_name None: the commander's
         self.mp_name = None
         self.pl_asked = None             # the party host we asked about (asked once a game)
+        self.mr = None                   # YOUR RESULTS (build 221): what the server sent us,
+        self.mr_t = 0.0                  # how long it shows still, and whether a party's game
+        self.mr_party = False            # (the next players are asked for after it)
         self.mp_colour = 0
         self.mp_laser = 255              # duel.LASER_STANDARD
         self.pl_sel = 0                  # the PLAYER page's line
@@ -747,6 +751,14 @@ class AceCommander(PLATFORM.App):
             self._update_practice(cancel, confirm)
         elif self.mode == "duel":
             self._update_duel(dt, cancel, confirm)
+        elif self.mode == "mresults":       # YOUR RESULTS (build 221): a button, or the time
+            self.duel.lobby_step(dt)        # (heard in the lobby meanwhile)
+            self.mr_t -= dt
+            if confirm or cancel or self.mr_t <= 0:
+                self.mode = "duel"
+                if self.mr_party:           # a party's game: the next players, who?
+                    self.pl_asked = None
+                    self._ask_player()
         elif self.mode == "player":
             if self.duel is not None:
                 self.duel.lobby_step(dt)    # still heard in the lobby meanwhile
@@ -852,13 +864,19 @@ class AceCommander(PLATFORM.App):
                     self._mp_launch()   # a station's defender: back by the launch tunnel
             if self.duel.ended is not None:     # the other player left (Brian): the game ends,
                 party_over = self.duel.party_game and self.duel.final and self.duel.result
+                results = self.duel.results if self.duel.final and self.duel.result else None
                 self.duel.stop(self.game)       # back to the lobby, which says why
                 self.dueling = False
                 self.paused = False
                 self.fsub = None
                 self.d_sel = 0
                 self.mode = "duel"
-                if party_over:              # a party's game is over: the next players, who?
+                if results is not None:     # a server's game: YOUR RESULTS first (build 221)
+                    self.mr = results
+                    self.mr_t = MRESULTS_FOR
+                    self.mr_party = party_over
+                    self.mode = "mresults"
+                elif party_over:            # a party's game is over: the next players, who?
                     self.pl_asked = None
                     self._ask_player()
             elif self.mode != "flight" and self.mode != "mlaunch":  # we left the flight: practice's again
@@ -1041,6 +1059,8 @@ class AceCommander(PLATFORM.App):
                     d.set_growing(not d.growing)
                 elif row == "rounds":
                     d.step_rounds(step)
+                elif row == "ff":
+                    d.set_ff(not d.ff_on)
                 elif row == "party":        # PARTY (build 183): on, the host is asked too
                     d.set_party(not d.party_on)
                     if d.party_on:
@@ -1246,7 +1266,10 @@ class AceCommander(PLATFORM.App):
         rows.append("time")             # TIME, LIVES, ROUNDS: every mode (Brian, build 182)
         if dm.STATIONED[d.mode]:        # growing waves
             rows.append("waves")
-        return rows + ["lives", "rounds", "party"]
+        rows += ["lives", "rounds"]
+        if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
+            rows.append("ff")
+        return rows + ["party"]
 
     def _draw_party(self, ctx, d, top, step=14):
         """Who is in the game hosted or joined: a line each, in their colour (their
@@ -1266,6 +1289,29 @@ class AceCommander(PLATFORM.App):
             else:
                 rgb = cockpit.ship_rgb(colour)
             text(ctx, name[:18], 0, top + i * step, 11 if step >= 14 else 10, rgb)
+
+    def _draw_mresults(self, ctx):
+        """YOUR RESULTS (build 221, Brian): after a server's game, the rating, score, kills
+        and deaths and the awards it sent this player (RESULTS), until a button or MRESULTS_FOR."""
+        from . import awards
+        ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+        text = cockpit.text
+        kills, deaths, rating, score, mask = self.mr
+        text(ctx, "YOUR RESULTS", 0, -72, 16, cockpit.WHITE)
+        rank = commander.RANKS[min(rating, len(commander.RANKS) - 1)][0]
+        text(ctx, rank, 0, -48, 18 if len(rank) <= 11 else 15, cockpit.YELLOW)
+        text(ctx, "SCORE %d   KILLS %d  DEATHS %d" % (score, kills, deaths), 0, -28, 11, cockpit.GREY)
+        won = awards.of_mask(mask)[:2]
+        y = -4
+        for a in won:
+            name = awards.NAMES[a] if a < len(awards.NAMES) else "AWARD %d" % a
+            text(ctx, name, 0, y, 14 if len(name) <= 16 else 12, cockpit.GREEN)
+            if a < len(awards.WHY):
+                text(ctx, awards.WHY[a], 0, y + 15, 10, cockpit.GREY)
+            y += 34
+        if not won:
+            text(ctx, "NO AWARDS THIS TIME", 0, y + 8, 12, cockpit.GREY)
+        text(ctx, "C: LOBBY (%d)" % max(1, int(self.mr_t + 0.99)), 0, 80, 12, cockpit.GREY)
 
     def _draw_duel(self, ctx):
         from . import duel as dm
@@ -1352,6 +1398,8 @@ class AceCommander(PLATFORM.App):
                     v = "ROUNDS: " + dm.rounds_name(d.rounds)
                 elif row == "party":
                     v = "PARTY: " + ("ON" if d.party_on else "OFF")
+                elif row == "ff":
+                    v = "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
                 else:
                     v = "LIVES: " + (str(d.lives) if d.lives else "UNLIMITED")
                 on = row == sel
@@ -4022,6 +4070,8 @@ class AceCommander(PLATFORM.App):
             self._draw_practice(ctx)
         elif self.mode == "duel":
             self._draw_duel(ctx)
+        elif self.mode == "mresults":
+            self._draw_mresults(ctx)
         elif self.mode == "player":
             self._draw_player(ctx)
         elif self.mode == "docked":

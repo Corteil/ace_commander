@@ -183,6 +183,12 @@ check("results (build 208): the game's kept after it ends, the winner first",
 check("results: numbers as the server shows them, colours kept", [l.number for l in gr] == [1, 2]
       and all(len(l.rgb) == 3 for l in gr), [(l.number, l.rgb) for l in gr])
 check("results: everyone has an award", all(l.awards for l in gr), [l.award_names() for l in gr])
+by_slot = dict((l.slot, l) for l in gr)
+check("RESULTS (build 221): each badge has its own line from the server",
+      all(d_.results == (by_slot[d_.slot].kills, by_slot[d_.slot].deaths, by_slot[d_.slot].rating,
+                         by_slot[d_.slot].points, by_slot[d_.slot].mask()) for d_ in T.d),
+      [(d_.slot, d_.results) for d_ in T.d])
+check("RESULTS: sent only once a game", T.srv.results_sent and T.srv.duel.results_t <= 0)
 
 # ---- the countdown (COUNTDOWN 3 s): held at the start, numbers on screen, then GO -----------
 duel.COUNTDOWN = 3.0

@@ -19,7 +19,8 @@ Modes (MODE_NAMES; Brian, 2026-11-25):
   DUEL           two players: a match is won by the last one with lives left (LIVES 1
                  by default: one kill), or FFA_WIN kills, or the most kills at TIME.
   FREE FOR ALL   everyone against everyone, FFA_WIN kills wins.
-  TEAMS          red against blue, TEAM_WIN kills wins; no friendly fire.
+  TEAMS          red against blue, TEAM_WIN kills wins; friendly fire only if the host
+                 turns it on (FRIENDLY FIRE, build 219: in every mode with team-mates).
   CAPTURE FLAG   each team has a ring, RING_Z either side of the middle. Fly
                  through the other team's ring to take its flag (the ring goes
                  grey), then back through your own to score; CTF_WIN wins. A
@@ -91,6 +92,8 @@ STATE_PKT = 12              # the host's: match, result, time x10, scores, team 
 STATE_FMT = "<2sBBBH" + "h" * MAX_SLOTS + "hhBBBBB" + "B" * MAX_SLOTS + "B"
 # (match, result, time, a score per slot, team scores, flags, convoy, docked, shield, matches
 # won per slot (by team in [0], [1]), FINAL: the last match, then the lobby)
+RESULTS_PKT = 14            # a server's results for one player, at the game's end (build 221):
+RESULTS_FMT = "<2sBBBBBhI"  # slot, kills, deaths, Elite rating 0-9, score, awards (awards.py mask)
 NPCS_PKT = 13               # the host's ships: count, then NPC_FMT each
 NPCS_HEAD = "<2sBB"
 NPC_FMT = "<BBBBhhhhhhhhh"  # id, type (game.PIRATES), flags, speed, x y z / 8, nose, roof x 16384
@@ -169,6 +172,7 @@ DEFEND_COLOUR = 1
 SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1))
 RANDOM_TEAMS = 16           # in the team set-up byte
 SERVED = 64                 # and: a server's game (build 184), in every HELLO and START
+FRIENDLY_FIRE = 128         # and FRIENDLY FIRE (build 219, the host's): team-mates can be hit
 PARTY = 32                  # and PARTY (build 183, the host's): every player is asked for a name,
                             # ship colour and laser colour on joining, and again after GAME OVER
 UNKNOWN = 2                 # a team not known yet (RANDOM, before the start)
@@ -493,6 +497,8 @@ class Duel:
         self.random_teams = False   # and PICK: RANDOM
         self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
         self.party_game = False     # the game started (or being joined) is a party one
+        self.ff_on = False      # FRIENDLY FIRE (build 219, the host's choice; off as before)
+        self.ff_game = False    # the game started (or being joined) has it
         self.wants_launch = False   # destroyed, penalty served: ace shows the launch tunnel
         self.is_server = False  # hosting with no ship (hosts/pi/server.py; never on a badge)
         self.hslot = 0          # the host's slot in a game: always 0
@@ -509,6 +515,11 @@ class Duel:
         self.hello_t = 0.0
         self.start_t = 0.0      # host: how long START is still repeated
         self.start_gap = 0.0
+        self.results_out = []   # a server: the RESULTS packets it is repeating (build 221)
+        self.results_t = 0.0
+        self.results_gap = 0.0
+        self.results = None     # ours from the server at the game's end: (kills, deaths,
+                                # rating, score, awards mask), for the YOUR RESULTS page
         self.buf = bytearray(netplay.SIZE)     # made once: no garbage per packet
         self.hello = bytearray(struct.calcsize(FMT))
         self.pkt = bytearray(struct.calcsize(MISSILE_FMT))     # combat packets, made once
@@ -749,12 +760,14 @@ class Duel:
 
     def teamopt(self):
         return ((self.sides_i & 15) | (RANDOM_TEAMS if self.random_teams else 0)
-                | (PARTY if self.party_on else 0) | (SERVED if self.is_server else 0))
+                | (PARTY if self.party_on else 0) | (SERVED if self.is_server else 0)
+                | (FRIENDLY_FIRE if self.ff_on else 0))
 
     def _take_teamopt(self, b):
         self.sides_i = (b & 15) if (b & 15) < len(SIDES_CHOICES) else 0
         self.random_teams = bool(b & RANDOM_TEAMS)
         self.party_game = bool(b & PARTY)   # (our own PARTY, for hosting, is left alone)
+        self.ff_game = bool(b & FRIENDLY_FIRE)  # (and our own FRIENDLY FIRE)
 
     def host_party(self):
         """Joining: the host we asked is having a party (ask us who we are)."""
@@ -765,6 +778,15 @@ class Duel:
         """The HOSTING page's PARTY line (Brian, build 183)."""
         self.party_on = bool(on)
         self.hello_t = 0.0
+
+    def set_ff(self, on):
+        """The HOSTING page's FRIENDLY FIRE line (build 219): team-mates' ships are targets."""
+        self.ff_on = bool(on)
+        self.hello_t = 0.0
+
+    def friendly_fire(self):
+        """The game being flown lets team-mates hit each other."""
+        return self.ff_game
 
     def step_sides(self, step):
         self.sides_i = (self.sides_i + step) % len(SIDES_CHOICES)
@@ -1048,6 +1070,7 @@ class Duel:
         self.start_ids = tuple(p.id for p in self.guests)
         self.teams = self.lobby_teams(final=True)     # (RANDOM: drawn now)
         self.party_game = self.party_on
+        self.ff_game = self.ff_on
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -1271,6 +1294,11 @@ class Duel:
             n = MAX_SLOTS
             self._set_state(v[2], v[3], v[4] / 10.0, v[5:5 + n], v[5 + n:7 + n], v[7 + n:9 + n],
                             v[9 + n], v[10 + n], v[11 + n], v[12 + n:12 + 2 * n], v[12 + 2 * n])
+        elif (kind == RESULTS_PKT and p.slot == self.hslot and self.served
+              and len(msg) >= struct.calcsize(RESULTS_FMT)):
+            v = struct.unpack_from(RESULTS_FMT, msg, 0)
+            if v[2] == self.slot:       # ours (each player's own packet)
+                self.results = v[3:8]
         elif kind == NPCS_PKT and p.slot == self.hslot:
             self._hear_npcs(msg)
         elif self.hosting() and kind == NPC_HIT_PKT and len(msg) >= struct.calcsize(NPC_HIT_FMT):
@@ -1753,6 +1781,7 @@ class Duel:
         self.game_deaths = 0
         self.killed_by = {}     # slot -> times that player destroyed us this game
         self.last_killer = NOBODY
+        self.results = None     # (the server's RESULTS come at the game's end: build 221)
 
     def _tally_kill(self, victim, by):
         """Our own counts: a kill when we destroyed another player (a team-mate isn't one), a
@@ -1799,6 +1828,18 @@ class Duel:
             out += (("NEMESIS: %s (%d)" % (n[0], n[1]), 12, n[2]),)
         return out
 
+    def send_results(self, rows):
+        """A server, at the game's end (build 221): each player's results, one packet each,
+        repeated for START_FOR. rows: (slot, kills, deaths, rating, score, awards mask)."""
+        out = []
+        for slot, kills, deaths, rating, score, mask in rows:
+            out.append(struct.pack(RESULTS_FMT, netplay.MAGIC, RESULTS_PKT, slot & 0xFF,
+                                   min(255, max(0, kills)), min(255, max(0, deaths)), rating & 0xFF,
+                                   max(-32768, min(32767, score)), mask & 0xFFFFFFFF))
+        self.results_out = out
+        self.results_t = START_FOR
+        self.results_gap = 0.0
+
     def _side(self, k):
         """(name, plural) of team k as the end screens say it (build 215): RED TEAM, BLUE
         TEAM; DEFENDERS and PIRATES (co-op) or RAIDERS (a raid)."""
@@ -1840,6 +1881,21 @@ class Duel:
             other = min(self.wins[0], self.wins[1])
             return "%d ROUND%s TO %d" % (n, "" if n == 1 else "S", other)
         return "%d OF %d ROUNDS" % (n, max(self.rounds, self.match + 1))
+
+    def outcome(self):
+        """The game (after its last round) for us: 1 won (us, or our team or side), 0 drawn,
+        -1 lost (build 222: which tune)."""
+        w = self.wins
+        if self._win_keys() == "slot":
+            slots = list(self._slots())
+            best = max(w[s] for s in slots) if slots else 0
+            top = [s for s in slots if w[s] == best]
+            if len(top) != 1:
+                return 0
+            return 1 if top[0] == self.slot else -1
+        if w[0] == w[1]:
+            return 0
+        return 1 if (0 if w[0] > w[1] else 1) == self.team_of(self.slot) else -1
 
     def final_text(self):
         """The game's result in one line, said afterwards (the lobby's notice, so "WON"):
@@ -1912,6 +1968,10 @@ class Duel:
         if result and not self.result:
             self.result_t = FINAL_FOR if self.final else RESULT_FOR
             say = None          # the result's own screen says it
+            if self.final and g is not None and not self.is_server:     # GAME OVER: a tune
+                o = self.outcome()                                      # (build 222)
+                g.sounds.append("win" if o > 0 else ("lose" if o < 0 else "draw"))  # (past sfx's
+                # four a frame: the last kill's explosion comes in the same frame)
         self.result = result
         self.scores = list(scores)
         self.team = list(team)
@@ -2380,6 +2440,7 @@ class Duel:
         self.round = 1
         self.flying = False
         self.start_t = 0.0
+        self.results_t = 0.0
         self.roster = {}
         self.by_id = {}
         self._match_reset()
@@ -2414,6 +2475,13 @@ class Duel:
             if self.start_gap <= 0:
                 self.start_gap = START_EVERY
                 self._send_start()
+        if self.results_t > 0:          # a server: RESULTS again, as START
+            self.results_t -= dt
+            self.results_gap -= dt
+            if self.results_gap <= 0:
+                self.results_gap = START_EVERY
+                for pkt in self.results_out:
+                    self.link.send(pkt)
         self.hello_t -= dt
         if self.hello_t <= 0:           # now and then, so the lobby knows we are busy
             self.hello_t = FLY_HELLO_EVERY
@@ -2425,7 +2493,8 @@ class Duel:
             if self.send_t < 0:
                 self.send_t = 0.0
             self.seq = (self.seq + 1) & 0xFFFF
-            flags = (netplay.DEAD if g.over else 0) | (netplay.FIRING if g.beam > 0 else 0)
+            flags = ((netplay.DEAD if g.over else 0) | (netplay.FIRING if g.beam > 0 else 0)
+                     | ((g.shots_fired & 7) << netplay.SHOT_SHIFT))   # (the shots: build 220)
             netplay.pack_pose(self.buf, self.slot, self.seq, g.world_pose(), g.speed, flags)
             if not self.is_server:      # a server has no ship to show
                 self.link.send(self.buf)
@@ -2688,8 +2757,8 @@ class Duel:
             s.net_slot = p.slot
             s.rgb = self._rgb(p.slot)
             s.beam_rgb = _laser_rgb(getattr(p, "laser", LASER_STANDARD))
-            s.friend = (TEAMED[self.mode] and self.team_of(p.slot) == self.team_of(self.slot)) \
-                or COOPED[self.mode]
+            s.friend = ((TEAMED[self.mode] and self.team_of(p.slot) == self.team_of(self.slot))
+                        or COOPED[self.mode]) and not self.ff_game    # (FRIENDLY FIRE: a target)
         if s not in g.objs:
             g.objs.append(s)
             new = True

@@ -219,6 +219,60 @@ M.g[3]._hurt(1000.0)
 M.fly(3)
 check("teams: a teammate's kill scores nothing", M.d[0].team == [1, 0])
 
+# ---- FRIENDLY FIRE (build 219): the host's switch, sent in teamopt bit 128 ------------
+M = Match(duel.TEAMS, 4, seed=3, setup=lambda h: h.set_ff(True))
+M.fly(5)
+check("ff: every player's game has it", all(d_.friendly_fire() for d_ in M.d),
+      str([d_.friendly_fire() for d_ in M.d]))
+a_sees = {o.label: o for o in kind(M.g[0], "player")}
+b_sees = {o.label: o for o in kind(M.g[1], "player")}
+check("ff: the team-mate isn't a friend (for host and guest)", not a_sees["CAT"].friend
+      and not b_sees["DAN"].friend and a_sees["CAT"].rgb == duel.TEAM_RGB[0])
+mate = a_sees["CAT"]
+before = M.g[2].hull + M.g[2].shield
+M.g[0].set_anchor(wpos(M.g[2])[0], 0.0, wpos(M.g[2])[2] - 600.0, duel.spawn_pose(duel.TEAMS, 0)[3])
+M.fly(2)
+check("ff: the team-mate can be locked", M.g[0]._pick(5.0) is mate)
+M.fly(3, {0: (0.0, 0.0, -1.0, True, False)})
+M.fly(2)
+check("ff: ANN's laser hurts CAT", M.g[2].hull + M.g[2].shield < before)
+M.d[0].set_ff(False)
+check("ff: off again in the lobby's settings, not in the game flying",
+      not M.d[0].teamopt() & duel.FRIENDLY_FIRE and M.d[0].friendly_fire())
+M = Match(duel.COOP, 2, seed=5, setup=lambda h: h.set_ff(True))
+M.fly(5)
+check("ff coop: the other player is a target, the convoy still a friend",
+      not kind(M.g[0], "player")[0].friend and kind(M.g[0], "convoy")[0].friend)
+M = Match(duel.TEAMS, 2, seed=3)
+check("ff: off by default", not any(d_.friendly_fire() for d_ in M.d))
+
+# ---- GAME OVER tunes (build 222): the winner "win", the rest "lose"; a team's side too ---
+def one_life(h):
+    h.rounds = 1
+    h.lives = 1
+
+
+M = Match(duel.FFA, 3, seed=8, setup=one_life)
+M.fly(3)
+for g_ in M.g:
+    g_.sounds[:] = []
+for v in (1, 2):
+    M.d[v].last_by, M.d[v].last_by_t = 0, 0.0
+    M.g[v]._hurt(1000.0)
+    M.fly(3)
+check("tunes: the game's over", all(d_.final and d_.result for d_ in M.d), str([d_.result for d_ in M.d]))
+check("tunes: ANN's game plays win, the others lose",
+      ["win" in g_.sounds for g_ in M.g] == [True, False, False]
+      and ["lose" in g_.sounds for g_ in M.g] == [False, True, True], str([g_.sounds for g_ in M.g]))
+check("tunes: and once", sum(g_.sounds.count("win") + g_.sounds.count("lose") for g_ in M.g) == 3)
+M = Match(duel.TEAMS, 2, seed=9)
+M.d[1].wins = [0, 3] + [0] * (duel.MAX_SLOTS - 2)
+M.d[0].wins = list(M.d[1].wins)
+check("tunes: by team: BLUE won, BEN (blue) wins, ANN (red) loses",
+      M.d[1].outcome() == 1 and M.d[0].outcome() == -1)
+M.d[0].wins = M.d[1].wins = [2, 2] + [0] * (duel.MAX_SLOTS - 2)
+check("tunes: level: a draw", M.d[0].outcome() == 0 and M.d[1].outcome() == 0)
+
 # ---- capture the flag ----------------------------------------------------------------
 M = Match(duel.CTF, 2, seed=4)
 M.fly(5)
@@ -985,7 +1039,8 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has twelve lines (PARTY last)", len(a._host_rows(a.duel)) == 12
+check("app: station raid has thirteen lines (FRIENDLY FIRE, then PARTY last)", len(a._host_rows(a.duel)) == 13
+      and a._host_rows(a.duel)[-2] == "ff"
       and a._host_rows(a.duel)[-1] == "party", str(a._host_rows(a.duel)))
 c = bs.CountCtx()
 a.draw(c)
@@ -997,6 +1052,37 @@ a.draw(c)
 texts = [t[0] for t in c.texts]
 check("app: down at LIVES, the list has scrolled", "< LIVES: UNLIMITED >" in texts and "STATION RAID" not in texts,
       str(texts))
+a.d_row = 11
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("app: the FRIENDLY FIRE line", "< FRIENDLY FIRE: OFF >" in texts, str(texts))
+bs.tick(a, fresh=["RIGHT"])
+check("app: right turns it on", a.duel.ff_on and a.duel.teamopt() & duel.FRIENDLY_FIRE)
+# YOUR RESULTS (build 221): a server's game over, its RESULTS heard: the page, then the lobby
+d = a.duel
+a.dueling = True
+d.final, d.result, d.ended = True, 11, "ANN WON"
+d.results = (3, 1, 6, 42, (1 << 0) | (1 << 5))      # GRIM REAPER, SHARPSHOOTER
+bs.tick(a)
+check("app: after a server's game, YOUR RESULTS", a.mode == "mresults" and not a.dueling, a.mode)
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("app: rating, score, kills, deaths and both awards with why", "YOUR RESULTS" in texts
+      and "DANGEROUS" in texts and "SCORE 42   KILLS 3  DEATHS 1" in texts and "GRIM REAPER" in texts
+      and "the most kills" in texts and "SHARPSHOOTER" in texts and "the best laser accuracy" in texts,
+      str(texts))
+bs.tick(a, fresh=["CONFIRM"])
+check("app: C goes on to the lobby", a.mode == "duel", a.mode)
+a.mode, a.mr_t = "mresults", 0.05
+bs.tick(a)
+bs.tick(a)
+check("app: or by itself after MRESULTS_FOR", a.mode == "duel", a.mode)
+a.dueling = True
+d.final, d.result, d.ended, d.results = True, 11, "ANN WON", None
+bs.tick(a)
+check("app: no RESULTS (a badge's game): straight to the lobby", a.mode == "duel", a.mode)
 a._to_title()
 
 # ---- packet sizes: the NPCS packet fits ESP-NOW's 250 bytes --------------------------------

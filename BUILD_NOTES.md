@@ -2607,3 +2607,54 @@ what is now `ace.py` (renamed in build 50).
    or the server), and there's none in the co-op modes (CONVOY CO-OP, STATION CO-OP; the raids
    are player against player). The server's tables leave the NEMESIS column out when nobody has
    one. Tests: test_multiplayer, test_pi_tally. PC only.
+   **Build 219** (2026-12-04, Build B begins, `plans/MULTIPLAYER_EXTRAS.md` section 2): the
+   envelope goes to **0xA4** (`net_espnow.VERSION`, `hosts/pi/envelope.VERSION`), so a badge,
+   Pi or Tufty not updated shows UPDATE REQUIRED, and replays recorded before can't be played.
+   Build B's later steps (RESULTS, the tunes, a shot counter) go under the same version.
+   - **FRIENDLY FIRE** (Brian, 2026-12-04): a HOSTING line, ON / OFF (OFF by default, as before),
+     in every mode with team-mates (TEAMS, CAPTURE FLAG, the convoy and station modes), on the
+     badge's and Pi's HOSTING page and the server's SETUP page. Sent as bit 128 of the team
+     set-up byte (`duel.FRIENDLY_FIRE`, in HELLO and START). `Duel.ff_on` is the host's setting,
+     `ff_game` the game being flown (`friendly_fire()`). With it ON a team-mate's ship isn't
+     `friend`, so it can be locked and hit like anyone else's; the convoy and station stay
+     friends. A team kill still scores nothing (the server's tally gives TRAITOR, -10).
+   - Tests: test_multiplayer (the switch, host and guest, co-op, the HOSTING line), test_net_espnow
+     and test_pi_relay (the new version). PC only; duel.py, ace.py and net_espnow.py compile with
+     the badge's mpy-cross 1.28.
+   **Build 220** (2026-12-04, Brian: the shot counter "in flags"): `Game.shots_fired` counts each
+   laser shot (each time the laser's period starts, a beam laser too), never reset. Each pose
+   carries it & 7 in bits 2-4 of its flags byte (`netplay.SHOT_SHIFT`, `SHOTS`; the packet stays
+   32 bytes). The spectator takes the difference from the last pose it heard, wrapping at 8,
+   so a few lost poses lose nothing (7 shots is about half a second), and gives it to the tally
+   (`Tally.shots`; `Stat.lasers`, `counted`). `Stat.shots()` is the counted shots when there are
+   any, else the old firing-time estimate. So SHARPSHOOTER, SPRAY AND PRAY and CAN'T HIT A BARN
+   DOOR use real shots. Under build 219's envelope 0xA4. Tests: test_pi_spectate (the count, with
+   lost poses), test_pi_tally. PC only; game.py, duel.py and netplay.py compile with mpy-cross 1.28.
+   **Build 221** (2026-12-04, Brian: the player's results on "own page after" the game over
+   screen): **RESULTS** (`duel.RESULTS_PKT` 14, `RESULTS_FMT`, 13 bytes): at a server game's end
+   the server (`hosts/pi/server.py`) sends each player its own line from the spectator's
+   `game_results` once: slot, kills, deaths, Elite rating 0-9, score and the awards as a 32-bit
+   mask (`Duel.send_results`, repeated for START_FOR as START is). Each player keeps its own
+   (`Duel.results`, cleared when a game starts); only from its server (`served`, the host's slot).
+   - **YOUR RESULTS** (`ace._draw_mresults`, mode "mresults"): when the game over screen ends
+     (FINAL_FOR), a player that heard its RESULTS gets a page first: the rating (the rank's name),
+     SCORE / KILLS / DEATHS, then each award (at most 2) with its reason, until C or F, or
+     `MRESULTS_FOR` (15 s); then the lobby (a party's game then asks for the next players). A
+     game hosted by a badge or a player's Pi has no results: straight to the lobby, as before.
+     The same page on the badge, the Pi and the Tufty (the 240 canvas).
+   - `awards.py` (new, imports nothing, only the page imports it): the award names and reasons,
+     moved out of `hosts/pi/tally.py` (which keeps `AWARD_NAMES` / `AWARD_WHY` as names for them),
+     so the players' games can name the mask's awards. Keep the order; add at the end.
+   - Tests: test_pi_server (each badge gets its own line, sent once), test_multiplayer (the page,
+     C, the time, none without RESULTS). PC only; duel.py, ace.py and awards.py compile with
+     mpy-cross 1.28. Under build 219's envelope 0xA4.
+   **Build 222** (2026-12-04, Brian: "tune plays at the game over screen"): three tunes, our own
+   melodies, in `sfx.TUNES` (added to Elite's sounds too, which have none): "win" (C major, up
+   the chord to a high finish, 2.9 s), "lose" (A minor, a slow walk down, 3.3 s) and "draw" (the
+   same walk, quieter, turning back up, 2.5 s); a melody and a bass line, so the Tufty's
+   one-voice buzzer plays the melody. When the last round's result comes (`_set_state`, the game
+   over screen), each player's game plays one by `Duel.outcome()`: 1 we (or our team, or the
+   defenders in co-op) won the most rounds, 0 drawn, -1 lost. Not on the server. Every game,
+   badge-hosted too. test_sound allows the tunes 4 s (the effects 2 s). Tests: test_multiplayer
+   (who plays which, once; by team; a draw), test_sound. Heard only on a PC (rendered with
+   `i2s_sound.Synth.render`); not on the badge's I2S amp or the Tufty's buzzer yet.

@@ -10,7 +10,7 @@ badge) and read back. No radio here: a transport (ESP-NOW, UDP) only moves bytes
    18  3h  nose x, y, z times 16384
    24  3h  roof x, y, z times 16384 (side = roof x nose, made on arrival)
    30  B   speed (Elite units, 0-255)
-   31  B   flags (FIRING, ...)
+   31  B   flags (FIRING, DEAD, and in bits 2-4 the laser shots fired, wrapping at 8)
 """
 import struct
 
@@ -20,6 +20,8 @@ SIZE = 32
 FMT = "<2sBBHiiihhhhhhBB"
 FIRING = 1          # flags: lasers on this frame
 DEAD = 2            # flags: blown up
+SHOT_SHIFT = 2      # flags: bits 2-4 count the laser shots fired (Game.shots_fired & 7; build
+SHOTS = 7 << SHOT_SHIFT     # 220), so the server knows each shot, not only the time firing
 
 
 def newer(seq, last):

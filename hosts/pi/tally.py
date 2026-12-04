@@ -16,6 +16,7 @@ _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 _PKG = os.path.basename(_REPO)
 duel = importlib.import_module(_PKG + ".duel")
 commander = importlib.import_module(_PKG + ".commander")
+awards = importlib.import_module(_PKG + ".awards")
 
 # the match score (plans/MULTIPLAYER_EXTRAS.md; tuned after playing)
 PTS_KILL = 10               # a player destroyed
@@ -38,7 +39,8 @@ GUARD_R = 3000.0            # a pirate destroyed this near the convoy or station
 NPC_CREDIT = 3.0            # a pirate's killer: whoever hit it last, this long before
 SHOT_ON = 0.07              # seconds a pulse laser shot shows as FIRING (game.py: beam = 0.07;
                             # every multiplayer ship has the pulse laser): firing / SHOT_ON is
-                            # the shots, near enough (poses come SEND_HZ 15 a second)
+                            # the shots, near enough (poses come SEND_HZ 15 a second). Since
+                            # build 220 the poses count each shot, and the time isn't used
 SHARP_SHOTS = 20            # shots to count for SHARPSHOOTER
 SPRAY_SHOTS = 20            # and for SPRAY AND PRAY (the most missed shots; build 213) and
                             # CAN'T HIT A BARN DOOR (the worst accuracy; build 214)
@@ -53,17 +55,8 @@ SPEED_K = 1.0               # world units a second for each unit of pose speed (
 GRIM_REAPER, SITTING_DUCK, CANNON_FODDER, MISSILE_MAGNET, ECM_WIZARD, SHARPSHOOTER, SPRAY, \
     SURVIVOR, KAMIKAZE, PIRATE_HUNTER, FLAG_RUNNER, GUARDIAN, TRAITOR, GHOST, \
     MOSTLY_HARMLESS, SLOTH, MARATHON, BARN_DOOR = range(18)
-AWARD_NAMES = ("GRIM REAPER", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET", "ECM WIZARD",
-               "SHARPSHOOTER", "SPRAY AND PRAY", "SURVIVOR", "KAMIKAZE", "PIRATE HUNTER",
-               "FLAG RUNNER", "GUARDIAN", "TRAITOR", "GHOST", "MOSTLY HARMLESS", "SLOTH",
-               "MARATHON RUNNER", "CAN'T HIT A BARN DOOR")
-AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
-             "the most missiles taken", "the most missiles beaten by ECM",
-             "the best laser accuracy", "the most shots missed",
-             "the longest life", "the most crashes", "the most pirates destroyed",
-             "the most flags captured", "the most pirates stopped near the convoy",
-             "destroyed a team-mate", "no hits taken", "the fewest kills",
-             "the slowest flying", "the furthest flown", "the worst laser accuracy")
+AWARD_NAMES = awards.NAMES      # (build 221: in awards.py, which the players' games read too)
+AWARD_WHY = awards.WHY
 
 
 class Stat:
@@ -72,7 +65,7 @@ class Stat:
     FIELDS = ("kills", "deaths", "crashes", "pirate_deaths", "slow_deaths", "team_kills",
               "hits", "taken", "firing", "fired", "missile_hits", "missiles_taken", "ecm",
               "pirates", "guard", "takes", "captures", "alive", "longest", "points",
-              "defended", "minutes", "flown")
+              "defended", "minutes", "flown", "lasers", "counted")
 
     def __init__(self, slot, name, team=0):
         self.slot = slot
@@ -90,8 +83,9 @@ class Stat:
         return self.flown / self.alive if self.alive > 0 else 0.0
 
     def shots(self):
-        """Laser shots fired, worked out from the time the pose showed FIRING (SHOT_ON)."""
-        return self.firing / SHOT_ON
+        """Laser shots fired: counted by the poses (build 220), or else worked out from the
+        time the pose showed FIRING (SHOT_ON)."""
+        return self.lasers if self.counted else self.firing / SHOT_ON
 
     def misses(self):
         """Shots that hit nothing: the time spent firing and the accuracy together (build 213,
@@ -268,6 +262,13 @@ class Tally:
                 st = self.stats.get(was)
                 if st is not None and team_new[st.team] > team_old[st.team]:
                     st.captures += 1
+
+    def shots(self, slot, n):
+        """A pose from slot: n laser shots since its last one (build 220: the pose's count)."""
+        st = self.stats.get(slot)
+        if st is not None:
+            st.lasers += n
+            st.counted += 1
 
     def tick(self, dt, alive, firing, speeds=None):
         """Each frame: alive / firing, sets of slots; speeds, slot -> pose speed."""

@@ -706,6 +706,7 @@ class Game:
         self.k16 = SPEED_K * 16 * 0.04     # (Game.step sets it each frame)
         self.set_level(level)
         self.god = False    # a cheat: hits flash but do no damage
+        self.shots_fired = 0    # laser shots, never reset (multiplayer sends & 7: build 220)
         self.sounds = []    # sounds asked for this frame (sfx.py's names), which ace.py plays
         self.docking = "C"  # how docking works: see set_docking
         self.view = 0               # 0 front, 1 rear, 2 left, 3 right (Elite's VIEW)
@@ -2484,6 +2485,7 @@ class Game:
             self.beam = max(self.beam, 0.1)     # a steady beam while fire is held
         if fire and not self.hot and self.cool <= 0:
             self.cool = self.laser_period
+            self.shots_fired += 1   # (sent in the pose for the server's count: build 220)
             self.beam = 0.07
             self.heat += self.laser_heat
             self.sfx("laser")
