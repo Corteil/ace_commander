@@ -266,15 +266,19 @@ db.last_by, db.last_by_t = 0, 0.0
 gb._hurt(1000.0)
 frames(3)
 lines = [l[0] for l in db.over_lines()]
-check("round 3, the last: GAME OVER, ANN WON 2-1", db.final and da.final and "GAME OVER" in lines
-      and "ANN WON 2-1" in lines and any(l.startswith("LOBBY IN") for l in lines), str(lines))
+check("round 3, the last: GAME OVER, ANN WINS THE GAME, 2 OF 3 ROUNDS (build 215)", db.final
+      and da.final and lines[:4] == ["ANN WINS THE ROUND", "GAME OVER", "ANN WINS THE GAME", "2 OF 3 ROUNDS"]
+      and lines[4].startswith("LOBBY IN"), str(lines))
+lines_a = [l[0] for l in da.over_lines()]
+check("the winner's: YOU WIN (not WINS)", lines_a[:3] == ["YOU WIN THE ROUND", "GAME OVER",
+                                                          "YOU WIN THE GAME"], str(lines_a))
 frames(int(duel.FINAL_FOR / DT) + 5)
-check("game over: both games end, the lobby to say who won", da.ended == "YOU WON 2-1"
-      and db.ended == "ANN WON 2-1", "%s / %s" % (da.ended, db.ended))
+check("game over: both games end, the lobby to say who won", da.ended == "YOU WON, 2 OF 3 ROUNDS"
+      and db.ended == "ANN WON, 2 OF 3 ROUNDS", "%s / %s" % (da.ended, db.ended))
 da.stop(ga)
 db.stop(gb)
 check("game over: back in the lobby, saying so", da.role == duel.LOBBY and db.role == duel.LOBBY
-      and db.notice == "ANN WON 2-1")
+      and db.notice == "ANN WON, 2 OF 3 ROUNDS")
 
 # ---- TIME (build 182): a free-for-all-style duel with no lives ends at TIME, most kills wins
 air, da, ga, db, gb = pair()

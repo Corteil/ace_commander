@@ -126,5 +126,7 @@ def title_for(spec, final):
     """The panel's title: the round's, or the game's at the end."""
     if final:
         return "GAME OVER: FINAL RESULTS"
+    if spec.rounds == 1:                # a one-round game: no "round 1 of 1" (build 215)
+        return "RESULTS"
     of = (" OF %d" % spec.rounds) if spec.rounds else ""
     return "ROUND %d%s RESULTS" % (spec.match + 1, of)

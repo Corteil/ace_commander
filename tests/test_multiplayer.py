@@ -1058,10 +1058,13 @@ check("rounds 1: the first match is the last, both know", M.d[0].final and M.d[1
 M.d[1].last_by, M.d[1].last_by_t = 0, 0.0
 M.g[1]._hurt(1000.0)
 M.fly(4)
-check("rounds 1: GAME OVER on the result screen", "GAME OVER" in [l[0] for l in M.d[1].over_lines()])
+lines = [l[0] for l in M.d[1].over_lines()]
+check("rounds 1: who won and GAME OVER, no round 1 of 1 (build 215)", lines[:3] == ["ANN WINS",
+      "YOUR KILLS 0", "GAME OVER"] and lines[3].startswith("LOBBY IN")
+      and not any("ROUND" in l for l in lines), str(lines))
 M.fly(int(duel.FINAL_FOR / DT) + 5)
-check("rounds 1: then the game ends for both (the lobby)", M.d[0].ended == "YOU WON 1-0"
-      and M.d[1].ended == "ANN WON 1-0", "%s / %s" % (M.d[0].ended, M.d[1].ended))
+check("rounds 1: then the game ends for both (the lobby)", M.d[0].ended == "YOU WON"
+      and M.d[1].ended == "ANN WON", "%s / %s" % (M.d[0].ended, M.d[1].ended))
 
 print()
 # ---- whole-number maths (build 163) ---------------------------------------------------------

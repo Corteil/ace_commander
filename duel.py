@@ -1741,25 +1741,56 @@ class Duel:
         """Matches won are kept by slot (DUEL, FREE FOR ALL) or by team ([0], [1])."""
         return "slot" if self.mode == FFA or self.mode == DUEL else "team"
 
-    def final_text(self):
-        """The game's result in one line (the lobby's notice after the last match)."""
+    def _side(self, k):
+        """(name, plural) of team k as the end screens say it (build 215): RED TEAM, BLUE
+        TEAM; DEFENDERS and PIRATES (co-op) or RAIDERS (a raid)."""
+        if GUARDED[self.mode] and not TEAMED[self.mode]:
+            return ("DEFENDERS" if k == 0 else "PIRATES"), True
+        if RAIDED[self.mode]:
+            return ("DEFENDERS" if k == 0 else "RAIDERS"), True
+        return TEAM_NAMES[k] + " TEAM", False
+
+    def _who(self, slot):
+        """(name, plural) of a player: YOU (which takes "win" as a plural does) or their name."""
+        return ("YOU", True) if slot == self.slot else (self._name(slot), False)
+
+    def _game_won(self):
+        """The game's result after the last round: (who, plural, rounds) with who None for a
+        draw; rounds the winner's rounds won (a draw: each top one's)."""
         w = self.wins
         if self._win_keys() == "slot":
             slots = sorted(self._slots())
-            best = max(w[s] for s in slots)
+            best = max(w[s] for s in slots) if slots else 0
             top = [s for s in slots if w[s] == best]
-            score = "-".join(str(w[s]) for s in sorted(slots, key=lambda s: -w[s]))
             if len(top) != 1:
-                return "GAME DRAWN " + score
-            return "%s WON %s" % ("YOU" if top[0] == self.slot else self._name(top[0]), score)
+                return None, False, best
+            who, plural = self._who(top[0])
+            return who, plural, best
         if w[0] == w[1]:
-            return "GAME DRAWN %d-%d" % (w[0], w[1])
+            return None, False, w[0]
         k = 0 if w[0] > w[1] else 1
-        if GUARDED[self.mode] and not TEAMED[self.mode]:
-            who = "DEFENDERS" if k == 0 else "PIRATES"
-        else:
-            who = team_label(self.mode, k) if RAIDED[self.mode] else TEAM_NAMES[k]
-        return "%s WON %d-%d" % (who, max(w[0], w[1]), min(w[0], w[1]))
+        who, plural = self._side(k)
+        return who, plural, w[k]
+
+    def _rounds_line(self):
+        """The game's rounds as said under its winner (build 215: "1-0-0-0" wasn't clear):
+        "2 OF 3 ROUNDS", "2 ROUNDS TO 1" (two teams), "1 ROUND EACH" (a draw)."""
+        who, _, n = self._game_won()
+        if who is None:
+            return "%d ROUND%s EACH" % (n, "" if n == 1 else "S")
+        if self._win_keys() == "team":
+            other = min(self.wins[0], self.wins[1])
+            return "%d ROUND%s TO %d" % (n, "" if n == 1 else "S", other)
+        return "%d OF %d ROUNDS" % (n, max(self.rounds, self.match + 1))
+
+    def final_text(self):
+        """The game's result in one line, said afterwards (the lobby's notice, so "WON"):
+        "ANN WON", "RED TEAM WON", "GAME DRAWN"; over more rounds with how many."""
+        who, _, _ = self._game_won()
+        head = "GAME DRAWN" if who is None else who + " WON"
+        if self.rounds == 1:
+            return head
+        return head + ", " + self._rounds_line()
 
     def _set_state(self, match, result, t, scores, team, carrier, hp, docked=None, shield=None,
                    wins=None, final=None):
@@ -2103,23 +2134,34 @@ class Duel:
                 when, last)
 
     def _result_lines(self, ck):
-        r = self.result
-        if self.final:          # the last match: the game's score, then the lobby
-            head = self._match_head(ck)
-            return (head, ("GAME OVER", 14, ck.WHITE), (self.final_text(), 13, ck.YELLOW),
+        """A round's end screen, said as it happens ("WIN", "WINS"; build 215). After the
+        last round: GAME OVER; a one-round game just says who won it."""
+        if self.final and self.rounds != 1:     # the last of several: the round, then the game
+            who, plural, _ = self._game_won()
+            game = "GAME DRAWN" if who is None else who + (" WIN" if plural else " WINS") + " THE GAME"
+            return (self._match_head(ck), ("GAME OVER", 14, ck.WHITE), (game, 13, ck.YELLOW),
+                    (self._rounds_line(), 12, ck.WHITE),
                     ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
+        lines = self._round_lines(ck)
+        if self.final:                          # a one-round game: no "round 1 of 1"
+            return lines + (("GAME OVER", 14, ck.WHITE),
+                            ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
         of = (" OF %d" % self.rounds) if self.rounds else ""
-        nxt = ("ROUND %d%s: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
-               11, ck.GREY)
+        return lines + (("ROUND %d%s: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
+                         11, ck.GREY), ("F: leave game", 12, ck.GREY))
+
+    def _round_lines(self, ck):
+        """Who won the round and how, two lines."""
+        r = self.result
         if r == DRAW:
             return (("DRAW", 22, ck.WHITE), ("TIME UP" if self.time_limit() and
                                              self.mtime >= self.time_limit() else "ALL OUT", 13,
-                                             ck.GREY), nxt, ("F: leave game", 12, ck.GREY))
+                                             ck.GREY))
         if self.mode == FFA or self.mode == DUEL:
             s = r - 10
-            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS", 20, self._rgb(s)),
-                    ("YOUR KILLS %d" % self.scores[self.slot], 13, ck.WHITE), nxt,
-                    ("F: leave game", 12, ck.GREY))
+            who, plural = self._who(s)
+            return ((who + (" WIN" if plural else " WINS"), 20, self._rgb(s)),
+                    ("YOUR KILLS %d" % self.scores[self.slot], 13, ck.WHITE))
         k = r - 1
         if GUARDED[self.mode]:
             if STATIONED[self.mode]:
@@ -2134,24 +2176,24 @@ class Duel:
             mine = self.team_of(self.slot) == k
             return ((head, 18, CONVOY_RGB), ("YOU WIN" if mine else "YOU LOSE", 16,
                                              ck.GREEN if mine else ck.RED),
-                    (why, 12, ck.WHITE), nxt)
-        return ((TEAM_NAMES[k] + " TEAM WINS", 18, TEAM_RGB[k]),
-                ("%d - %d" % (self.team[0], self.team[1]), 16, ck.WHITE), nxt,
-                ("F: leave game", 12, ck.GREY))
+                    (why, 12, ck.WHITE))
+        name, _ = self._side(k)
+        return ((name + " WINS", 18, TEAM_RGB[k]),
+                ("%d - %d" % (self.team[0], self.team[1]), 16, ck.WHITE))
 
     def _match_head(self, ck):
-        """The last match's result in one line (above the game's on the final screen)."""
+        """The last round's result in one line (above the game's on the final screen)."""
         r = self.result
         if r == DRAW:
             return ("ROUND DRAWN", 14, ck.WHITE)
         if r >= 10:
             s = r - 10
-            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS") + " THE ROUND", 12,
-                    self._rgb(s))
+            who, plural = self._who(s)
+            return (who + (" WIN" if plural else " WINS") + " THE ROUND", 12, self._rgb(s))
         k = r - 1
-        return ((team_label(self.mode, k) if TEAMED[self.mode] else (
-            "DEFENDERS" if k == 0 else "PIRATES")) + " WIN THE ROUND", 12,
-            self.team_rgb(k) if TEAMED[self.mode] else CONVOY_RGB)
+        name, plural = self._side(k)
+        return (name + (" WIN" if plural else " WINS") + " THE ROUND", 12,
+                self.team_rgb(k) if TEAMED[self.mode] else CONVOY_RGB)
 
     def _rgb(self, slot):
         """How a slot's ship is drawn: its team's colour, or its owner's paint."""

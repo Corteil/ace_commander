@@ -269,7 +269,7 @@ def score_lines(spec):
         if left is not None:
             line += "  " + ("OUT" if left == 0 else "LIVES %d" % left)
         if by_slot and p.slot is not None and p.slot < duel.MAX_SLOTS and spec.wins[p.slot]:
-            line += "  WON %d" % spec.wins[p.slot]
+            line += "  ROUNDS %d" % spec.wins[p.slot]      # rounds won (build 215: was WON)
         if m == duel.CTF and p.slot in spec.carrier:
             line += "  *FLAG*"
         if p.dead or not p.live():
@@ -281,7 +281,7 @@ def score_lines(spec):
             names = ("DEFENDERS", "PIRATES")
         else:
             names = (duel.team_label(m, 0), duel.team_label(m, 1))
-        out.append(("WON: %s %d  %s %d" % (names[0], spec.wins[0], names[1], spec.wins[1]),
+        out.append(("ROUNDS WON: %s %d  %s %d" % (names[0], spec.wins[0], names[1], spec.wins[1]),
                     cockpit.GREY, 10))
     if duel.GUARDED[m]:
         thing = "STATION" if duel.STATIONED[m] else "CONVOY"

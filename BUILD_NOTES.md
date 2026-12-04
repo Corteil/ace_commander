@@ -2559,3 +2559,22 @@ what is now `ace.py` (renamed in build 50).
    mask's order holds), to the worst laser accuracy, at least `SPRAY_SHOTS` (20) shots. 18
    awards no longer fit Build B's planned 16-bit mask: the plan now says 32 bits. Tests:
    test_pi_tally. PC only.
+   **Build 215** (2026-12-04, Brian, after renders of the end screens: "fix both, if there a
+   single round in a match, no need to display 1 of 1. Also check how win and won are used.
+   Also what does 1-0-0-0 mean it not clear"):
+   - The end screens (badge, Pi, Tufty: `duel._result_lines`) say what happens now: "YOU WIN",
+     "ANN WINS", "RED TEAM WINS", "DEFENDERS WIN"; the lobby's notice afterwards says "WON".
+     The final screen mixed them ("YOU WIN THE ROUND" over "YOU WON 1-0-0-0").
+   - A one-round game: the round's own lines (who won, your kills or the score), GAME OVER, LOBBY
+     IN; no round line. Several rounds: the last round's winner, GAME OVER, "ANN WINS THE GAME",
+     then the rounds in words (`_rounds_line`): "2 OF 3 ROUNDS", "2 ROUNDS TO 1" (teams), "1
+     ROUND EACH" (a draw). "1-0-0-0" was every player's rounds won, in order: gone.
+   - The lobby's notice (`final_text`): "ANN WON", "RED TEAM WON", "GAME DRAWN"; over several
+     rounds "ANN WON, 2 OF 3 ROUNDS". A raid's sides are DEFENDERS / RAIDERS (it said DEFEND /
+     RAID), co-op's DEFENDERS / PIRATES.
+   - The server: a one-round game's round table is titled RESULTS, not ROUND 1 OF 1 RESULTS; the
+     final results darken the whole window first (the views' own lines showed at the edges); the
+     scores pane says ROUNDS n / ROUNDS WON for rounds won (it said WON).
+   - Awards: SHARPSHOOTER never with SPRAY AND PRAY or CAN'T HIT A BARN DOOR on one player
+     (`tally._awards`: it passes to the next, as when they have two).
+   - Tests: test_duel_combat, test_multiplayer, test_pi_server, test_pi_tally. PC only.

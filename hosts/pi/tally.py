@@ -309,7 +309,9 @@ class Tally:
         """slot -> [award numbers]: the awards earned, taken in a random order (Brian: "randomly
         pick badges to be used"), each to the one with the most (ties: picked at random); if
         they already have MAX_AWARDS it passes to the runner-up, and so on down (build 210,
-        Brian); then anyone with none gets the award they came closest to."""
+        Brian), as it does if it would clash with one they have (SHARPSHOOTER never with SPRAY
+        AND PRAY or CAN'T HIT A BARN DOOR, build 215); then anyone with none gets the award they
+        came closest to."""
         rng = rng or random
         sts = [self.stats[s] for s in sorted(self.stats)]
         guarded = duel.GUARDED[self.mode]
@@ -335,6 +337,13 @@ class Tally:
             (BARN_DOOR, lambda s: -s.accuracy(), lambda s: s.shots() >= SPRAY_SHOTS),
         )
         out = {s.slot: [] for s in sts}
+        clash = {SHARPSHOOTER: (SPRAY, BARN_DOOR), SPRAY: (SHARPSHOOTER,),
+                 BARN_DOOR: (SHARPSHOOTER,)}     # never both: the best aim and the worst (build 215)
+
+        def room(s, award):
+            mine = out[s.slot]
+            return len(mine) < MAX_AWARDS and not any(a in mine for a in clash.get(award, ()))
+
         near = {s.slot: [] for s in sts}    # (place, random order, award): the next best
         rules = list(rules)
         rng.shuffle(rules)
@@ -344,7 +353,7 @@ class Tally:
                 continue
             tie = {s.slot: rng.random() for s in who}
             ranked = sorted(who, key=lambda s: (-value(s), tie[s.slot]))
-            winner = next((s for s in ranked if len(out[s.slot]) < MAX_AWARDS), None)
+            winner = next((s for s in ranked if room(s, award)), None)
             if winner is not None:
                 out[winner.slot].append(award)
             for place, s in enumerate(ranked):
