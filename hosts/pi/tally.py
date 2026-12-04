@@ -40,7 +40,8 @@ SHOT_ON = 0.07              # seconds a pulse laser shot shows as FIRING (game.p
                             # every multiplayer ship has the pulse laser): firing / SHOT_ON is
                             # the shots, near enough (poses come SEND_HZ 15 a second)
 SHARP_SHOTS = 20            # shots to count for SHARPSHOOTER
-SPRAY_SHOTS = 20            # and for SPRAY AND PRAY (the most missed shots; build 213)
+SPRAY_SHOTS = 20            # and for SPRAY AND PRAY (the most missed shots; build 213) and
+                            # CAN'T HIT A BARN DOOR (the worst accuracy; build 214)
 FINAL_DELAY = 10.0          # seconds after the last round ends before the full results
 MAX_AWARDS = 2              # awards a player can have (Brian, 2026-12-04: "max 2 per player")
 GHOST_MIN = 30.0            # seconds alive for GHOST
@@ -51,18 +52,18 @@ SPEED_K = 1.0               # world units a second for each unit of pose speed (
 # the awards, in this order (Build B sends them as a mask: keep the order, add at the end)
 GRIM_REAPER, SITTING_DUCK, CANNON_FODDER, MISSILE_MAGNET, ECM_WIZARD, SHARPSHOOTER, SPRAY, \
     SURVIVOR, KAMIKAZE, PIRATE_HUNTER, FLAG_RUNNER, GUARDIAN, TRAITOR, GHOST, \
-    MOSTLY_HARMLESS, SLOTH, MARATHON = range(17)
+    MOSTLY_HARMLESS, SLOTH, MARATHON, BARN_DOOR = range(18)
 AWARD_NAMES = ("GRIM REAPER", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET", "ECM WIZARD",
                "SHARPSHOOTER", "SPRAY AND PRAY", "SURVIVOR", "KAMIKAZE", "PIRATE HUNTER",
                "FLAG RUNNER", "GUARDIAN", "TRAITOR", "GHOST", "MOSTLY HARMLESS", "SLOTH",
-               "MARATHON RUNNER")
+               "MARATHON RUNNER", "CAN'T HIT A BARN DOOR")
 AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
              "the most missiles taken", "the most missiles beaten by ECM",
              "the best laser accuracy", "the most shots missed",
              "the longest life", "the most crashes", "the most pirates destroyed",
              "the most flags captured", "the most pirates stopped near the convoy",
              "destroyed a team-mate", "no hits taken", "the fewest kills",
-             "the slowest flying", "the furthest flown")
+             "the slowest flying", "the furthest flown", "the worst laser accuracy")
 
 
 class Stat:
@@ -331,6 +332,7 @@ class Tally:
             (MOSTLY_HARMLESS, lambda s: -s.kills, lambda s: s.alive > 0),
             (SLOTH, lambda s: -s.mean_speed(), lambda s: s.alive >= SLOTH_MIN),
             (MARATHON, lambda s: s.flown, lambda s: s.flown > 0),
+            (BARN_DOOR, lambda s: -s.accuracy(), lambda s: s.shots() >= SPRAY_SHOTS),
         )
         out = {s.slot: [] for s in sts}
         near = {s.slot: [] for s in sts}    # (place, random order, award): the next best

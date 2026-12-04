@@ -83,6 +83,7 @@ the one they came closest to:
 | ECM WIZARD | The most missiles beaten with ECM |
 | SHARPSHOOTER | The best laser accuracy, hits for each shot (at least 20 shots; build 211) |
 | SPRAY AND PRAY | The most shots missed: time firing and poor accuracy (at least 20 shots; build 213) |
+| CAN'T HIT A BARN DOOR | The worst laser accuracy (at least 20 shots; Brian, build 214) |
 | SURVIVOR | The longest life without being destroyed |
 | KAMIKAZE | The most crashes (rams, the sun, the station) |
 | PIRATE HUNTER | The most pirates destroyed |
@@ -98,7 +99,7 @@ the one they came closest to:
 
 At the end of each round and of the game the server sends **RESULTS**, one packet per
 player (repeated, as START is): their slot, the round or game, kills, deaths, the score, the
-Elite rating (0-8) and their awards (a 16-bit mask). Small: under 20 bytes.
+Elite rating (0-9) and their awards (a 32-bit mask: 18 awards since build 214). Small: under 20 bytes.
 
 - **The server** shows the whole table (kill table, K/D, ratings, awards per player) over its
   views after each round and at the game's end, until the next round or the lobby.

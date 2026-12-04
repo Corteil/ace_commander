@@ -2554,3 +2554,8 @@ what is now `ace.py` (renamed in build 50).
    **Build 213** (2026-12-04, Brian: SPRAY AND PRAY "should have a time element as well"): the
    most missed shots (`Stat.misses`: shots less hits), so firing for long with poor aim beats a
    few wild shots; at least 20 shots. Tests: test_pi_tally. PC only.
+   **Build 214** (2026-12-04, Brian: "for the least accuracy could be can't hit a barn door for
+   trying"): a new award, CAN'T HIT A BARN DOOR (`BARN_DOOR`, the 18th, added at the end so the
+   mask's order holds), to the worst laser accuracy, at least `SPRAY_SHOTS` (20) shots. 18
+   awards no longer fit Build B's planned 16-bit mask: the plan now says 32 bits. Tests:
+   test_pi_tally. PC only.

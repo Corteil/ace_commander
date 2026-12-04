@@ -199,6 +199,11 @@ spray = all("SPRAY AND PRAY" in l.award_names() for k in range(50)
 tally.MAX_AWARDS = keep
 check("SPRAY AND PRAY: firing for long counts, not only the accuracy (build 213)", spray
       and t.stats[0].accuracy() < t.stats[1].accuracy())
+keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
+barn = all("CAN'T HIT A BARN DOOR" in l.award_names() for k in range(50)
+           for l in t.results(random.Random(k)) if l.name == "ANN")
+tally.MAX_AWARDS = keep
+check("CAN'T HIT A BARN DOOR: the worst accuracy (build 214)", barn)
 few = tally.Tally(duel.FFA)
 few.player(0, "ANN")
 few.tick(0.7, {0}, {0})                     # 10 shots, one hit: too few to count
