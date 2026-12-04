@@ -16,7 +16,7 @@ and the NETWORK INFO lines. recv() is read every frame by the game.
 from .espnow_bridge import radio
 from .espnow_bridge.radio import CHANNEL, RXBUF, BROADCAST     # noqa: F401 (the tests read them)
 
-VERSION = 0xA3          # the envelope (hosts/pi/envelope.py, build 175): VERSION, the sender's
+VERSION = 0xA4          # the envelope (hosts/pi/envelope.py, build 175): VERSION, the sender's
 HEAD = 7                # 6-byte player id, the game's packet. The id, not the radio address,
 FRESH_MS = 10000        # says who sent it. Other versions are noted for UPDATE REQUIRED
 

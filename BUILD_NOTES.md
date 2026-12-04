@@ -2607,3 +2607,17 @@ what is now `ace.py` (renamed in build 50).
    or the server), and there's none in the co-op modes (CONVOY CO-OP, STATION CO-OP; the raids
    are player against player). The server's tables leave the NEMESIS column out when nobody has
    one. Tests: test_multiplayer, test_pi_tally. PC only.
+   **Build 219** (2026-12-04, Build B begins, `plans/MULTIPLAYER_EXTRAS.md` section 2): the
+   envelope goes to **0xA4** (`net_espnow.VERSION`, `hosts/pi/envelope.VERSION`), so a badge,
+   Pi or Tufty not updated shows UPDATE REQUIRED, and replays recorded before can't be played.
+   Build B's later steps (RESULTS, the tunes, a shot counter) go under the same version.
+   - **FRIENDLY FIRE** (Brian, 2026-12-04): a HOSTING line, ON / OFF (OFF by default, as before),
+     in every mode with team-mates (TEAMS, CAPTURE FLAG, the convoy and station modes), on the
+     badge's and Pi's HOSTING page and the server's SETUP page. Sent as bit 128 of the team
+     set-up byte (`duel.FRIENDLY_FIRE`, in HELLO and START). `Duel.ff_on` is the host's setting,
+     `ff_game` the game being flown (`friendly_fire()`). With it ON a team-mate's ship isn't
+     `friend`, so it can be locked and hit like anyone else's; the convoy and station stay
+     friends. A team kill still scores nothing (the server's tally gives TRAITOR, -10).
+   - Tests: test_multiplayer (the switch, host and guest, co-op, the HOSTING line), test_net_espnow
+     and test_pi_relay (the new version). PC only; duel.py, ace.py and net_espnow.py compile with
+     the badge's mpy-cross 1.28.

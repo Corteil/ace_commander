@@ -1041,6 +1041,8 @@ class AceCommander(PLATFORM.App):
                     d.set_growing(not d.growing)
                 elif row == "rounds":
                     d.step_rounds(step)
+                elif row == "ff":
+                    d.set_ff(not d.ff_on)
                 elif row == "party":        # PARTY (build 183): on, the host is asked too
                     d.set_party(not d.party_on)
                     if d.party_on:
@@ -1246,7 +1248,10 @@ class AceCommander(PLATFORM.App):
         rows.append("time")             # TIME, LIVES, ROUNDS: every mode (Brian, build 182)
         if dm.STATIONED[d.mode]:        # growing waves
             rows.append("waves")
-        return rows + ["lives", "rounds", "party"]
+        rows += ["lives", "rounds"]
+        if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
+            rows.append("ff")
+        return rows + ["party"]
 
     def _draw_party(self, ctx, d, top, step=14):
         """Who is in the game hosted or joined: a line each, in their colour (their
@@ -1352,6 +1357,8 @@ class AceCommander(PLATFORM.App):
                     v = "ROUNDS: " + dm.rounds_name(d.rounds)
                 elif row == "party":
                     v = "PARTY: " + ("ON" if d.party_on else "OFF")
+                elif row == "ff":
+                    v = "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
                 else:
                     v = "LIVES: " + (str(d.lives) if d.lives else "UNLIMITED")
                 on = row == sel

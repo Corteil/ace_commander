@@ -19,7 +19,8 @@ Modes (MODE_NAMES; Brian, 2026-11-25):
   DUEL           two players: a match is won by the last one with lives left (LIVES 1
                  by default: one kill), or FFA_WIN kills, or the most kills at TIME.
   FREE FOR ALL   everyone against everyone, FFA_WIN kills wins.
-  TEAMS          red against blue, TEAM_WIN kills wins; no friendly fire.
+  TEAMS          red against blue, TEAM_WIN kills wins; friendly fire only if the host
+                 turns it on (FRIENDLY FIRE, build 219: in every mode with team-mates).
   CAPTURE FLAG   each team has a ring, RING_Z either side of the middle. Fly
                  through the other team's ring to take its flag (the ring goes
                  grey), then back through your own to score; CTF_WIN wins. A
@@ -169,6 +170,7 @@ DEFEND_COLOUR = 1
 SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1))
 RANDOM_TEAMS = 16           # in the team set-up byte
 SERVED = 64                 # and: a server's game (build 184), in every HELLO and START
+FRIENDLY_FIRE = 128         # and FRIENDLY FIRE (build 219, the host's): team-mates can be hit
 PARTY = 32                  # and PARTY (build 183, the host's): every player is asked for a name,
                             # ship colour and laser colour on joining, and again after GAME OVER
 UNKNOWN = 2                 # a team not known yet (RANDOM, before the start)
@@ -493,6 +495,8 @@ class Duel:
         self.random_teams = False   # and PICK: RANDOM
         self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
         self.party_game = False     # the game started (or being joined) is a party one
+        self.ff_on = False      # FRIENDLY FIRE (build 219, the host's choice; off as before)
+        self.ff_game = False    # the game started (or being joined) has it
         self.wants_launch = False   # destroyed, penalty served: ace shows the launch tunnel
         self.is_server = False  # hosting with no ship (hosts/pi/server.py; never on a badge)
         self.hslot = 0          # the host's slot in a game: always 0
@@ -749,12 +753,14 @@ class Duel:
 
     def teamopt(self):
         return ((self.sides_i & 15) | (RANDOM_TEAMS if self.random_teams else 0)
-                | (PARTY if self.party_on else 0) | (SERVED if self.is_server else 0))
+                | (PARTY if self.party_on else 0) | (SERVED if self.is_server else 0)
+                | (FRIENDLY_FIRE if self.ff_on else 0))
 
     def _take_teamopt(self, b):
         self.sides_i = (b & 15) if (b & 15) < len(SIDES_CHOICES) else 0
         self.random_teams = bool(b & RANDOM_TEAMS)
         self.party_game = bool(b & PARTY)   # (our own PARTY, for hosting, is left alone)
+        self.ff_game = bool(b & FRIENDLY_FIRE)  # (and our own FRIENDLY FIRE)
 
     def host_party(self):
         """Joining: the host we asked is having a party (ask us who we are)."""
@@ -765,6 +771,15 @@ class Duel:
         """The HOSTING page's PARTY line (Brian, build 183)."""
         self.party_on = bool(on)
         self.hello_t = 0.0
+
+    def set_ff(self, on):
+        """The HOSTING page's FRIENDLY FIRE line (build 219): team-mates' ships are targets."""
+        self.ff_on = bool(on)
+        self.hello_t = 0.0
+
+    def friendly_fire(self):
+        """The game being flown lets team-mates hit each other."""
+        return self.ff_game
 
     def step_sides(self, step):
         self.sides_i = (self.sides_i + step) % len(SIDES_CHOICES)
@@ -1048,6 +1063,7 @@ class Duel:
         self.start_ids = tuple(p.id for p in self.guests)
         self.teams = self.lobby_teams(final=True)     # (RANDOM: drawn now)
         self.party_game = self.party_on
+        self.ff_game = self.ff_on
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -2688,8 +2704,8 @@ class Duel:
             s.net_slot = p.slot
             s.rgb = self._rgb(p.slot)
             s.beam_rgb = _laser_rgb(getattr(p, "laser", LASER_STANDARD))
-            s.friend = (TEAMED[self.mode] and self.team_of(p.slot) == self.team_of(self.slot)) \
-                or COOPED[self.mode]
+            s.friend = ((TEAMED[self.mode] and self.team_of(p.slot) == self.team_of(self.slot))
+                        or COOPED[self.mode]) and not self.ff_game    # (FRIENDLY FIRE: a target)
         if s not in g.objs:
             g.objs.append(s)
             new = True

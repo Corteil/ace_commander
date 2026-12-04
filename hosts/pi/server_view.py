@@ -69,6 +69,8 @@ def row_text(d, row, on=True):
         return "ROUNDS: " + duel.rounds_name(d.rounds)
     if row == "party":
         return "PARTY: " + ("ON" if d.party_on else "OFF")
+    if row == "ff":
+        return "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
     return row.upper()
 
 
@@ -99,6 +101,8 @@ def change(srv, row, step):
         d.step_rounds(step)
     elif row == "party":
         d.set_party(not d.party_on)
+    elif row == "ff":
+        d.set_ff(not d.ff_on)
 
 
 class ServerApp:

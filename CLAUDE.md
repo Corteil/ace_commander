@@ -116,7 +116,7 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   **Build 184:** a SERVER host with no ship (the Pi's spectator, `hosts/pi/server.py` and
   `server_view.py`, run.py --spectate): slot 0 with no ship (`Duel.served`), its players 1-4; per-slot fields are `MAX_SLOTS` long;
   duel.py asks `hosting()` / `hslot` / `seat()`, never "slot 0". A 3 s countdown before every
-  match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3.
+  match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3; 0xA4 since build 219 (Build B: FRIENDLY FIRE, bit 128).
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.
