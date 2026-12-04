@@ -2878,13 +2878,13 @@ what is now `ace.py` (renamed in build 50).
    lines drawn after it about 22 ms more: masking is ruled out. The badge's Python: an empty loop
    step 2 us, a call 11 us, at 240 MHz.
    - `_draw_field` works out each box once (pass 1 keeps the object, its size and middle in
-     `_FOBJ` / `_FVX` / `_FVY`); a rock smaller than `ROCK_WIRE` (`config.rock_wire`, 24 px) on
+     `_FOBJ` / `_FVX` / `_FVY`); a rock smaller than `ROCK_WIRE` (`config.rock_wire`, 40 px, Brian's choice; first 24) on
      screen is a diamond (or a 2 x 2 dot under 3 px), never through `draw_ship`, queued and
      drawn in one path just before the next filled rock (only a fill hides anything) or at the
      end. A rock picked for the fill is drawn in full whatever its size (a big rock far off
      hiding a ring). `FILLS_MAX` is `config.rock_fills`, 1 (was 3). The Pi's `run.load_game`
      sets 0 and 3 (every rock a wireframe, as before), so the CardputerZero has them too.
    - After, on the badge (FILLS_MAX 1): 84-89 ms (from 107-130). With ROCK_WIRE 40: 57-65 ms;
-     60 is no better. Runs vary by 10-20 ms. Not yet decided: 24 or 40 (Brian to look).
+     60 is no better. Runs vary by 10-20 ms. Brian: "use 40".
    - Tests: test_field (far rocks: no draw_ship, 4 lines each; ROCK_WIRE 0: all through
      draw_ship; a small-looking rock hiding a ship still filled). Renders checked.

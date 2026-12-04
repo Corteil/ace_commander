@@ -679,8 +679,8 @@ check("edge: NORMAL field: no edge, no count", ds[1].edge == 0 and not gs[1].ove
 
 # build 233 (the badge's speed): a rock smaller than ROCK_WIRE on screen is a diamond or a dot,
 # drawn without draw_ship, all in one go; one to be filled is still drawn in full
-check("233: the badge's defaults: ROCK_WIRE 24, FILLS_MAX 1",
-      config.rock_wire == 24 and config.rock_fills == 1)
+check("233: the badge's defaults: ROCK_WIRE 40, FILLS_MAX 1",
+      config.rock_wire == 40 and config.rock_fills == 1)
 cockpit.SOLID_SHIPS = False
 g = flight(4)
 g.objs[:] = []

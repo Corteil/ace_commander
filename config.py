@@ -41,7 +41,7 @@ wide = 0                # a screen wider than tall (the CardputerZero): how many
 menu_k = 1             # list menus' lines this many times further apart, fewer of them shown
                         # (they scroll): a small screen with bigger text (the CardputerZero)
 wire_min = 8.0          # ships that look smaller than this (pixels) are drawn as a marker
-rock_wire = 24          # Capture Flag's rocks that look smaller than this (pixels) are drawn as
+rock_wire = 40          # Capture Flag's rocks that look smaller than this (pixels) are drawn as
                         # a diamond or a dot, not a wireframe (build 233: on the badge a rock's
                         # wireframe costs 5-7 ms); 0: as ships (the Pi)
 rock_fills = 1          # rocks filled black a frame at most, the nearest covering something
