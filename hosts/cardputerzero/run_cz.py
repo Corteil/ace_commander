@@ -122,6 +122,7 @@ def find_accel():
 
 pi_run.CONFIG["menu_k"] = MENU_K
 pi_run.CONFIG["device_file"] = os.path.join(HERE, "device.json")    # its own defaults
+pi_run.CONFIG["device_type"] = pi_run.DEV_ZERO      # a CM0, the Pi Zero 2's chip (build 227)
 
 # W/A/S/D as the arrows on menus and screens; the badge buttons they hide (A, D)
 # and C on the keys beside them

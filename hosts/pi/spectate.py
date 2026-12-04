@@ -220,6 +220,7 @@ class Spectator:
         self.match = 0
         self.result = 0
         self.mtime = 0.0
+        self.field_size = 0         # NORMAL or DENSE (build 227: duel.FIELD_NAMES)
         self.field_seed = 0         # Capture Flag's rocks (build 224): the host's seed, and the
         self.field = []             # field made from it (field.Rock each)
         self.scores = [0] * duel.MAX_SLOTS
@@ -276,7 +277,7 @@ class Spectator:
         self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
         self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
-        self.field = field.make(self.field_seed) if mode == duel.CTF else []
+        self.field = field.make(self.field_seed, self.field_size == 1) if mode == duel.CTF else []
         self.served = served
         self.roster = {} if served else {0: host}
         host.slot = 0               # (a server: heard, no ship, so not in the roster)
@@ -441,7 +442,7 @@ class Spectator:
 
     def _hear_hello(self, hid, kind, msg):
         (_, _, role, colour, mode, target, name, ids, pref, opts,
-         teams, opts2, dcol, topt, rounds, laser, _copt, fseed) = struct.unpack_from(duel.FMT, msg, 0)
+         teams, opts2, dcol, topt, rounds, laser, _copt, fseed, dev) = struct.unpack_from(duel.FMT, msg, 0)
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)
@@ -463,6 +464,7 @@ class Spectator:
             p.rounds = rounds
             if not self.flying and self.want in (None, hid):
                 self.field_seed = fseed
+                self.field_size = (dev >> duel.FIELD_SHIFT) & 3
                 self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
@@ -480,6 +482,7 @@ class Spectator:
                 self._drop(p, "LEFT")   # (a JOIN from before START isn't leaving)
         elif hosting_flight and self.want in (None, hid):
             self.field_seed = fseed
+            self.field_size = (dev >> duel.FIELD_SHIFT) & 3     # (a FLYING host says its game's)
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _drop(self, p, word):

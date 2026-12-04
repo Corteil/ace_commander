@@ -55,10 +55,13 @@ def flight(seed):
     return g
 
 
-def ctf(n=2):
+def ctf(n=2, devices=None, dense=False):
     air = Air()
     ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
+    for i, d_ in enumerate(ds):
+        d_.device = devices[i] if devices else duel.DEV_BADGE
     ds[0].host(duel.CTF)
+    ds[0].field_pick = 1 if dense else 0
     for _ in range(8):
         for d_ in ds:
             d_.lobby_step(DT)
@@ -432,6 +435,105 @@ check("radar: rocks and rings shown their own way", kinds == ["ring", "rock"], k
 c = CountCtx()
 cockpit.draw_hud(c, gs[0])
 check("radar: the HUD draws with the field (no error)", len(c.fills) > 0)
+
+# ---- build 227: DENSE (Pi-only games), the device in HELLO, the DEBUG test field ----------
+d1 = field.make(1234, True)
+check("dense: the same field from the same seed", [(r.shape, r.x, r.y, r.z) for r in d1]
+      == [(r.shape, r.x, r.y, r.z) for r in field.make(1234, True)])
+ok_all = True
+for seed in range(0, 65536, 1999):
+    f = field.make(seed, True)
+    behind = [r for r in f if abs(r.z) >= field.BEHIND_FROM]
+    want = field.DENSE_LARGE + field.DENSE_MEDIUM + field.DENSE_SMALL + field.BEHIND_LARGE \
+        + field.BEHIND_MEDIUM + field.BEHIND_SMALL
+    if len(f) != want or sum(r.z < 0 for r in behind) != sum(r.z > 0 for r in behind) \
+            or len(behind) < field.BEHIND_LARGE + field.BEHIND_MEDIUM + field.BEHIND_SMALL:
+        ok_all = False
+    for i, a in enumerate(f):
+        if not field._clear(a.x, a.y, a.z, a.far):
+            ok_all = False
+        for b in f[i + 1:]:
+            if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) < a.far + b.far + field.GAP:
+                ok_all = False
+check("dense: every seed: 61 rocks, as many behind each ring, the tubes open, none touching", ok_all)
+starts = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m)[:3] for t in (0, 1) for m in range(4)]
+check("dense: the starts and the rings clear of every rock",
+      all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in starts + rings for r in d1))
+blk = True
+for seed in (5, 777, 31337):
+    f = field.make(seed, True)
+    for ax, ay in rim[::2]:
+        for bx, by in rim[::2]:
+            if not _blocked(f, (ax, ay, -duel.RING_Z), (bx, by, duel.RING_Z), 0.0):
+                blk = False
+check("dense: the blocker still blocks the line between the rings", blk)
+
+PI, BADGE, ZERO = duel.DEV_PC, duel.DEV_BADGE, duel.DEV_ZERO
+ds, gs = ctf(2, [PI, PI], dense=True)
+check("device: heard in HELLO", ds[0].guests[0].device == PI if ds[0].guests else
+      all(p.device == PI for p in ds[0].players.values()))
+check("dense: two Pis: DENSE, in START, the same 61 rocks in both games",
+      ds[0].field_size == 1 and ds[1].field_size == 1 and len(gs[0].field) == 61
+      and [(rk.x, rk.z) for rk, _ in ds[0].rocks] == [(rk.x, rk.z) for rk, _ in ds[1].rocks])
+fly(ds, gs, 5)
+check("dense: rocks don't count against MAX_OBJECTS", gs[0].n_objs() < game.MAX_OBJECTS)
+ds, gs = ctf(2, [PI, BADGE], dense=True)
+check("dense: a badge in the game: NORMAL (24 rocks), the line says so",
+      ds[0].field_size == 0 and len(gs[1].field) == 24, ds[0].field_size)
+ds, gs = ctf(2, [PI, ZERO], dense=True)
+check("dense: a Pi Zero 2 class in the game: NORMAL until measured", ds[0].field_size == 0)
+air = Air()
+hb = duel.Duel(Link(air, bytes([2, 0, 0, 0, 8, 1])), "BADGE", 1)
+hb.host(duel.CTF)
+check("dense: no FIELD line when a badge hosts", not hb.can_dense())
+hp = duel.Duel(Link(air, bytes([2, 0, 0, 0, 8, 2])), "PI", 2)
+hp.device = PI
+hp.host(duel.CTF)
+hp.step_field(1)
+check("dense: a Pi hosting alone: FIELD: DENSE", hp.can_dense() and hp.field_text() == "FIELD: DENSE")
+hp.guests.append(duel.Player(b"\x02\x00\x00\x00\x08\x03"))
+check("dense: a badge joins: FIELD: NOT ALL PIS (and NORMAL if started)",
+      hp.field_text() == "FIELD: NOT ALL PIS" and hp.field_now() == 0)
+hp.is_server = True
+hp.guests[0].device = PI
+check("dense: a server (no ship) with Pis: DENSE", hp.field_now() == 1)
+hp.set_mode(duel.DUEL)
+check("dense: only in Capture Flag", hp.field_now() == 0 and not hp.can_dense())
+sys.path.insert(0, os.path.join(REPO, "hosts", "pi"))
+import run as pi_run
+mf = os.path.join(HERE, "_model.tmp")
+for model, want in (("Raspberry Pi 5 Model B Rev 1.0", PI), ("Raspberry Pi Zero 2 W Rev 1.0", ZERO),
+                    ("Raspberry Pi 3 Model B Plus Rev 1.3", ZERO)):
+    with open(mf, "w") as f_:
+        f_.write(model + "\0")
+    check("device: the Pi host reads its model: " + model, pi_run.device_type(mf) == want)
+os.remove(mf)
+check("device: a computer (no model file) is DEV_PC", pi_run.device_type("/nonexistent") == PI)
+
+app = ace_commander.AceCommander()
+app.game = None
+app._start_flight(False)
+g = app.game
+n0 = g.n_objs()
+app._debug("TEST FIELD: OFF")
+check("test field: NORMAL round a practice flight", app.tfield_kind == 1 and len(g.field) == 24
+      and g.anchor is not None and g.n_objs() == n0 + 2, (len(g.field), g.n_objs(), n0))
+for _ in range(30):
+    bs.tick(app)
+c = CountCtx()
+app.draw(c)
+check("test field: flies and draws", app.tfield_f > 0 and len(c.fills) > 0)
+app._debug("TEST FIELD: NORMAL")
+check("test field: DENSE", app.tfield_kind == 2 and len(g.field) == 61)
+app._debug("TEST FIELD: DENSE")
+check("test field: OFF: rocks, rings and anchor gone", app.tfield is None and not g.field
+      and g.anchor is None and not any(o.rock_r for o in g.objs))
+app._debug("TEST FIELD: OFF")
+app._start_flight(False)
+check("test field: gone with a new flight", app.tfield is None and not app.game.field)
+app.dueling = True
+check("test field: not offered in a multiplayer game", not app._cheat_ok("TEST FIELD", True))
+app.dueling = False
 
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)

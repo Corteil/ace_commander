@@ -1177,7 +1177,7 @@ check("sizes: every packet fits ESP-NOW (250 bytes)",
 # ---- TIME, LIVES and ROUNDS in every mode (Brian, build 182) ------------------------------
 check("settings: every mode has TIME, LIVES and ROUNDS lines",
       all({"time", "lives", "rounds"} <= set(ace_commander.AceCommander._host_rows(type("D", (), {
-          "mode": m, "random_teams": False})())) for m in range(len(duel.MODE_NAMES))))
+          "mode": m, "random_teams": False, "can_dense": lambda s: False})())) for m in range(len(duel.MODE_NAMES))))
 check("settings: kept per kind: a duel's LIVES 1, free for all's unlimited",
       duel.KIND_LIVES[duel.mode_kind(duel.DUEL)] == 1 and duel.KIND_LIVES[duel.mode_kind(duel.FFA)] == 0)
 M = Match(duel.FFA, 3, seed=40, setup=lambda h: h.step_lives(1))      # LIVES 1

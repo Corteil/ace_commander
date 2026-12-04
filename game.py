@@ -849,6 +849,11 @@ class Game:
         a.y = -(x * m[3] + y * m[4] + z * m[5])
         a.z = -(x * m[6] + y * m[7] + z * m[8])
 
+    def n_objs(self):
+        """Objects, as counted against MAX_OBJECTS: a field's rocks (Game.field) aren't
+        (build 227: a DEBUG test field in practice; Capture Flag spawns nothing)."""
+        return len(self.objs) + len(self.new) - len(self.field)
+
     def world_pose(self):
         """Your (x, y, z) and axes (side, roof, nose as rows, 9 numbers) in the
         shared world, or None without one (set_anchor)."""
@@ -1211,7 +1216,7 @@ class Game:
     def add_thargoid(self):
         """A Thargoid round you (GTHG), with a Thargon beside it."""
         bp = self.types.get("THARGOID")
-        if bp is None or len(self.objs) + len(self.new) >= MAX_OBJECTS - 1:
+        if bp is None or self.n_objs() >= MAX_OBJECTS - 1:
             return None
         o = self._spawn_ship(bp)
         o.role = "thargoid"
@@ -1227,7 +1232,7 @@ class Game:
     def add_constrictor(self):
         """The stolen Constrictor round you (a cheat, or the mission)."""
         bp = self.types.get(CONSTRICTOR)
-        if bp is None or len(self.objs) + len(self.new) >= MAX_OBJECTS:
+        if bp is None or self.n_objs() >= MAX_OBJECTS:
             return None
         o = self._spawn_ship(bp)
         self._make_constrictor(o)
@@ -1242,7 +1247,7 @@ class Game:
     def _thargon(self, parent):
         """A Thargon launched from its Thargoid mothership."""
         bp = self.types.get("THARGON")
-        if bp is None or len(self.objs) + len(self.new) >= MAX_OBJECTS:
+        if bp is None or self.n_objs() >= MAX_OBJECTS:
             return None
         k = parent.bp.radius + bp.radius + 60
         m = parent.m
@@ -2695,7 +2700,7 @@ class Game:
         """A cheat: a cargo canister just ahead, a little below the
         crosshair, drifting towards you. Returns it, or None if there are
         already as many objects as there can be."""
-        if self.can_bp is None or len(self.objs) + len(self.new) >= MAX_OBJECTS:
+        if self.can_bp is None or self.n_objs() >= MAX_OBJECTS:
             return None
         c = Obj(self.can_bp, "can", 0.0, -30.0, dist)
         _look(c.m, 0.0, 0.0, -1.0)
@@ -2712,7 +2717,7 @@ class Game:
         o.prey = None
         o.beam = 0.0
         bp = self.types.get("ESCAPE POD")
-        if bp is None or len(self.objs) + len(self.new) >= MAX_OBJECTS:
+        if bp is None or self.n_objs() >= MAX_OBJECTS:
             return None
         dx, dy, dz = _unit(_rnd(-1, 1), _rnd(-1, 1), _rnd(-1, 1))
         p = Obj(bp, "can", o.x + dx * 120, o.y + dy * 120, o.z + dz * 120)
@@ -2726,7 +2731,7 @@ class Game:
     def release_pod(self, dist=700.0):
         """A cheat: an escape pod just ahead, as release_canister does."""
         bp = self.types.get("ESCAPE POD")
-        if bp is None or len(self.objs) + len(self.new) >= MAX_OBJECTS:
+        if bp is None or self.n_objs() >= MAX_OBJECTS:
             return None
         p = Obj(bp, "can", 0.0, -30.0, dist)
         _look(p.m, 0.0, 0.0, -1.0)
@@ -2822,7 +2827,7 @@ class Game:
             return
         n = random.randint(2, 3) if rock.bp.name == "ASTEROID" else random.randint(1, 2)
         for _ in range(n):
-            if len(self.objs) + len(self.new) >= MAX_OBJECTS:
+            if self.n_objs() >= MAX_OBJECTS:
                 return
             c = Obj(bp, "can", rock.x + _rnd(-60, 60), rock.y + _rnd(-60, 60),
                     rock.z + _rnd(-60, 60))
@@ -2990,7 +2995,7 @@ class Game:
         if self.station_t > 0:
             return
         self.station_t = 1.0
-        if len(self.objs) + len(self.new) >= MAX_OBJECTS:
+        if self.n_objs() >= MAX_OBJECTS:
             return
         if sp.hostile:      # these are coming for you: they don't wait for a clear slot
             if self._count("police") < STATION_COPS and random.random() < STATION_COP_CHANCE:
@@ -3134,7 +3139,7 @@ class Game:
         for o in self.objs:
             if o.kind == "ship" and (o.state == "attack" or o.state == "break") and not o.dead:
                 hostile += 1
-        count = len(self.objs) + len(self.new)
+        count = self.n_objs()
         if self.space is not None:
             self._encounters(dt, hostile, count)
             return

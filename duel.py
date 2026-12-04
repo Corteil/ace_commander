@@ -110,13 +110,24 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBH" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
 # bits 2-3 PIRATES MAX (PIRATES_MAXES); and the host's Capture Flag field (field.py: its seed,
-# build 224)
+# build 224); and (build 227) the sender's device (bits 0-2, DEV_*) and the host's FIELD
+# (bits 3-4, FIELD_NAMES)
 NO_TEAM = 255
+# The sender's device (build 227, config.device_type, set by each host): who can draw a DENSE field
+DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
+DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
+DEV_PC = 2                  # a Raspberry Pi 4 / 5 or a computer
+DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): not yet measured
+DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
+DEV_MASK = 7
+FIELD_SHIFT = 3
+FIELD_NAMES = ("NORMAL", "DENSE")   # Capture Flag's field (field.make: dense)
+DENSE_DEVICES = (DEV_PC,)   # every player on one of these, or the host can't pick DENSE
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
 # (game.LEVELS: how well they aim, how hard they hit, how tough they are), in options bits 1-2
@@ -464,6 +475,37 @@ def _flank_way():
     return game._unit(math.sin(a), game._rnd(-0.3, 0.3), math.cos(a))
 
 
+def rock_objs(g, rocks):
+    """A field's rocks (field.make) as Objs in g: marks, solid (a splinter a box), listed
+    in g.field (build 224; the DEBUG test field's too, build 227). [(Rock, Obj), ...]."""
+    out = []
+    bps = field.blueprints()
+    for rk in rocks:
+        bp = bps[rk.shape]
+        o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
+        o.rgb = ROCK_RGB
+        o.rock_r = rk.r
+        o.rock_fill = rk.size != field.SMALL
+        if rk.design == field.SPLINTER:
+            o.box = solid_box(bp)   # long: a box, not a sphere, to bump into
+        out.append((rk, o))
+        g.objs.append(o)
+    g.field = [o for _, o in out]
+    return out
+
+
+def place_rocks(g, rocks, t, f=None):
+    """rocks (rock_objs) where they are in the world at match time t: all of them, or
+    (f, a frame number) those whose turn it is, a few a frame (whole numbers)."""
+    i = 0 if f is None else f % MARK_FRAMES
+    step = 1 if f is None else MARK_FRAMES
+    n = len(rocks)
+    while i < n:
+        rk, o = rocks[i]
+        g.place_i(o, rk.x, rk.y, rk.z, rk.axes_at(t))
+        i += step
+
+
 def solid_box(bp):
     """bp's box in its own axes for Obj.box (build 223): (x0, x1, y0, y1, z0, z1, reach)."""
     v = bp.verts
@@ -495,6 +537,8 @@ class Player:
         self.rounds = ROUNDS
         self.defend_colour = DEFEND_COLOUR
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
+        self.device = DEV_BADGE     # their device (build 227, DEV_*)
+        self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
         self.ship = None        # their ship in our game (an Obj, kind "player")
@@ -544,6 +588,9 @@ class Duel:
         self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
         self.party_game = False     # the game started (or being joined) is a party one
         self.ff_on = False      # FRIENDLY FIRE (build 219, the host's choice; off as before)
+        self.device = getattr(config, "device_type", DEV_BADGE)   # ours (build 227)
+        self.field_pick = 0     # the HOSTING page's FIELD (build 227): DENSE if every player can
+        self.field_size = 0     # this game's (FIELD_NAMES; field.make's dense)
         self.field_seed = 0     # Capture Flag's rocks: the host's seed (build 224, field.py),
         self.field = []         # sent in START; the field made from it at the game's start
         self.ff_game = False    # the game started (or being joined) has it
@@ -836,6 +883,34 @@ class Duel:
         self.ff_on = bool(on)
         self.hello_t = 0.0
 
+
+    def dense_ok(self):
+        """Every player can draw a DENSE field (build 227): us (unless a server, with no
+        ship) and every guest on a DENSE_DEVICES device."""
+        if not self.is_server and self.device not in DENSE_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in DENSE_DEVICES:
+                return False
+        return True
+
+    def field_now(self):
+        """The field a game started now would have: the FIELD picked if every player can."""
+        return self.field_pick if self.mode == CTF and self.dense_ok() else 0
+
+    def can_dense(self):
+        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw DENSE
+        (or a server)."""
+        return self.mode == CTF and (self.is_server or self.device in DENSE_DEVICES)
+
+    def step_field(self, step=1):
+        self.field_pick = (self.field_pick + step) % len(FIELD_NAMES)
+
+    def field_text(self):
+        """The FIELD line: DENSE waits for every player to be on a Pi (DENSE_DEVICES)."""
+        if self.field_pick and not self.dense_ok():
+            return "FIELD: NOT ALL PIS"
+        return "FIELD: " + FIELD_NAMES[self.field_pick]
     def friendly_fire(self):
         """The game being flown lets team-mates hit each other."""
         return self.ff_game
@@ -1145,6 +1220,7 @@ class Duel:
         self.party_game = self.party_on
         self.ff_game = self.ff_on
         self.field_seed = random.getrandbits(16)    # Capture Flag's rocks (build 224)
+        self.field_size = self.field_now()          # NORMAL or DENSE (build 227)
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -1193,12 +1269,14 @@ class Duel:
             teams = self.teams if (self.flying or kind == START_PKT) else self.lobby_teams()
         else:
             teams = (0, 1, 0, 1, 0)
+        fs = self.field_size if (self.flying or kind == START_PKT) else (
+            self.field_now() if hosting else 0)
         struct.pack_into(FMT, self.hello, 0, netplay.MAGIC, kind, role, self.colour, self.mode,
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
-                         self.field_seed & 0xFFFF)
+                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT))
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1231,7 +1309,7 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt, rounds, laser, copt, fseed) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev) = struct.unpack_from(FMT, msg, 0)
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1243,6 +1321,7 @@ class Duel:
                 p.base = p.name = nm
             p.colour = colour
             p.laser = laser
+            p.device = dev & DEV_MASK
             if kind == END_PKT:
                 if self.flying and self.by_id.get(hid) is p:
                     self._drop(p, "LEFT")   # leaving: they are out of our game
@@ -1263,6 +1342,7 @@ class Duel:
                     self._take_teamopt(topt)
                     self._take_copt(copt)
                     self.field_seed = fseed
+                    self.field_size = (dev >> FIELD_SHIFT) & 3
                 continue
             p.role = role
             p.mode = mode
@@ -1274,6 +1354,7 @@ class Duel:
                 p.rounds = rounds
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
+                p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
             if self.role == HOST and not self.flying:
@@ -2186,7 +2267,7 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = field.make(self.field_seed) if self.mode == CTF else []
+            self.field = field.make(self.field_seed, self.field_size == 1) if self.mode == CTF else []
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
@@ -2284,19 +2365,7 @@ class Duel:
                 o.world = (0, 0, int(RING_Z) if k else -int(RING_Z))
                 self.rings[k] = o
                 self.marks.append(o)
-            self.rocks = []         # the field (build 224): fixed in the world, solid
-            bps = field.blueprints()
-            for rk in self.field:
-                bp = bps[rk.shape]
-                o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
-                o.rgb = ROCK_RGB
-                o.rock_r = rk.r
-                o.rock_fill = rk.size != field.SMALL
-                if rk.design == field.SPLINTER:
-                    o.box = solid_box(bp)   # long: a box, not a sphere, to bump into
-                self.rocks.append((rk, o))
-                g.objs.append(o)
-            g.field = [o for _, o in self.rocks]
+            self.rocks = rock_objs(g, self.field)   # the field (build 224): fixed, solid
             self._place_rocks(g)
         if GUARDED[self.mode] and not STATIONED[self.mode]:
             st = g.types.get("CORIOLIS") or g.types.get("DODO")
@@ -2336,15 +2405,7 @@ class Duel:
     def _place_rocks(self, g, f=None):
         """The rocks where they are in the world, turned by the match's time: all of them,
         or (f, a frame number) those whose turn it is, a few a frame (whole numbers)."""
-        rocks = self.rocks
-        t = self.mtime
-        i = 0 if f is None else f % MARK_FRAMES
-        step = 1 if f is None else MARK_FRAMES
-        n = len(rocks)
-        while i < n:
-            rk, o = rocks[i]
-            g.place_i(o, rk.x, rk.y, rk.z, rk.axes_at(t))
-            i += step
+        place_rocks(g, self.rocks, self.mtime, f)
 
     def _place_marks(self, g):
         for o in self.marks:

@@ -2760,3 +2760,32 @@ what is now `ace.py` (renamed in build 50).
    at three match times; checked to fail with the blocker moved 400 aside). Render:
    `field_ring_view.png` (from red's ring at blue's). PC only; field.py and cockpit.py compile
    with mpy-cross 1.28.
+   **Build 227** (2026-12-04, Brian: "more rocks in the same space, there should also be some
+   behind the rings as well", for Pi-only games): **DENSE, the device in HELLO, the test field.**
+   - `field.make(seed, dense=True)`: 7 large (the blocker one of them), 16 medium and 24 small in
+     the same space, plus 2 large, 4 medium and 8 small behind the rings (`BEHIND_FROM` 5600 to
+     `BEHIND_TO` 9500 along z, the teams' in turn so each ring has as many), the tubes still
+     open: 61 rocks for every seed tried.
+   - **HELLO's last byte** (under 0xA4): bits 0-2 the sender's device (`duel.DEV_*`: 0 badge,
+     1 RP2350 (the Tufty), 2 a Pi 4 / 5 or a computer, 3 the Pi Zero 2's class), bits 3-4 the
+     host's FIELD (`FIELD_NAMES`). `config.device_type`, set by each host (`config.device()` was
+     already the device file): the Tufty 1, the CardputerZero 3 (a CM0), the Pi's run.py by its
+     board model (`run.device_type`: "Zero 2", "Pi 3", "Compute Module 0 / 3" are 3, else 2).
+   - The HOSTING page (and the server's SETUP) has **FIELD: NORMAL / DENSE** in Capture Flag when
+     the host is a `DENSE_DEVICES` device or a server; DENSE is used only if every player is on
+     one (`Duel.dense_ok`, `field_now`), else the line says "FIELD: NOT ALL PIS" and the game is
+     NORMAL. `DENSE_DEVICES` is (DEV_PC,) for now: the Pi Zero 2 class joins it once measured.
+     START carries the game's field; the spectator reads it.
+   - **DEBUG > DISPLAY > TEST FIELD: OFF / NORMAL / DENSE** (any flight but a multiplayer game's):
+     the field round you at red's start, the two rings, rocks turning and put back as in a game
+     (`duel.rock_objs` / `place_rocks`, shared with `Duel`), for timing a device without a network
+     game (the CardputerZero's `--perf`). Gone when turned off or with a new flight.
+   - `Game.n_objs()`: objects counted against `MAX_OBJECTS` (14) leave out the field's rocks (so
+     practice's enemies still come in a test field); `cockpit._BOX` room for 96 objects.
+   - Rocks still turn as before (each about one axis by match time, 0.02-0.07 rad/s).
+   - Tests: test_field (DENSE over 33 seeds: counts, balance, tubes, gaps, the blocker; devices
+     heard; DENSE with two Pis, NORMAL with a badge or a Pi Zero 2 class; no line on a badge host;
+     a server; the model file; the test field on, DENSE, off, gone with a new flight, not in a
+     multiplayer game). Renders: `field_dense_map.png`, `field_dense_start.png`,
+     `field_dense_ring_view.png`. PC only; the changed badge files compile with mpy-cross 1.28.
+     **Not measured:** the frame time of 61 rocks on a Pi 5, a Pi 4 or the CardputerZero.

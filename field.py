@@ -12,6 +12,9 @@ there is no missile lock through one (game.py: Obj.rock_r, Game.field).
 The field: FIELD_LARGE large rocks near the middle (where the fight is), FIELD_MEDIUM
 medium and FIELD_SMALL small further out, none within CLEAR of the line from a team's
 ring back past its start (so the starts and the rings are open), none touching another.
+DENSE (make(seed, True), build 227: Pi-only games) has DENSE_* of each in the same space,
+and BEHIND_* more behind the rings (BEHIND_FROM to BEHIND_TO either way along z), the
+tubes still open.
 The first large rock is always a lump across the middle of the line between the rings
 (the blocker, build 226). Every straight line from one ring to the other crosses the
 middle within a ring's radius (duel.RING_R, 480) of the line between their centres, and
@@ -28,6 +31,16 @@ from . import game
 FIELD_LARGE = 4
 FIELD_MEDIUM = 8
 FIELD_SMALL = 12
+# DENSE (build 227, Pi-only games: duel.DENSE_DEVICES): more rocks in the same space, and
+# some behind the rings (beyond them along z, round the open tubes)
+DENSE_LARGE = 7
+DENSE_MEDIUM = 16
+DENSE_SMALL = 24
+BEHIND_LARGE = 2
+BEHIND_MEDIUM = 4
+BEHIND_SMALL = 8
+BEHIND_FROM = 5600      # behind a ring: from this far along z from the middle
+BEHIND_TO = 9500        # to this (the starts are at 6500, in the open tube)
 FIELD_X = 4500          # the field: x within this either side of the middle,
 FIELD_Y = 2000          # y within this,
 FIELD_Z = 5500          # and z (the rings are at +-5000: duel.RING_Z)
@@ -158,13 +171,20 @@ def _spin(rnd):
     return -spin if rnd.below(2) else spin
 
 
-def make(seed):
-    """The field for seed (0-65535): a list of Rock, the blocker first, then the other large ones."""
+def make(seed, dense=False):
+    """The field for seed (0-65535): a list of Rock, the blocker first, then the other large
+    ones. dense: DENSE's (build 227), more rocks and some behind the rings."""
     rnd = _Rand(seed)
     rocks = [Rock(LUMP * 3 + LARGE, rnd.within(BLOCK_XY), rnd.within(BLOCK_XY),
                   rnd.within(BLOCK_Z), _axes(rnd), (0, 1), _spin(rnd))]
-    for size, n, zr in ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
-                        (SMALL, FIELD_SMALL, FIELD_Z)):
+    if dense:
+        groups = ((LARGE, DENSE_LARGE - 1, LARGE_Z), (MEDIUM, DENSE_MEDIUM, MEDIUM_Z),
+                  (SMALL, DENSE_SMALL, FIELD_Z), (LARGE, BEHIND_LARGE, -1),
+                  (MEDIUM, BEHIND_MEDIUM, -1), (SMALL, BEHIND_SMALL, -1))
+    else:
+        groups = ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
+                  (SMALL, FIELD_SMALL, FIELD_Z))
+    for size, n, zr in groups:
         made = 0
         tries = 0
         while made < n and tries < 400:
@@ -174,7 +194,12 @@ def make(seed):
             far = blueprints()[shape].isize
             x = rnd.within(FIELD_X)
             y = rnd.within(FIELD_Y)
-            z = rnd.within(zr)
+            if zr < 0:      # behind a ring: the teams' in turn, as many behind each
+                z = BEHIND_FROM + rnd.below(BEHIND_TO - BEHIND_FROM)
+                if made & 1:
+                    z = -z
+            else:
+                z = rnd.within(zr)
             if not _clear(x, y, z, far):
                 continue
             if any((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 < (far + o.far + GAP) ** 2

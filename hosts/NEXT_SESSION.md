@@ -1,4 +1,4 @@
-# Handover for the next session (updated 2026-12-04, after build 226)
+# Handover for the next session (updated 2026-12-04, after build 227)
 
 Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
 BUILD_NOTES.md.
@@ -31,6 +31,10 @@ BUILD_NOTES.md.
   spectator / server. The flag lamp (badge left of the radar, Pi and Tufty dashboards) and rings as
   hollow squares on the radar. Build 226: a large lump always blocks the line between the rings
   (no direct flight), and the fills go to the nearest big rocks with something behind them.
+  Build 227: DENSE (61 rocks, some behind the rings) for Pi-only games: HELLO says each
+  player's device (`duel.DEV_*`), the host's FIELD line offers it when everyone is on a
+  `DENSE_DEVICES` device ((DEV_PC,) until the CardputerZero is timed); DEBUG > DISPLAY > TEST
+  FIELD flies a field alone, for timing.
   Renders: `python3 tests/render_field.py`.
 - **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
 - **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop
@@ -60,6 +64,8 @@ updated at once (0xA4). With Brian's OK to copy:
 - **The convoy (223):** the V at the start and after being destroyed; waves from ahead then round
   about; bumping the convoy (pushed out, hurt, never through); the frame rate with the convoy in
   view (one more box test a frame); whether NORMAL's 4500 and PIRATES MAX feel right.
+- **Time DENSE on the CardputerZero** (`run_cz.py --perf`, DEBUG > DISPLAY > TEST FIELD: DENSE):
+  if it keeps up, add `duel.DEV_ZERO` to `duel.DENSE_DEVICES`.
 - **The field (224-225), with Brian's OK, on the badge:**
   - The frame time in the middle of the field (24 more objects a frame, the sort, up to 3 fills),
     with `cockpit.FILLS_MAX` 0, 1 and 3; heap with the rocks loaded. Fewer rocks if slow.

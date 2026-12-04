@@ -1204,7 +1204,7 @@ def _draw_obj(ctx, g, o):
 
 FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
                     # on the badge; to set by measuring)
-_BOX = [0] * 4 * 64     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+_BOX = [0] * 4 * 96     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
 
 
 def _far(o):

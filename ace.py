@@ -206,7 +206,7 @@ DEBUG_GROUPS = (
     ("TRAVEL", ("TO THE STATION", "TO THE SUN", "DOCK NOW", "MIS-JUMP NEXT",
                 "TO MISSION SYSTEM")),
     ("COMMANDER", ("+10 KILLS", "+1000 CR", "LEVEL", "HARDCORE", "LEGAL", "ANGER STATION", "MISSION")),
-    ("DISPLAY", ("SPEED TEST",)),     # FRAME TIME and GAMEPAD are OPTIONS lines (build 202)
+    ("DISPLAY", ("SPEED TEST", "TEST FIELD")),  # FRAME TIME and GAMEPAD are OPTIONS lines (202)
 )
 CAREER_ONLY = ("+1000 CR", "HARDCORE", "ADD A TRADER", "ADD POLICE", "ADD A HUNTER", "ANGER STATION",
                "MIS-JUMP NEXT", "LEGAL", "FUEL TO 1/4", "TO MISSION SYSTEM", "MISSION")
@@ -214,6 +214,7 @@ CAREER_ONLY = ("+1000 CR", "HARDCORE", "ADD A TRADER", "ADD POLICE", "ADD A HUNT
 # all but SPEED TEST need a commander, as does SHIP (the equipment) there
 OFF_FLIGHT = ("+10 KILLS", "+1000 CR", "LEVEL", "HARDCORE", "LEGAL", "MISSION", "SPEED TEST")
 NO_COMMANDER = ("SPEED TEST",)
+TEST_FIELDS = ("OFF", "NORMAL", "DENSE")     # DEBUG > DISPLAY > TEST FIELD (build 227)
 MSG_TIME = 1.5          # seconds a DEBUG message stays on the Options' DEBUG page
 
 
@@ -401,6 +402,11 @@ class AceCommander(PLATFORM.App):
         self.eject_t = 0.0      # time since the escape pod was launched
         self.witch = None       # in witchspace: (x, y) on the chart, between systems
         self.misjump = False    # DEBUG: the next jump goes wrong
+        self.tfield = None      # DEBUG > DISPLAY > TEST FIELD (build 227): its rocks [(Rock, Obj)],
+        self.tfield_rings = []  # the two rings,
+        self.tfield_kind = 0    # 0 off, 1 NORMAL, 2 DENSE (TEST_FIELDS),
+        self.tfield_t = 0.0     # its match time (the rocks turn by it)
+        self.tfield_f = 0       # and frames (a few rocks put back a frame)
         self.brief = None       # a mission message being shown (mode "brief")
         self.data_of = None     # the system whose data D shows from the in-flight chart
         self.fire_lock = False  # the lasers wait until C is let go (held on from a menu)
@@ -1061,6 +1067,8 @@ class AceCommander(PLATFORM.App):
                     d.step_rounds(step)
                 elif row == "ff":
                     d.set_ff(not d.ff_on)
+                elif row == "field":        # FIELD (build 227): DENSE in a Pi-only game
+                    d.step_field(step)
                 elif row == "convoy":
                     d.step_convoy(step)
                 elif row == "pmax":
@@ -1275,6 +1283,8 @@ class AceCommander(PLATFORM.App):
         rows += ["lives", "rounds"]
         if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
             rows.append("ff")
+        if d.can_dense():               # Capture Flag's FIELD, hosted on a Pi (build 227)
+            rows.append("field")
         return rows + ["party"]
 
     def _draw_party(self, ctx, d, top, step=14):
@@ -1406,6 +1416,8 @@ class AceCommander(PLATFORM.App):
                     v = "PARTY: " + ("ON" if d.party_on else "OFF")
                 elif row == "ff":
                     v = "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
+                elif row == "field":
+                    v = d.field_text()
                 elif row == "convoy":
                     v = "CONVOY: " + dm.LEVEL_NAMES[d.convoy_level]
                 elif row == "pmax":
@@ -1503,6 +1515,64 @@ class AceCommander(PLATFORM.App):
             if on:
                 text(ctx, note, 0, y + 38, 11, cockpit.YELLOW)
 
+    def _test_field(self, kind):
+        """DEBUG > DISPLAY > TEST FIELD (build 227): Capture Flag's field (field.py) round
+        this flight, NORMAL or DENSE (kind 1 or 2), to see it and time the frames without
+        a network game (the Pi's --perf line, OPTIONS' FRAME TIME): you at red's start,
+        facing blue's ring, the rings and rocks fixed in a world of their own (Game's anchor)."""
+        from . import duel as dm
+        from . import field
+        g = self.game
+        self._clear_test_field()
+        self.tfield_kind = kind
+        if not kind:
+            g.say("TEST FIELD OFF")
+            return
+        g.set_anchor(0.0, 0.0, -(dm.RING_Z + dm.RING_BEHIND), [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+        rocks = field.make(random.getrandbits(16), kind == 2)
+        self.tfield = dm.rock_objs(g, rocks)
+        bp = dm.ring_blueprint()
+        for k in (0, 1):
+            o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
+            o.rgb = dm.TEAM_RGB[k]
+            o.label = None
+            o.world = (0, 0, int(dm.RING_Z) if k else -int(dm.RING_Z))
+            g.objs.append(o)
+            self.tfield_rings.append(o)
+        self.tfield_t = 0.0
+        self.tfield_f = 0
+        dm.place_rocks(g, self.tfield, 0.0)
+        self._place_test_rings(dm)
+        g.say("TEST FIELD: %s, %d ROCKS" % (TEST_FIELDS[kind], len(rocks)), 2.0)
+
+    def _place_test_rings(self, dm):
+        g = self.game
+        for o in self.tfield_rings:
+            x, y, z = o.world
+            g.place_i(o, x, y, z, dm._IDENT_I)
+
+    def _test_field_step(self, dt):
+        """The test field each flight frame: rocks turned and put back a few a frame, as in
+        a game (duel.place_rocks), the rings every MARK_FRAMES."""
+        from . import duel as dm
+        self.tfield_t += dt
+        self.tfield_f += 1
+        dm.place_rocks(self.game, self.tfield, self.tfield_t, self.tfield_f)
+        if self.tfield_f % dm.MARK_FRAMES == 0:
+            self._place_test_rings(dm)
+
+    def _clear_test_field(self):
+        """The test field gone (turned off, or a new flight)."""
+        g = self.game
+        if self.tfield is not None and g is not None:
+            gone = [o for _, o in self.tfield] + self.tfield_rings
+            g.objs[:] = [o for o in g.objs if o not in gone]
+            g.field = []
+            g.anchor = None
+        self.tfield = None
+        self.tfield_rings = []
+        self.tfield_kind = 0
+
     def _start_flight(self, career, duel=False):
         """Go into flight: as the commander, or for practice. A game that was
         left part-way carries on if it is the same kind. A multiplayer flight (duel)
@@ -1511,6 +1581,7 @@ class AceCommander(PLATFORM.App):
         without a keyboard, or the CardputerZero's speed key, can't give)."""
         hc = False if duel else (self._hardcore() if career else self.p_hardcore)
         level = self.cmdr.level if career else self.p_level
+        self._clear_test_field()        # (DEBUG's test field: one flight only)
         if not career:
             self.glow = 0.0
         g = self.game
@@ -2445,6 +2516,8 @@ class AceCommander(PLATFORM.App):
             fire = missile = False
         t0 = _us()
         g.step(dt, pitch, roll, max(-1.0, min(1.0, throttle)), fire, missile, yaw)
+        if self.tfield is not None:
+            self._test_field_step(dt)
         rules = _diff(_us(), t0) / 1000.0
         self.t_step += (rules - self.t_step) * 0.1
         self.p_rules += rules
@@ -2895,6 +2968,8 @@ class AceCommander(PLATFORM.App):
     # ---- DEBUG, in groups ---------------------------------------------------
 
     def _cheat_ok(self, key, flying):
+        if key == "TEST FIELD":     # any flight but a multiplayer game's (build 227)
+            return flying and not self.dueling
         if flying:
             if self.career:
                 return key != "NEXT WAVE"       # waves are for combat practice
@@ -2924,6 +2999,8 @@ class AceCommander(PLATFORM.App):
             return "GAMEPAD: " + onoff(getattr(self.platform, "gamepad", None))
         if key == "MIS-JUMP NEXT":
             return "MIS-JUMP NEXT: " + onoff(self.misjump)
+        if key == "TEST FIELD":
+            return "TEST FIELD: " + TEST_FIELDS[self.tfield_kind]
         if key == "LEGAL":
             return "LEGAL: " + game.legal_name(g.legal if flying else c.legal)
         if key == "MISSION":
@@ -3413,6 +3490,8 @@ class AceCommander(PLATFORM.App):
             else:
                 g.pickup_missile = game.PICKUP_MISSILE
             g.say("GAMEPAD " + ("ON" if self.platform.gamepad else "OFF"))
+        elif item.startswith("TEST FIELD"):
+            self._test_field((self.tfield_kind + 1) % len(TEST_FIELDS))
         elif item.startswith("INVINCIBLE"):
             g.god = not g.god
             if g.god:
@@ -3428,7 +3507,7 @@ class AceCommander(PLATFORM.App):
         elif item in ("ADD A TRADER", "ADD POLICE", "ADD A HUNTER"):
             if g.space is None:
                 g.say("ONLY IN A STAR SYSTEM")
-            elif len(g.objs) + len(g.new) < game.MAX_OBJECTS:
+            elif g.n_objs() < game.MAX_OBJECTS:
                 if item == "ADD A TRADER":
                     g.add_trader()
                 elif item == "ADD A HUNTER":
@@ -3460,7 +3539,7 @@ class AceCommander(PLATFORM.App):
             g.legal = 20 if g.legal == 0 else (game.FUGITIVE if g.legal < game.FUGITIVE else 0)
             g.say(g.legal_name())
         elif item == "ADD AN ENEMY":
-            if len(g.objs) + len(g.new) < game.MAX_OBJECTS:
+            if g.n_objs() < game.MAX_OBJECTS:
                 g._spawn_ship()
         elif item == "REFILL MISSILES":
             if g.missile_bp:
