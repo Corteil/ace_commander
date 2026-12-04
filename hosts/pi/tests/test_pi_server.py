@@ -173,9 +173,9 @@ check("game over: ANN (player 1) wins it", T.srv.duel.result == 11 and all(d_.fi
       T.srv.duel.result)
 T.fly(int(duel.FINAL_FOR / DT) + 10)
 check("game over: the server back in its lobby with the result", not T.srv.flying
-      and T.srv.notice == "ANN WON 1-0", T.srv.notice)
+      and T.srv.notice == "ANN WON", T.srv.notice)
 check("game over: the badges' games ended with the result",
-      [d_.ended for d_ in T.d] == ["YOU WON 1-0", "ANN WON 1-0"], [d_.ended for d_ in T.d])
+      [d_.ended for d_ in T.d] == ["YOU WON", "ANN WON"], [d_.ended for d_ in T.d])
 gr = T.srv.spec.game_results
 check("results (build 208): the game's kept after it ends, the winner first",
       gr is not None and gr[0].name == "ANN" and gr[0].kills == 1 and gr[1].deaths == 1,

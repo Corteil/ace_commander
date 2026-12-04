@@ -526,6 +526,7 @@ class Duel:
         self.deaths = 0
         self.round = 1
         self.wins = [0] * MAX_SLOTS     # matches won this game: by slot, or by team ([0], [1])
+        self._game_tally()
         self.final = False      # the match being played (or whose result shows) is the last
         self.ended = None       # why the game ended for us: the game goes back
         self.notice = None      # to the lobby, which shows this for NOTICE_FOR seconds
@@ -545,6 +546,8 @@ class Duel:
         self.docked = 0         # the station modes: pirates that have docked
         self.out = set()        # LIVES: the slots out of lives this match
         self.lives_lost = [0] * MAX_SLOTS   # and how many times each has been destroyed
+        self.my_deaths = 0      # times our own ship was destroyed this round (the end screen)
+        self.my_kills = 0       # players we destroyed this round (not team-mates; build 217)
         self.shield_b = 255     # and the station's shield, 0-255 (STATE)
         self.shield = self.shield_max = STATION_SHIELD  # the host's, in energy
         self.shield_quiet = 0.0     # host: seconds since the station was last hit
@@ -1646,6 +1649,8 @@ class Duel:
     def _killed(self, victim, by):
         """Someone (victim, a slot) was destroyed by `by`: the host scores it; all say it."""
         g = self.g
+        if self.result == 0:
+            self._tally_kill(victim, by)
         if self.lives and victim < MAX_SLOTS:
             self.lives_lost[victim] += 1
             if self.lives_lost[victim] >= self.lives:
@@ -1741,25 +1746,109 @@ class Duel:
         """Matches won are kept by slot (DUEL, FREE FOR ALL) or by team ([0], [1])."""
         return "slot" if self.mode == FFA or self.mode == DUEL else "team"
 
-    def final_text(self):
-        """The game's result in one line (the lobby's notice after the last match)."""
+    def _game_tally(self):
+        """A new game's own tally (build 217): our kills and deaths over every round, and which
+        players destroyed us how often, for the nemesis."""
+        self.game_kills = 0
+        self.game_deaths = 0
+        self.killed_by = {}     # slot -> times that player destroyed us this game
+        self.last_killer = NOBODY
+
+    def _tally_kill(self, victim, by):
+        """Our own counts: a kill when we destroyed another player (a team-mate isn't one), a
+        death and who did it when it was us."""
+        me = self.slot
+        if victim == me:
+            self.my_deaths += 1
+            self.game_deaths += 1
+            if by < MAX_SLOTS and by != me:     # (players only, not the pirates: build 218)
+                self.killed_by[by] = self.killed_by.get(by, 0) + 1
+                self.last_killer = by
+        elif by == me and victim < MAX_SLOTS and not (
+                TEAMED[self.mode] and self.team_of(victim) == self.team_of(me)):
+            self.my_kills += 1
+            self.game_kills += 1
+
+    def nemesis(self):
+        """Who destroyed us most this game: (name, times, rgb), or None. A tie: the one who
+        did it last among them, else the first. Real players only, and only in the player
+        against player modes (build 218, Brian): none in co-op."""
+        kb = self.killed_by
+        if not kb or COOPED[self.mode]:
+            return None
+        most = max(kb.values())
+        top = [k for k in sorted(kb) if kb[k] == most]
+        who = self.last_killer if self.last_killer in top else top[0]
+        return self._name(who), most, self._rgb(who)
+
+    def _tally_lines(self, ck, game=True):
+        """Our own tallies under a round's result (build 217, Brian: "tallys for each rounds
+        kills, deaths and overall tally for the match ... who the players nemesis is"): this
+        round's, the game's so far when it has more than one round, and the nemesis."""
+        coop = COOPED[self.mode]
+
+        def kd(k, d):
+            return ("DEATHS %d" % d) if coop else ("KILLS %d  DEATHS %d" % (k, d))
+        several = self.rounds != 1
+        out = ((("ROUND: " if several else "") + kd(self.my_kills, self.my_deaths), 12,
+                ck.WHITE),)
+        if several and game:
+            out += (("GAME: " + kd(self.game_kills, self.game_deaths), 12, ck.WHITE),)
+        n = self.nemesis()
+        if n is not None:
+            out += (("NEMESIS: %s (%d)" % (n[0], n[1]), 12, n[2]),)
+        return out
+
+    def _side(self, k):
+        """(name, plural) of team k as the end screens say it (build 215): RED TEAM, BLUE
+        TEAM; DEFENDERS and PIRATES (co-op) or RAIDERS (a raid)."""
+        if GUARDED[self.mode] and not TEAMED[self.mode]:
+            return ("DEFENDERS" if k == 0 else "PIRATES"), True
+        if RAIDED[self.mode]:
+            return ("DEFENDERS" if k == 0 else "RAIDERS"), True
+        return TEAM_NAMES[k] + " TEAM", False
+
+    def _who(self, slot):
+        """(name, plural) of a player: YOU (which takes "win" as a plural does) or their name."""
+        return ("YOU", True) if slot == self.slot else (self._name(slot), False)
+
+    def _game_won(self):
+        """The game's result after the last round: (who, plural, rounds) with who None for a
+        draw; rounds the winner's rounds won (a draw: each top one's)."""
         w = self.wins
         if self._win_keys() == "slot":
             slots = sorted(self._slots())
-            best = max(w[s] for s in slots)
+            best = max(w[s] for s in slots) if slots else 0
             top = [s for s in slots if w[s] == best]
-            score = "-".join(str(w[s]) for s in sorted(slots, key=lambda s: -w[s]))
             if len(top) != 1:
-                return "GAME DRAWN " + score
-            return "%s WON %s" % ("YOU" if top[0] == self.slot else self._name(top[0]), score)
+                return None, False, best
+            who, plural = self._who(top[0])
+            return who, plural, best
         if w[0] == w[1]:
-            return "GAME DRAWN %d-%d" % (w[0], w[1])
+            return None, False, w[0]
         k = 0 if w[0] > w[1] else 1
-        if GUARDED[self.mode] and not TEAMED[self.mode]:
-            who = "DEFENDERS" if k == 0 else "PIRATES"
-        else:
-            who = team_label(self.mode, k) if RAIDED[self.mode] else TEAM_NAMES[k]
-        return "%s WON %d-%d" % (who, max(w[0], w[1]), min(w[0], w[1]))
+        who, plural = self._side(k)
+        return who, plural, w[k]
+
+    def _rounds_line(self):
+        """The game's rounds as said under its winner (build 215: "1-0-0-0" wasn't clear):
+        "2 OF 3 ROUNDS", "2 ROUNDS TO 1" (two teams), "1 ROUND EACH" (a draw)."""
+        who, _, n = self._game_won()
+        if who is None:
+            return "%d ROUND%s EACH" % (n, "" if n == 1 else "S")
+        if self._win_keys() == "team":
+            other = min(self.wins[0], self.wins[1])
+            return "%d ROUND%s TO %d" % (n, "" if n == 1 else "S", other)
+        return "%d OF %d ROUNDS" % (n, max(self.rounds, self.match + 1))
+
+    def final_text(self):
+        """The game's result in one line, said afterwards (the lobby's notice, so "WON"):
+        "ANN WON", "RED TEAM WON", "GAME DRAWN"; over more rounds with how many."""
+        who, _, _ = self._game_won()
+        head = "GAME DRAWN" if who is None else who + " WON"
+        if self.rounds == 1:
+            return head
+        return head + ", " + self._rounds_line()
 
     def _set_state(self, match, result, t, scores, team, carrier, hp, docked=None, shield=None,
                    wins=None, final=None):
@@ -1900,6 +1989,7 @@ class Duel:
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
+            self._game_tally()
             self.final = bool(self.rounds) and self.rounds <= 1
             if self.role == JOIN and self.host_p is not None and self.served:
                 self.by_id[self.host_p.id] = self.host_p    # heard (STATE, NPCS), no ship
@@ -2103,23 +2193,43 @@ class Duel:
                 when, last)
 
     def _result_lines(self, ck):
-        r = self.result
-        if self.final:          # the last match: the game's score, then the lobby
-            head = self._match_head(ck)
-            return (head, ("GAME OVER", 14, ck.WHITE), (self.final_text(), 13, ck.YELLOW),
-                    ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
+        """A round's end screen, said as it happens ("WIN", "WINS"; build 215), with our own
+        tallies and nemesis (build 217). After the last round: GAME OVER; a one-round game just
+        says who won it."""
+        if self.final and self.rounds != 1:     # the last of several: the round, then the game
+            who, plural, _ = self._game_won()
+            game = "GAME DRAWN" if who is None else who + (" WIN" if plural else " WINS") + " THE GAME"
+            coop = COOPED[self.mode]
+            kd = ("DEATHS %d" % self.game_deaths) if coop else (
+                "KILLS %d  DEATHS %d" % (self.game_kills, self.game_deaths))
+            out = (self._match_head(ck), ("GAME OVER", 14, ck.WHITE), (game, 13, ck.YELLOW),
+                   (self._rounds_line(), 12, ck.WHITE), (kd, 12, ck.WHITE))
+            n = self.nemesis()
+            if n is not None:
+                out += (("NEMESIS: %s (%d)" % (n[0], n[1]), 12, n[2]),)
+            return out + (("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY),)
+        lines = self._round_lines(ck) + self._tally_lines(ck)
+        if self.final:                          # a one-round game: no "round 1 of 1"
+            return lines + (("GAME OVER", 14, ck.WHITE),
+                            ("LOBBY IN %d" % (int(self.result_t) + 1), 12, ck.GREY))
         of = (" OF %d" % self.rounds) if self.rounds else ""
-        nxt = ("ROUND %d%s: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
-               11, ck.GREY)
+        lines += (("ROUND %d%s: NEXT IN %d" % (self.match + 1, of, int(self.result_t) + 1),
+                   11, ck.GREY),)
+        if len(lines) < 7:                      # (room for the hint)
+            lines += (("F: leave game", 12, ck.GREY),)
+        return lines
+
+    def _round_lines(self, ck):
+        """Who won the round and how, two lines."""
+        r = self.result
         if r == DRAW:
             return (("DRAW", 22, ck.WHITE), ("TIME UP" if self.time_limit() and
                                              self.mtime >= self.time_limit() else "ALL OUT", 13,
-                                             ck.GREY), nxt, ("F: leave game", 12, ck.GREY))
+                                             ck.GREY))
         if self.mode == FFA or self.mode == DUEL:
             s = r - 10
-            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS", 20, self._rgb(s)),
-                    ("YOUR KILLS %d" % self.scores[self.slot], 13, ck.WHITE), nxt,
-                    ("F: leave game", 12, ck.GREY))
+            who, plural = self._who(s)
+            return ((who + (" WIN" if plural else " WINS"), 20, self._rgb(s)),)
         k = r - 1
         if GUARDED[self.mode]:
             if STATIONED[self.mode]:
@@ -2134,24 +2244,24 @@ class Duel:
             mine = self.team_of(self.slot) == k
             return ((head, 18, CONVOY_RGB), ("YOU WIN" if mine else "YOU LOSE", 16,
                                              ck.GREEN if mine else ck.RED),
-                    (why, 12, ck.WHITE), nxt)
-        return ((TEAM_NAMES[k] + " TEAM WINS", 18, TEAM_RGB[k]),
-                ("%d - %d" % (self.team[0], self.team[1]), 16, ck.WHITE), nxt,
-                ("F: leave game", 12, ck.GREY))
+                    (why, 12, ck.WHITE))
+        name, _ = self._side(k)
+        return ((name + " WINS", 18, TEAM_RGB[k]),
+                ("%d - %d" % (self.team[0], self.team[1]), 16, ck.WHITE))
 
     def _match_head(self, ck):
-        """The last match's result in one line (above the game's on the final screen)."""
+        """The last round's result in one line (above the game's on the final screen)."""
         r = self.result
         if r == DRAW:
             return ("ROUND DRAWN", 14, ck.WHITE)
         if r >= 10:
             s = r - 10
-            return (("YOU WIN" if s == self.slot else self._name(s) + " WINS") + " THE ROUND", 12,
-                    self._rgb(s))
+            who, plural = self._who(s)
+            return (who + (" WIN" if plural else " WINS") + " THE ROUND", 12, self._rgb(s))
         k = r - 1
-        return ((team_label(self.mode, k) if TEAMED[self.mode] else (
-            "DEFENDERS" if k == 0 else "PIRATES")) + " WIN THE ROUND", 12,
-            self.team_rgb(k) if TEAMED[self.mode] else CONVOY_RGB)
+        name, plural = self._side(k)
+        return (name + (" WIN" if plural else " WINS") + " THE ROUND", 12,
+                self.team_rgb(k) if TEAMED[self.mode] else CONVOY_RGB)
 
     def _rgb(self, slot):
         """How a slot's ship is drawn: its team's colour, or its owner's paint."""

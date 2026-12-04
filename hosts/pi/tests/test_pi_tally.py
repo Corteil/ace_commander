@@ -101,6 +101,29 @@ check("a team kill: no kill, TRAITOR, points off", t.stats[0].kills == 0 and t.s
 check("MOSTLY HARMLESS / GHOST: no kills, no deaths", {"MOSTLY HARMLESS", "GHOST"} & ever(t)["CAT"],
       ever(t))
 
+# build 217: each player's nemesis (who destroyed them most; a tie, the latest; the pirates too)
+t = tally.Tally(duel.FFA)
+for s_, n in enumerate(("ANN", "BEN", "CAT")):
+    t.player(s_, n)
+t.kill(1, 0)
+t.kill(1, 2)
+t.kill(1, 2)
+t.kill(1, 0)                                # BEN: ANN 2, CAT 2, ANN last
+t.kill(2, duel.NPC_SRC)
+t.kill(0, duel.NOBODY)                      # ANN crashed: nobody's
+t.end()
+g = tally.Tally(duel.FFA)
+g.add(t)
+nem = {l.name: l.nemesis for l in g.results(random.Random(1))}
+check("nemesis: the most, a tie to the latest; never the pirates or a crash (build 218)",
+      nem == {"BEN": ("ANN", 2), "CAT": None, "ANN": None}, nem)
+co = tally.Tally(duel.COOP)
+co.player(0, "ANN")
+co.player(1, "BEN")
+co.kill(1, 0)
+co.end()
+check("nemesis: none in a co-op game (build 218)", all(l.nemesis is None for l in co.results()))
+
 # build 210: an award passes to the runner-up when the winner has MAX_AWARDS
 t = tally.Tally(duel.FFA)
 t.player(0, "ANN")
@@ -187,8 +210,11 @@ check("SPRAY AND PRAY: the most missed shots, though the most hits", spray)
 t = tally.Tally(duel.FFA)                   # the time counts: poor aim briefly v. fair aim for long
 t.player(0, "ANN")
 t.player(1, "BEN")
-t.tick(2.1, {0, 1}, {0, 1})                 # both 30 shots
-t.tick(60.0, {0, 1}, {1})                   # BEN fires on: 887 shots in all
+t.player(2, "CAT")                          # (the best aim: SHARPSHOOTER, so BEN can have SPRAY)
+t.tick(2.1, {0, 1, 2}, {0, 1, 2})           # all 30 shots
+for _ in range(25):
+    t.hit(0, 2)                             # CAT: 25 hits in 30
+t.tick(60.0, {0, 1, 2}, {1})                # BEN fires on: 887 shots in all
 t.hit(1, 0)                                 # ANN: 1 hit in 30 (29 missed, 3% accuracy)
 for _ in range(200):
     t.hit(0, 1)                             # BEN: 200 hits in 887 (687 missed, 23% accuracy)
@@ -204,6 +230,25 @@ barn = all("CAN'T HIT A BARN DOOR" in l.award_names() for k in range(50)
            for l in t.results(random.Random(k)) if l.name == "ANN")
 tally.MAX_AWARDS = keep
 check("CAN'T HIT A BARN DOOR: the worst accuracy (build 214)", barn)
+
+# build 215: never SHARPSHOOTER with SPRAY AND PRAY or CAN'T HIT A BARN DOOR
+t = tally.Tally(duel.FFA)
+t.player(0, "ANN")
+t.player(1, "BEN")
+t.tick(60.0, {0, 1}, {0})                   # ANN fires all the time: the most misses...
+for _ in range(100):
+    t.hit(1, 0)                             # ...and still the best aim (BEN never fires)
+t.tick(2.0, {0, 1}, {1})                    # BEN: 28 shots, none hit
+t.end()
+keep, tally.MAX_AWARDS = tally.MAX_AWARDS, 99
+both = 0
+for k in range(200):
+    for l in t.results(random.Random(k)):
+        names = set(l.award_names())
+        if "SHARPSHOOTER" in names and names & {"SPRAY AND PRAY", "CAN'T HIT A BARN DOOR"}:
+            both += 1
+tally.MAX_AWARDS = keep
+check("SHARPSHOOTER never with SPRAY AND PRAY or CAN'T HIT A BARN DOOR (build 215)", both == 0, both)
 few = tally.Tally(duel.FFA)
 few.player(0, "ANN")
 few.tick(0.7, {0}, {0})                     # 10 shots, one hit: too few to count

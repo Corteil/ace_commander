@@ -2559,3 +2559,51 @@ what is now `ace.py` (renamed in build 50).
    mask's order holds), to the worst laser accuracy, at least `SPRAY_SHOTS` (20) shots. 18
    awards no longer fit Build B's planned 16-bit mask: the plan now says 32 bits. Tests:
    test_pi_tally. PC only.
+   **Build 215** (2026-12-04, Brian, after renders of the end screens: "fix both, if there a
+   single round in a match, no need to display 1 of 1. Also check how win and won are used.
+   Also what does 1-0-0-0 mean it not clear"):
+   - The end screens (badge, Pi, Tufty: `duel._result_lines`) say what happens now: "YOU WIN",
+     "ANN WINS", "RED TEAM WINS", "DEFENDERS WIN"; the lobby's notice afterwards says "WON".
+     The final screen mixed them ("YOU WIN THE ROUND" over "YOU WON 1-0-0-0").
+   - A one-round game: the round's own lines (who won, your kills or the score), GAME OVER, LOBBY
+     IN; no round line. Several rounds: the last round's winner, GAME OVER, "ANN WINS THE GAME",
+     then the rounds in words (`_rounds_line`): "2 OF 3 ROUNDS", "2 ROUNDS TO 1" (teams), "1
+     ROUND EACH" (a draw). "1-0-0-0" was every player's rounds won, in order: gone.
+   - The lobby's notice (`final_text`): "ANN WON", "RED TEAM WON", "GAME DRAWN"; over several
+     rounds "ANN WON, 2 OF 3 ROUNDS". A raid's sides are DEFENDERS / RAIDERS (it said DEFEND /
+     RAID), co-op's DEFENDERS / PIRATES.
+   - The server: a one-round game's round table is titled RESULTS, not ROUND 1 OF 1 RESULTS; the
+     final results darken the whole window first (the views' own lines showed at the edges); the
+     scores pane says ROUNDS n / ROUNDS WON for rounds won (it said WON).
+   - Awards: SHARPSHOOTER never with SPRAY AND PRAY or CAN'T HIT A BARN DOOR on one player
+     (`tally._awards`: it passes to the next, as when they have two).
+   - Tests: test_duel_combat, test_multiplayer, test_pi_server, test_pi_tally. PC only.
+   **Build 216** (2026-12-04, Brian: "the line your kills should show kills deaths"): a duel's and
+   a free for all's round screen says "KILLS 2  DEATHS 1" (it said YOUR KILLS 2): this round's,
+   your own (`Duel.my_deaths`, counted as your ship is destroyed, back to 0 each round).
+   Tests: test_duel_combat, test_multiplayer. PC only.
+   **Build 217** (2026-12-04, Brian: "There should be tallys for each rounds kills, deaths and
+   overall tally for the match. Also be fun to say who the players nemesis is after the first
+   round and match end"):
+   - Each player's own tally (`duel.Duel._tally_kill`, from the KILLED every game hears): kills
+     (other players, not team-mates) and deaths this round (`my_kills`, `my_deaths`) and this
+     game (`game_kills`, `game_deaths`), and who destroyed them how often (`killed_by`, pirates
+     as NPC_SRC). Replaces build 216's line, which took the kills from the host's score.
+   - The nemesis (`Duel.nemesis`): who destroyed you most this game; a tie goes to the one who
+     did it last; the pirates can be it ("THE PIRATES"); a crash is nobody's; none, no line.
+   - The end screens (`_result_lines`): a round of several says "ROUND: KILLS 1  DEATHS 2",
+     "GAME: KILLS 3  DEATHS 4" and "NEMESIS: CAT (2)" in the nemesis's colour (co-op: deaths
+     only); a one-round game "KILLS 1  DEATHS 2" and the nemesis; the last round of several the
+     game's tally and the nemesis under "2 OF 3 ROUNDS". "F: leave game" only where there's room
+     (seven lines at most). `cockpit.draw_duel_over` spaces and lifts more lines to fit the
+     badge, the Pi and the Tufty.
+   - The server (`tally.py`): each `Stat` keeps who destroyed it (`killed_by`, `last_by`), each
+     `Line` its `nemesis` (name, times; "PIRATES"). A round's table of several rounds has ROUND K D,
+     GAME K D (`Spectator.game_so_far`) and NEMESIS; a one-round game's KILLS, DEATHS, NEMESIS;
+     the final table a NEMESIS column.
+   - Tests: test_duel_combat, test_multiplayer (the nemesis rules), test_pi_tally. PC only.
+   **Build 218** (2026-12-04, Brian: "Nemesis should only be real players and only on p v p game
+   types"): the nemesis is only ever another player (the pirates no longer count, on the badges
+   or the server), and there's none in the co-op modes (CONVOY CO-OP, STATION CO-OP; the raids
+   are player against player). The server's tables leave the NEMESIS column out when nobody has
+   one. Tests: test_multiplayer, test_pi_tally. PC only.

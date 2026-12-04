@@ -1058,10 +1058,34 @@ check("rounds 1: the first match is the last, both know", M.d[0].final and M.d[1
 M.d[1].last_by, M.d[1].last_by_t = 0, 0.0
 M.g[1]._hurt(1000.0)
 M.fly(4)
-check("rounds 1: GAME OVER on the result screen", "GAME OVER" in [l[0] for l in M.d[1].over_lines()])
+lines = [l[0] for l in M.d[1].over_lines()]
+check("rounds 1: who won, the tally, the nemesis, GAME OVER, no round 1 of 1 (builds 215, 217)",
+      lines[:4] == ["ANN WINS", "KILLS 0  DEATHS 1", "NEMESIS: ANN (1)", "GAME OVER"]
+      and lines[4].startswith("LOBBY IN")
+      and not any("ROUND" in l for l in lines), str(lines))
 M.fly(int(duel.FINAL_FOR / DT) + 5)
-check("rounds 1: then the game ends for both (the lobby)", M.d[0].ended == "YOU WON 1-0"
-      and M.d[1].ended == "ANN WON 1-0", "%s / %s" % (M.d[0].ended, M.d[1].ended))
+check("rounds 1: then the game ends for both (the lobby)", M.d[0].ended == "YOU WON"
+      and M.d[1].ended == "ANN WON", "%s / %s" % (M.d[0].ended, M.d[1].ended))
+# the nemesis (builds 217-218): the player who destroyed you most this game; a tie, the
+# latest; never the pirates, never a crash; none in the co-op modes
+d_ = M.d[1]
+d_._game_tally()
+me = d_.slot
+for by in (0, 2, 2, duel.NPC_SRC, 0):
+    d_._tally_kill(me, by)
+check("nemesis: the most (a tie: who did it last)", d_.nemesis()[:2] == ("ANN", 2), str(d_.nemesis()))
+for _ in range(5):
+    d_._tally_kill(me, duel.NPC_SRC)
+d_._tally_kill(me, me)
+d_._tally_kill(me, duel.NOBODY)
+check("nemesis: players only, not the pirates or a crash (build 218)",
+      d_.nemesis()[:2] == ("ANN", 2) and d_.game_deaths == 12, str((d_.nemesis(), d_.game_deaths)))
+keep_mode = d_.mode
+d_.mode = duel.COOP
+check("nemesis: none in a co-op game (build 218)", d_.nemesis() is None)
+d_.mode = keep_mode
+d_._game_tally()
+check("nemesis: none in a new game", d_.nemesis() is None)
 
 print()
 # ---- whole-number maths (build 163) ---------------------------------------------------------

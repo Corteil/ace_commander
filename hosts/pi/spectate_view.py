@@ -641,13 +641,15 @@ class View:
         ctx = hd_ctx(self.window, h / float(VIEW))
         hw, hh = w / 2.0 / (h / float(VIEW)), VIEW / 2.0
         if s.final_shown():         # the game's full results, FINAL_DELAY after the end
+            ctx.rgba(0, 0, 0, 0.9).rectangle(-hw, -hh, 2 * hw, 2 * hh).fill()  # the whole window
             draw_results_for(ctx, s, s.game_results, results_pane.title_for(s, True),
                              hw * 0.94, hh * 0.96)
         else:                       # a round's end: kills and deaths only
             by = {l.slot: l for l in s.round_results}
             results_pane.draw_round(ctx, s.round_results, results_pane.title_for(s, False),
-                                    hw * 0.6, hh, lambda k: getattr(by.get(k), "rgb", cockpit.WHITE),
-                                    lambda k: getattr(by.get(k), "number", k + 1))
+                                    hw * 0.7, hh, lambda k: getattr(by.get(k), "rgb", cockpit.WHITE),
+                                    lambda k: getattr(by.get(k), "number", k + 1),
+                                    s.game_so_far if s.rounds != 1 else None)
 
     def _draw_rec(self):
         """Top middle: REC and how long while recording; the file's name once saved."""

@@ -199,6 +199,7 @@ class Spectator:
         self.tally = None           # this round's counts (tally.Tally), while flying (build 208)
         self.game_tally = None      # the game's, the rounds summed
         self.round_results = None   # [tally.Line] once a round is over, till the next starts
+        self.game_so_far = {}       # slot -> tally.Line: the game's totals so far (build 217)
         self.game_results = None    # [tally.Line] once the game is over (kept after it ends)
         self.results_t = 0.0        # seconds since the game's results were made
         self._game_reset()
@@ -285,6 +286,7 @@ class Spectator:
             p.last_seq = None
         self.game_tally = tally.Tally(mode)
         self.round_results = self.game_results = None
+        self.game_so_far = {}
         self._new_round()
         self.say("WATCHING " + host.name + ": " + duel.MODE_NAMES[mode])
 
@@ -307,6 +309,7 @@ class Spectator:
         t.end(self.result == 1 if guarded else None)    # (1: team 0, the defenders, won)
         self.round_results = self._dress(t.results())
         self.game_tally.add(t)
+        self.game_so_far = {l.slot: l for l in self.game_tally.results()}    # (build 217)
         if self.final:
             self.game_results = self._dress(self.game_tally.results())
             self.results_t = 0.0
