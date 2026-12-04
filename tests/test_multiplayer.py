@@ -1124,20 +1124,21 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has fourteen lines (LASER, FRIENDLY FIRE, then PARTY last)", len(a._host_rows(a.duel)) == 14
-      and a._host_rows(a.duel)[-2] == "ff"
-      and a._host_rows(a.duel)[-1] == "party", str(a._host_rows(a.duel)))
+check("app: station raid has sixteen lines, grouped by what they do (build 243), PARTY last",
+      a._host_rows(a.duel) == ["mode", "sides", "pick", "team", "colour", "time", "lives", "rounds",
+                               "ff", "hship", "lasers", "fit", "pirates", "station", "waves", "party"],
+      str(a._host_rows(a.duel)))
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
 check("app: six shown, more below", "..." in texts and "LIVES: UNLIMITED" not in texts, str(texts))
-a.d_row = 9
+a.d_row = 6
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
 check("app: down at LIVES, the list has scrolled", "< LIVES: UNLIMITED >" in texts and "STATION RAID" not in texts,
       str(texts))
-a.d_row = 12
+a.d_row = 8
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
@@ -1559,6 +1560,54 @@ bs.tick(a, fresh=["JOYUP"])
 bs.tick(a, fresh=["CONFIRM"])
 check("240: C chooses it and goes back", a.mode == "practice"
       and a.mp_ship == len(ships_.PLAY_SHIPS) - 1, str(a.mp_ship))
+
+# ---- build 243: their rear and side lasers drawn that way (the pose's view bits) ----
+from ace_commander import netplay as np_
+d0 = M.d[0]
+o = game.Obj(M.g[0].types["COBRA MK III"], "player", 0.0, 0.0, 1000.0)   # ahead, nose away
+o.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+d0._beam_at_me(o, 0)
+front = o.beam
+o.beam = 0.0
+d0._beam_at_me(o, 1)
+check("243: a ship facing away, its front laser not at us, its rear one at us",
+      front == 0 and o.beam > 0, "%s %s" % (front, o.beam))
+o2 = game.Obj(M.g[0].types["COBRA MK III"], "player", 1000.0, 0.0, 0.0)  # to our right, nose ahead
+o2.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+d0._beam_at_me(o2, 3)
+r_ = o2.beam
+d0._beam_at_me(o2, 2)
+check("243: a ship on our right, its left laser at us, its right one not", r_ == 0 and o2.beam > 0)
+M.g[1].view = 1
+M.g[1].beam = 0.2
+M.fly(4)
+check("243: the pose sends the view", (M.d[0].roster[1].flags >> np_.VIEW_SHIFT) & 3 == 1,
+      str(M.d[0].roster[1].flags))
+M.g[1].view = 0
+
+# ---- build 243: the host's SHIP for everyone and FITTED ----
+gk = game.Game(SHIPS, 1)
+ships_.fit_play(gk, "WORM", "beam", 3)
+check("243: FITTED ALL VIEWS gives even the Worm four lasers", gk.lasers == ["beam"] * 4)
+ships_.fit_play(gk, "PYTHON", "pulse", 1)
+check("243: FITTED FRONT gives the Python one", gk.lasers == ["pulse", None, None, None])
+
+
+def host_picks(h):
+    h.step_host_ship(3)         # PYTHON for everyone
+    h.step_fit(2)               # FRONT + REAR
+    h.step_laser_kind(2)        # MILITARY
+
+
+M = Match(duel.FFA, 3, seed=52, setup=host_picks, ship_is=(0, 11, 6))
+M.fly(30)
+check("243: the guests heard SHIP, FITTED and LASER in START",
+      all(d_.host_ship == 3 and d_.fit_i == 2 and d_.laser_i == 2 for d_ in M.d))
+check("243: everyone flies the host's Python, front and rear military lasers",
+      all(g_.ship_name == "PYTHON" and g_.lasers == ["military", "military", None, None] for g_ in M.g),
+      str([(g_.ship_name, g_.lasers) for g_ in M.g]))
+check("243: and sees the others as Pythons",
+      all(o.bp.name == "PYTHON" for g_ in M.g for o in g_.objs if o.kind == "player"))
 
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))

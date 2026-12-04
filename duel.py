@@ -113,14 +113,16 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
 # bits 2-3 PIRATES MAX (PIRATES_MAXES); and the host's Capture Flag field (field.py: its seed,
 # build 224); and (build 227) the sender's device (bits 0-2, DEV_*) and the host's FIELD
 # (bits 3-4, FIELD_NAMES); and (build 240) the sender's ship (NET_SHIPS) and the host's laser
-# (LASER_KINDS). PROTOCOL.md has every byte.
+# (LASER_KINDS, bits 0-1; bits 2-3 FITTED, ships.FIT_NAMES: build 243); and (build 243) the
+# host's SHIP for everyone (0: the players choose, else NET_SHIPS[n - 1]). PROTOCOL.md has
+# every byte.
 NO_TEAM = 255
 # The ships a player may fly (ships.PLAY_SHIPS, build 240): HELLO sends the index.
 NET_SHIPS = ships.PLAY_SHIPS
@@ -596,6 +598,8 @@ class Player:
         self.copt = 0               # a host's convoy options byte (COPT_3D: build 239)
         self.ship_i = 0             # their ship (NET_SHIPS, build 240)
         self.laser_i = 0            # a host's LASER (LASER_KINDS, build 240)
+        self.fit_i = 0              # a host's FITTED (ships.FIT_NAMES, build 243)
+        self.host_ship = 0          # a host's SHIP: 0 the players choose, else NET_SHIPS[n - 1]
         self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
@@ -640,6 +644,9 @@ class Duel:
         self.starts3d = False   # free for all's STARTS: 3D (build 239; the host's, copt bit 16)
         self.ship_i = 0         # our ship (NET_SHIPS, build 240), sent in every HELLO
         self.laser_i = 0        # the host's LASER (LASER_KINDS, build 240); a guest's from START
+        self.fit_i = 0          # the host's FITTED (ships.FIT_NAMES, build 243): where they go
+        self.host_ship = 0      # the host's SHIP (build 243): 0 the players choose, else
+                                # NET_SHIPS[n - 1] for everyone
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
@@ -907,6 +914,25 @@ class Duel:
                             i + 1, h.teams[i + 1]))
         return out
 
+    def ships_i(self):
+        """Each player's own ship (NET_SHIPS number), in party()'s order as devices(); None
+        if not known (build 243, the server's lobby)."""
+        if self.role == HOST:
+            out = [self.ship_i] if self.seat() else []
+            return out + [p.ship_i for p in self.guests]
+        h = self.host_p
+        if h is None:
+            return []
+        served = h.role == SERVER or h.teamopt & SERVED
+        out = [] if served else [h.ship_i]
+        for gid in h.guests:
+            if gid == self.link.id:
+                out.append(self.ship_i)
+            else:
+                p = self.players.get(gid)
+                out.append(p.ship_i if p is not None else None)
+        return out
+
     def devices(self):
         """Each player's device (DEV_*), in party()'s order (build 238: the lobbies' tags)."""
         if self.role == HOST:
@@ -1121,6 +1147,24 @@ class Duel:
         """Our ship (NET_SHIPS, build 240), sent in every HELLO."""
         self.ship_i = i if isinstance(i, int) and 0 <= i < len(NET_SHIPS) else 0
         self.hello_t = 0.0
+
+    def step_fit(self, step):
+        """The host's FITTED line (build 243): where everyone's lasers go (ships.FIT_NAMES)."""
+        self.fit_i = (self.fit_i + step) % len(ships.FIT_NAMES)
+        self.hello_t = 0.0
+
+    def step_host_ship(self, step):
+        """The host's SHIP line (build 243): PLAYERS CHOOSE, or one of NET_SHIPS for everyone."""
+        self.host_ship = (self.host_ship + step) % (len(NET_SHIPS) + 1)
+        self.hello_t = 0.0
+
+    def host_ship_name(self):
+        """The SHIP line's value: PLAYERS CHOOSE or the ship (by Elite's name)."""
+        return NET_SHIPS[self.host_ship - 1] if self.host_ship else "PLAYERS CHOOSE"
+
+    def ship_of(self, ship_i):
+        """The ship a player flies: the host's for everyone if it picked one, else their own."""
+        return self.host_ship - 1 if self.host_ship else ship_i
 
     def step_laser_kind(self, step):
         """The host's LASER line (build 240): PULSE / BEAM / MILITARY / MINING for everyone."""
@@ -1414,7 +1458,8 @@ class Duel:
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
                          self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT),
-                         self.ship_i & 0xFF, self.laser_i & 0xFF)
+                         self.ship_i & 0xFF, (self.laser_i & 3) | ((self.fit_i & 3) << 2),
+                         self.host_ship & 0xFF)
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1448,7 +1493,11 @@ class Duel:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
              teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev, ship,
-             hlaser) = struct.unpack_from(FMT, msg, 0)
+             hlaser, hship) = struct.unpack_from(FMT, msg, 0)
+            hfit = (hlaser >> 2) & 3
+            hlaser &= 3
+            if hship > len(NET_SHIPS):
+                hship = 0
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1484,6 +1533,8 @@ class Duel:
                     self.field_seed = fseed
                     self.field_size = (dev >> FIELD_SHIFT) & 3
                     self.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
+                    self.fit_i = hfit
+                    self.host_ship = hship
                 continue
             p.role = role
             p.mode = mode
@@ -1497,6 +1548,8 @@ class Duel:
                 p.teamopt = topt
                 p.copt = copt           # (build 239: STARTS: 3D on a guest's page)
                 p.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
+                p.fit_i = hfit
+                p.host_ship = hship
                 p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
@@ -1837,10 +1890,11 @@ class Duel:
                 if o in g.objs:
                     g.objs.remove(o)
 
-    def _beam_at_me(self, s):
+    def _beam_at_me(self, s, view=0):
+        """Their laser drawn at us if the way it fires (their view: build 243) points at us."""
         d = (s.x * s.x + s.y * s.y + s.z * s.z) ** 0.5
-        sm = s.m        # its nose as we see it
-        if d > 1 and -(s.x * sm[6] + s.y * sm[7] + s.z * sm[8]) / d > BEAM_CONE:
+        vx, vy, vz = netplay.view_dir(s.m, view)    # (its axes as we see them)
+        if d > 1 and -(s.x * vx + s.y * vy + s.z * vz) / d > BEAM_CONE:
             s.beam = 0.1
 
     def _npc_hurt(self, n, damage, slot):
@@ -2435,8 +2489,9 @@ class Duel:
         g.rules.manual_ecm = True   # the ECM by hand in multiplayer (Brian, 2026-11-25)
         g.set_level(self.pirate_level)  # how the host's pirates fight (build 151)
         g.laser_rgb = _laser_rgb(self.laser)     # our chosen laser colour (build 182)
-        ships.fit_play(g, ship_name(g, self.ship_i),     # our ship as in the main game, the
-                       LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0])
+        ships.fit_play(g, ship_name(g, self.ship_of(self.ship_i)),   # our ship (or the host's),
+                       LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0],
+                       self.fit_i)          # as in the main game, the host's lasers and FITTED
                                                 # host's laser on each mount (build 242)
         self.g = g
         self._respawn(g, keep_npcs=False)
@@ -2949,7 +3004,8 @@ class Duel:
                 self.send_t = 0.0
             self.seq = (self.seq + 1) & 0xFFFF
             flags = ((netplay.DEAD if g.over else 0) | (netplay.FIRING if g.beam > 0 else 0)
-                     | ((g.shots_fired & 7) << netplay.SHOT_SHIFT))   # (the shots: build 220)
+                     | ((g.shots_fired & 7) << netplay.SHOT_SHIFT)    # (the shots: build 220)
+                     | ((g.view & 3) << netplay.VIEW_SHIFT))         # (the view: build 243)
             netplay.pack_pose(self.buf, self.slot, self.seq, g.world_pose(), g.speed, flags)
             if not self.is_server:      # a server has no ship to show
                 self.link.send(self.buf)
@@ -3215,7 +3271,7 @@ class Duel:
         s = p.ship
         new = s is None
         if s is None:
-            bp = g.types.get(ship_name(g, p.ship_i))   # their ship (build 240), at its own size
+            bp = g.types.get(ship_name(g, self.ship_of(p.ship_i)))  # theirs (or the host's), own size
             if bp is None:
                 bp = next(b for b in g.types.values() if b.energy and b.name != "MISSILE")
             s = p.ship = game.Obj(bp, "player", 0.0, 0.0, 0.0)
@@ -3238,7 +3294,7 @@ class Duel:
             g.place_i(s, x, y, z, p.pose_m)
             s.speed = speed
         if p.flags & netplay.FIRING:    # their laser: drawn at you if they are aiming at you
-            self._beam_at_me(s)
+            self._beam_at_me(s, (p.flags >> netplay.VIEW_SHIFT) & 3)
 
 
 _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]

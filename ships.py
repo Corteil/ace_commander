@@ -89,11 +89,20 @@ def play_kit(name, bp):
     return (bp.missiles if bp is not None else TYPES[COBRA][PYLONS]), 4
 
 
-def fit_play(g, name, kind):
+# where the host's lasers go (build 243, the host's FITTED line): the ship's own mounts, or
+# front only, front and rear, or all four views whatever the ship. Sent as a number: keep the order.
+FIT_NAMES = ("SHIP'S MOUNTS", "FRONT", "FRONT + REAR", "ALL VIEWS")
+FIT_MOUNTS = (0, 1, 2, 4)
+
+
+def fit_play(g, name, kind, fit=0):
     """Fit Game g as a ship of this type for multiplayer or practice: its flight, pylons,
-    and the laser kind on every mount it has (front only for one; front and rear for two)."""
+    and the laser kind on every mount it has (front only for one; front and rear for two),
+    or on the views FITTED says (FIT_NAMES, build 243)."""
     bp = g.types.get(name)
     pylons, mounts = play_kit(name, bp)
+    if 0 < fit < len(FIT_MOUNTS):
+        mounts = FIT_MOUNTS[fit]
     g.set_ship(name, pylons)
     for view in range(4):
         g.set_laser(kind if view == 0 or view < mounts else None, view)

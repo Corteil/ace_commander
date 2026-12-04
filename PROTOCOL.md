@@ -3,7 +3,7 @@
 How badges, Tuftys, Pis, CardputerZeros and servers talk in a multiplayer game: every
 layer, every packet byte by byte, the order things happen in, and the rules for changing it.
 
-- **Describes:** envelope version **0xA5**, build 240, eight players (`config.max_players` 8).
+- **Describes:** envelope version **0xA5**, build 243, eight players (`config.max_players` 8).
 - **Source of truth:** the code. `duel.py` (game packets), `netplay.py` (the pose packet),
   `net_espnow.py` and `hosts/pi/envelope.py` (the envelope). The spectator
   (`hosts/pi/spectate.py`) reads the same packets with its own copy of the unpacking.
@@ -75,9 +75,9 @@ Every game packet starts with `MAGIC` "AM" (2 bytes) and a kind (1 byte).
 | Kind | Name | Size | Sent by | When | Repeats |
 |---|---|---|---|---|---|
 | 1 | POSE | 32 | Everyone flying | 15 a second | No |
-| 2 | HELLO | 98 | Everyone in the lobby or flying | Every 0.25 s in the lobby, 1 s flying | Steady |
-| 3 | START | 98 | Host or server | Starting a game | Every 0.1 s for 1 s |
-| 4 | END | 98 | Anyone | Leaving a game | 3 times |
+| 2 | HELLO | 99 | Everyone in the lobby or flying | Every 0.25 s in the lobby, 1 s flying | Steady |
+| 3 | START | 99 | Host or server | Starting a game | Every 0.1 s for 1 s |
+| 4 | END | 99 | Anyone | Leaving a game | 3 times |
 | 5 | HIT | 7 | The shooter (or the host, for its pirates) | A laser hit on a player | No |
 | 6 | MISSILE | 23 | The launcher | A missile fired at a player or a host's ship | 3 times |
 | 7 | GONE | 6 | Whoever flew the missile | A missile is gone | 3 times |
@@ -104,9 +104,10 @@ grow with `MAX_PLAYERS` (section 9.3).
 | 18 | 6 | 3h | Nose x, y, z × 16384 |
 | 24 | 6 | 3h | Roof x, y, z × 16384 (side = roof × nose, made on arrival) |
 | 30 | 1 | B | Speed (Elite units, 0-255) |
-| 31 | 1 | B | Flags: 1 FIRING, 2 DEAD, bits 2-4 laser shots fired (wraps at 8) |
+| 31 | 1 | B | Flags: 1 FIRING, 2 DEAD, bits 2-4 laser shots fired (wraps at 8), bits 5-6 the view firing (0 front, 1 rear, 2 left, 3 right; build 243), bit 7 free |
 
-Between poses each device moves the ship along its nose. A player not heard for 3 s
+The view bits say which way a laser fires (`netplay.view_dir`), so a rear or side laser is drawn
+going that way. Between poses each device moves the ship along its nose. A player not heard for 3 s
 (`LOST`) disappears; 10 s (`GONE_END`) and they have left.
 
 ### 4.2 HELLO (2), START (3), END (4): who is here and the host's settings
@@ -137,7 +138,8 @@ END says "I'm leaving".
 | 93 | 2 | H | Capture Flag field seed (`field.make`) | host |
 | 95 | 1 | B | Device (bits 0-2) and FIELD (bits 3-4) (4.2.4) | device: sender; FIELD: host |
 | 96 | 1 | B | Ship (`ships.PLAY_SHIPS` number, 4.2.5) | sender |
-| 97 | 1 | B | LASER for everyone (`duel.LASER_KINDS` number, 4.2.6) | host |
+| 97 | 1 | B | LASER (bits 0-1) and FITTED (bits 2-3) for everyone (4.2.6) | host |
+| 98 | 1 | B | SHIP for everyone: 0 the players choose, else `ships.PLAY_SHIPS` number + 1 (4.2.5) | host |
 
 "Host" fields mean something only when the role is HOST, FLYING (hosting) or SERVER, and in
 START. Others send zeros or defaults there.
@@ -194,18 +196,23 @@ The sender's ship in multiplayer, an index into `ships.PLAY_SHIPS`:
 |---|---|---|---|---|---|---|---|---|
 | Adder | Gecko | Worm | Asp Mk II | Fer de Lance | Viper | Constrictor | Thargoid | Thargon |
 
-Each flies as that ship does in the main game (build 242): its speed, turning and toughness,
+If the host's SHIP (offset 98) isn't 0, everyone flies that ship instead (build 243). Each
+flies as that ship does in the main game (build 242): its speed, turning and toughness,
 every pylon loaded, and the host's LASER on each laser mount it has. The Anaconda, Thargoid and
 Thargon, which the Shipyard doesn't sell, take Elite's missile counts and four mounts. Others hit
 it at its model's size (the Cobra Mk III's hit size scaled by size). Only the number is sent:
 each device works the rest out from it. A number this device doesn't know, or a ship it hasn't got, is drawn as a Cobra Mk III.
 The game's own ships (DATA: OWN) fill the same roles, so the number means the same on both.
 
-#### 4.2.6 LASER (offset 97)
+#### 4.2.6 LASER and FITTED (offset 97)
 
-The host's choice, fitted on every laser mount each player's ship has:
-0 PULSE, 1 BEAM, 2 MILITARY, 3 MINING. Guests take
-it from START. An unknown number is PULSE.
+The host's choices for everyone. Guests take them from START.
+
+| Bits | Meaning |
+|---|---|
+| 0-1 | LASER: 0 PULSE, 1 BEAM, 2 MILITARY, 3 MINING (`duel.LASER_KINDS`) |
+| 2-3 | FITTED: 0 the ship's own mounts, 1 front only, 2 front and rear, 3 all four views (`ships.FIT_NAMES`) |
+| 4-7 | Free | 
 
 ### 4.3 HIT (5): a laser hit on a player
 
@@ -403,7 +410,7 @@ Every packet must fit 243 bytes (section 2).
 
 | Packet | 4 players | 8 players (now) | 16 players |
 |---|---|---|---|
-| HELLO / START / END | 70 | 98 | 154 |
+| HELLO / START / END | 71 | 99 | 155 |
 | STATE | 32 | 44 | 68 |
 | NPCS (full) | 224 | 224 | 224 |
 

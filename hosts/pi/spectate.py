@@ -222,6 +222,7 @@ class Spectator:
         self.result = 0
         self.mtime = 0.0
         self.field_size = 0         # NORMAL or DENSE (build 227: duel.FIELD_NAMES)
+        self.host_ship = 0          # the host's SHIP for everyone (build 243; 0: their own)
         self.field_seed = 0         # Capture Flag's rocks (build 224): the host's seed, and the
         self.field = []             # field made from it (field.Rock each)
         self.scores = [0] * duel.MAX_SLOTS
@@ -356,6 +357,10 @@ class Spectator:
             return duel.raid_rgb(self.defend_colour, t)
         return duel.TEAM_RGB[t]
 
+    def ship_of(self, p):
+        """A player's ship (duel.NET_SHIPS number): the host's for everyone, else their own."""
+        return self.host_ship - 1 if self.host_ship else getattr(p, "ship_i", 0)
+
     def rgb_of(self, p):
         """How a player's ship is drawn: its team's colour, or its owner's paint (duel._rgb)."""
         if duel.TEAMED[self.mode] and p.slot is not None:
@@ -445,7 +450,7 @@ class Spectator:
     def _hear_hello(self, hid, kind, msg):
         (_, _, role, colour, mode, target, name, ids, pref, opts,
          teams, opts2, dcol, topt, rounds, laser, _copt, fseed, dev, ship,
-         _hlaser) = struct.unpack_from(duel.FMT, msg, 0)
+         _hlaser, hship) = struct.unpack_from(duel.FMT, msg, 0)
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)
@@ -467,6 +472,7 @@ class Spectator:
             p.teams, p.lives, p.opts, p.defend_colour = tuple(bytes(teams)), opts2, opts, dcol & 1
             p.rounds = rounds
             if not self.flying and self.want in (None, hid):
+                self.host_ship = hship if hship <= len(duel.NET_SHIPS) else 0  # (build 243)
                 self.field_seed = fseed
                 self.field_size = (dev >> duel.FIELD_SHIFT) & 3
                 self._begin(p, guests, mode, bytes(teams), opts2, served)
@@ -485,6 +491,7 @@ class Spectator:
                   and not (role == duel.JOIN and p.target == self.host_id)):
                 self._drop(p, "LEFT")   # (a JOIN from before START isn't leaving)
         elif hosting_flight and self.want in (None, hid):
+            self.host_ship = hship if hship <= len(duel.NET_SHIPS) else 0
             self.field_seed = fseed
             self.field_size = (dev >> duel.FIELD_SHIFT) & 3     # (a FLYING host says its game's)
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game

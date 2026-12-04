@@ -3036,3 +3036,24 @@ what is now `ace.py` (renamed in build 50).
    their nose (POSE has no view), and the HUD's missile slots for 7 (the Anaconda) are unchecked
    on the Pi and Tufty dashboards. Tests: test_multiplayer (each flies its own speed,
    toughness, pylons; lasers per mount; the Anaconda; the Sidewinder; practice's Cobra Mk I).
+   **Build 243** (2026-12-04, Brian: "fix the other laser beam directions, the server/host
+   should be able to select a ship, laser type, and where fitted. on the server lobby just a
+   single column is ok, increase size of the player to fit the width available", then "the
+   menu lines should group by function"):
+   - Beams: the pose's flags carry the view (bits 5-6, `netplay.VIEW_SHIFT`; no size change),
+     so another player's rear or side laser is drawn that way (`Duel._beam_at_me(s, view)`,
+     `netplay.view_dir`); the spectator draws it from that side of the ship.
+   - The host's SHIP (PLAYERS CHOOSE, or one of the 18 for everyone: `Duel.host_ship`, HELLO
+     offset 98, `Duel.ship_of`) and FITTED (SHIP'S MOUNTS, FRONT, FRONT + REAR, ALL VIEWS:
+     `ships.FIT_NAMES`, bits 2-3 of the LASER byte; `ships.fit_play(..., fit)`), on the badges'
+     HOSTING page and the server's SETUP. HELLO 99 bytes. A guest's page names the host's ship.
+   - The server lobby: one column as wide as the pane, bigger (tag 12, name 14), each player's
+     ship on the right (`Duel.ships_i`, in `devices()`' order).
+   - The HOSTING lines grouped by what they do (`ace._host_groups`): the game (MODE, STARTS),
+     the teams (SIDES, PICK, YOU, DEFENDERS), the rules (TIME, LIVES, ROUNDS, FRIENDLY FIRE),
+     the ships (SHIP, LASER, FITTED), what to fight or defend (PIRATES, CONVOY, PIRATES MAX,
+     STATION, WAVES), the arena (FIELD), PARTY. The server's SETUP leaves a gap between groups
+     and its text gets smaller when there are many lines.
+   - PROTOCOL.md: the view bits, offset 97's bits, offset 98. Tests: test_multiplayer (beams by
+     view, the view in the pose, FITTED, the host's SHIP through START, everyone a Python,
+     the grouped order).

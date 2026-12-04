@@ -1089,8 +1089,12 @@ class AceCommander(PLATFORM.App):
                     d.set_ff(not d.ff_on)
                 elif row == "starts":       # STARTS (build 239): RING or 3D
                     d.set_starts3d(not d.starts3d)
-                elif row == "lasers":       # LASER (build 240): everyone's front laser
+                elif row == "lasers":       # LASER (build 240): everyone's laser
                     d.step_laser_kind(step)
+                elif row == "fit":          # FITTED (build 243): where they go
+                    d.step_fit(step)
+                elif row == "hship":        # SHIP (build 243): players choose, or one for all
+                    d.step_host_ship(step)
                 elif row == "field":        # FIELD (build 227): DENSE in a Pi-only game
                     d.step_field(step)
                 elif row == "convoy":
@@ -1390,34 +1394,42 @@ class AceCommander(PLATFORM.App):
         text(ctx, hint, 0, 82, 12, cockpit.GREY)
 
     @staticmethod
-    def _host_rows(d):
-        """The HOSTING page's lines that left / right change."""
+    def _host_groups(d):
+        """The HOSTING page's lines by what they do (build 243, Brian: "the menu lines should
+        group by function"): the game, the teams, the rules, the ships, what to fight or
+        defend, the arena, the players. Empty groups are left out."""
         from . import duel as dm
-        rows = ["mode"]
+        game_ = ["mode"]
         if d.mode == dm.FFA:            # STARTS: RING or 3D (build 239)
-            rows.append("starts")
+            game_.append("starts")
+        teams = []
         if dm.TEAMED[d.mode]:           # team sizes, chosen or random teams, ours
-            rows += ["sides", "pick"]
+            teams += ["sides", "pick"]
             if not d.random_teams:
-                rows.append("team")
-        if dm.GUARDED[d.mode]:
-            rows.append("pirates")
-        if dm.GUARDED[d.mode] and not dm.STATIONED[d.mode]:    # the convoy's (build 223)
-            rows += ["convoy", "pmax"]
+                teams.append("team")
         if dm.RAIDED[d.mode]:           # the defenders' colour
-            rows.append("colour")
-        if dm.STATIONED[d.mode]:        # which station
-            rows.append("station")
-        rows.append("time")             # TIME, LIVES, ROUNDS: every mode (Brian, build 182)
-        if dm.STATIONED[d.mode]:        # growing waves
-            rows.append("waves")
-        rows += ["lives", "rounds"]
-        rows.append("lasers")           # LASER (build 240): everyone's, PULSE / BEAM / MILITARY / MINING
+            teams.append("colour")
+        rules_ = ["time", "lives", "rounds"]    # every mode (Brian, build 182)
         if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
-            rows.append("ff")
-        if d.can_dense():               # Capture Flag's FIELD, hosted on a Pi (build 227)
-            rows.append("field")
-        return rows + ["party"]
+            rules_.append("ff")
+        kit = ["hship", "lasers", "fit"]    # SHIP, LASER, FITTED (builds 240, 243): everyone's
+        foes = []
+        if dm.GUARDED[d.mode]:
+            foes.append("pirates")
+        if dm.GUARDED[d.mode] and not dm.STATIONED[d.mode]:    # the convoy's (build 223)
+            foes += ["convoy", "pmax"]
+        if dm.STATIONED[d.mode]:        # which station, growing waves
+            foes += ["station", "waves"]
+        arena = ["field"] if d.can_dense() else []  # Capture Flag's FIELD, on a Pi (build 227)
+        return [g for g in (game_, teams, rules_, kit, foes, arena, ["party"]) if g]
+
+    @staticmethod
+    def _host_rows(d):
+        """The HOSTING page's lines that left / right change, group after group."""
+        rows = []
+        for g in AceCommander._host_groups(d):
+            rows += g
+        return rows
 
     def _draw_party(self, ctx, d, top, step=14):
         """Who is in the game hosted or joined, in two columns (build 238: eight players; in a
@@ -1564,6 +1576,11 @@ class AceCommander(PLATFORM.App):
                     v = "STARTS: " + ("3D" if d.starts3d else "RING")
                 elif row == "lasers":
                     v = "LASER: " + dm.LASER_KIND_NAMES[d.laser_i]
+                elif row == "fit":
+                    v = "FITTED: " + ships.FIT_NAMES[d.fit_i]
+                elif row == "hship":
+                    v = "SHIP: " + (self._ship_title(d.host_ship_name()) if d.host_ship
+                                    else "PLAYERS CHOOSE")
                 elif row == "field":
                     v = d.field_text()
                 elif row == "convoy":
@@ -1632,6 +1649,8 @@ class AceCommander(PLATFORM.App):
                     dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
                 y += 14
                 more = "LASER %s" % dm.LASER_KIND_NAMES[o.laser_i]     # (build 240)
+                if o.host_ship:                                         # (build 243)
+                    more = self._ship_title(dm.NET_SHIPS[o.host_ship - 1]) + "  " + more
                 if o.mode == dm.FFA and o.copt & dm.COPT_3D:    # (build 239: the host's HELLO)
                     more += "  STARTS 3D"
                 text(ctx, more, 0, y - 2, 10, cockpit.GREY)

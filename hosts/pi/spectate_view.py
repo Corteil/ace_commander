@@ -37,6 +37,7 @@ import spectate_panes
 from ctx_pygame import Ctx
 
 duel = spectate.duel
+netplay = spectate.netplay
 game = spectate.game
 cockpit = spectate.importlib.import_module(spectate.PKG + ".cockpit")
 cockpit.SOLID_SHIPS = True  # (build 188: ships hide each other, Brian: "visible through each other")
@@ -151,7 +152,7 @@ class Scene:
             if not p.live() or p.dead:
                 continue
             o = self.ships.get(p.id)
-            si = getattr(p, "ship_i", 0)
+            si = s.ship_of(p)
             if o is None or getattr(o, "ship_i", 0) != si:
                 o = self.ships[p.id] = game.Obj(self._ship_bp(si), "player", 0.0, 0.0, 0.0)
                 o.ship_i = si
@@ -334,15 +335,27 @@ class Scene:
         of the ship's front, the side its laser fires from (build 203, Brian; it was twin
         beams from the wings meeting ahead), in their laser's colour, to what they aim at
         or BEAM_OWN ahead (not the horizon: from behind, that looks like the beam climbs).
-        The pose packet says only that a player fires (netplay.FIRING), not through
-        which view, so it is always the front. Anyone else's: one beam from the ship's
-        gun, as the game draws an enemy's (cockpit._enemy_beam), to whoever it is aimed
-        at (duel.BEAM_CONE), or BEAM_LEN ahead."""
+        Since build 243 the pose says through which view (netplay.VIEW_SHIFT): a rear or
+        side laser goes that way, from that side of the ship. Anyone else's: one beam from
+        the ship's gun (front) or its side, as the game draws an enemy's
+        (cockpit._enemy_beam), to whoever it is aimed at (duel.BEAM_CONE), or BEAM_LEN on."""
         s = self.spec
         for p in s.players_in():
             if p is skip or not (p.firing and p.live() and not p.dead):
                 continue            # (skip: the cockpit's own, drawn as the game's twin beams)
             pos, m = drawn(p)
+            view = (p.flags >> netplay.VIEW_SHIFT) & 3
+            v3 = netplay.view_dir(m, view)
+            if view:                # a rear or side laser: from that side of the ship
+                o = self.ships.get(p.id)
+                r = o.bp.radius if o is not None else 0.0
+                start = tuple(pos[i] + v3[i] * r for i in range(3))
+                ctx.line_width = 2.5
+                ctx.rgb(*(cockpit.laser_rgb(p.laser) or cockpit.ORANGE))
+                ctx.begin_path()
+                self._line(ctx, start, self._beam_end(p, pos, m, BEAM_LEN, v3))
+                ctx.stroke()
+                continue
             if p is cam_p:
                 o = self.ships.get(p.id)
                 front = o.bp.front if o is not None else 0.0
@@ -364,9 +377,11 @@ class Scene:
             ctx.stroke()
         ctx.line_width = 1.5
 
-    def _beam_end(self, p, pos, m, far=BEAM_LEN):
-        """Where p's beam stops: the nearest ship its nose points at (within BEAM_LEN), or
-        far ahead."""
+    def _beam_end(self, p, pos, m, far=BEAM_LEN, way=None):
+        """Where p's beam stops: the nearest ship it points at (within BEAM_LEN), or far on.
+        way: the way it fires (netplay.view_dir), the nose if None."""
+        if way is not None:
+            m = (0, 0, 0, 0, 0, 0) + tuple(way)
         best, end = BEAM_LEN, None
         targets = [drawn(q)[0] for q in self.spec.players_in() if q is not p and q.live() and not q.dead]
         targets += [n.pos for n in self.spec.npcs.values()]
