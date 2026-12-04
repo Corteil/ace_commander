@@ -20,7 +20,7 @@ BUILD_NOTES.md.
     - 221: RESULTS from the server at a game's end, and the YOUR RESULTS page after the game over
       screen (`awards.py`, new).
     - 222: win / lose / draw tunes on the game over screen (`sfx.TUNES`, our own melodies).
-- **On the branch, not merged yet: Build C, build 223** (the convoy; also under 0xA4): CONVOY
+- **Build C, build 223** (PR #110; the convoy; also under 0xA4): CONVOY
   EASY / NORMAL / HARD (9000 / 4500 / 2250), PIRATES MAX 2-8, escorts in a V, each wave's first
   half from ahead and the rest 5 s later from any side, the convoy solid (players and pirates
   bounce off). One more byte at the end of HELLO / START.
