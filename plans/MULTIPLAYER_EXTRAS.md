@@ -64,9 +64,14 @@ DEADLY, ACE (the game's own), ELITE: `commander.RANKS`). Suggested points (tuned
 Rating: the match's points against the best possible for that match length (points per
 minute): under 2 HARMLESS ... 20 or more ACE, 24 or more ELITE (a table in the code, so it can be tuned).
 
-**Awards (our own, in the spirit of end-of-match awards in party shooters).** Each goes to
-one player (the most of something; ties to the earlier in the table); a player can get
-several; each player gets at least one (the best they qualify for) so nobody leaves empty:
+**When (Brian, 2026-12-04):** at the end of a round only each player's kills and deaths; at
+the end of the game, 10 seconds after the last round ends ("10 delay at the end of the last
+round then the results"), the full results: score, rating, kill table and awards.
+
+**Awards (our own, in the spirit of end-of-match awards in party shooters).** Each game the
+earned awards are taken in a random order (Brian: "randomly pick badges to be used, max 2
+per player"): each goes to the one with the most (ties to the lower slot) unless they
+already have two; then anyone with none gets the one they came closest to:
 
 | Award | For |
 |---|---|

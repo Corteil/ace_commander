@@ -2518,3 +2518,14 @@ what is now `ace.py` (renamed in build 50).
    - Tests: test_pi_tally (new: the rules, a real duel on the pretend radio, the panel drawn),
      test_pi_server (results kept after GAME OVER, the lobby panel, any key). PC only: not yet on
      the Pi's server with players.
+   **Build 209** (2026-12-04, Brian: "only kill / deaths shown at the end of rounds, badges later,
+   ramdomly pick badges to be used, max 2 per player", "10 delay at the end of the last round
+   then the results"): server only.
+   - A round's end shows only kills and deaths (`results_pane.draw_round`, the most kills first).
+   - The game's full results (score, rating, kill table, awards) come `tally.FINAL_DELAY` (10 s)
+     after the last round ends (`Spectator.results_t`, `final_shown()`): over the views (the last
+     result holds `duel.FINAL_FOR` 12 s), then in the server's lobby until any key.
+   - Awards: the earned ones taken in a random order each game (`Tally.results(rng)`), each to
+     the one with the most unless they have `MAX_AWARDS` (2) already; anyone with none then gets
+     the one they came closest to.
+   - Tests: test_pi_tally (award rules over 300 seeded games, the delay), test_pi_server.

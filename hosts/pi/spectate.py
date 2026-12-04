@@ -200,6 +200,7 @@ class Spectator:
         self.game_tally = None      # the game's, the rounds summed
         self.round_results = None   # [tally.Line] once a round is over, till the next starts
         self.game_results = None    # [tally.Line] once the game is over (kept after it ends)
+        self.results_t = 0.0        # seconds since the game's results were made
         self._game_reset()
 
     def _game_reset(self):
@@ -308,6 +309,7 @@ class Spectator:
         self.game_tally.add(t)
         if self.final:
             self.game_results = self._dress(self.game_tally.results())
+            self.results_t = 0.0
 
     def _dress(self, lines):
         """Each line's colour and number as shown now (kept after the game ends)."""
@@ -316,6 +318,12 @@ class Spectator:
             l.rgb = self.rgb_of(p) if p is not None else (1, 1, 1)
             l.number = l.slot if self.served else l.slot + 1
         return lines
+
+    def final_shown(self):
+        """The game's full results are due: FINAL_DELAY after the last round ended (its
+        kills and deaths till then). Brian: "10 delay at the end of the last round then the
+        results"."""
+        return self.game_results is not None and self.results_t >= tally.FINAL_DELAY
 
     def _near_guarded(self, pos):
         c = self.convoy_pos()
@@ -349,6 +357,8 @@ class Spectator:
         for p in self.players.values():
             p.t += dt
             p.pose_t += dt
+        if self.game_results is not None:
+            self.results_t += dt
         self._hear()
         if self.flying:
             host = self.players.get(self.host_id)  # (a server isn't in the roster)

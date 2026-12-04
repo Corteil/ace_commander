@@ -7,11 +7,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from spectate_rig import Match, DT, duel, game   # noqa: E402
 import tally                                      # noqa: E402
 
+import random                                     # noqa: E402
+
 
 def check(name, cond, extra=""):
     if not cond:
         raise AssertionError("%s: %s" % (name, extra))
     print("%s: ok" % name)
+
+
+def ever(t, runs=300):
+    """name -> every award they got over many games (awards are picked in a random order,
+    at most MAX_AWARDS each); checks each game keeps the rules."""
+    got = {}
+    for k in range(runs):
+        lines = t.results(random.Random(k))
+        for l in lines:
+            assert len(l.awards) <= tally.MAX_AWARDS, (l.name, l.award_names())
+            got.setdefault(l.name, set()).update(l.award_names())
+    return got
 
 
 # ---- a Tally by itself ------------------------------------------------------------------
@@ -40,18 +54,27 @@ check("a rating from points a minute", a.rating() == 8 and tally.RANK_NAMES[a.ra
       and d.rating() == 0, (a.rating(), d.rating()))
 lines = t.results()
 check("results: the highest score first", [l.name for l in lines][0] == "ANN", [l.name for l in lines])
-aw = {l.name: l.award_names() for l in lines}
-check("MOST WANTED to the most kills", "MOST WANTED" in aw["ANN"], aw)
+aw = ever(t)
+check("MOST WANTED to the most kills (when picked)", "MOST WANTED" in aw["ANN"], aw)
 check("CANNON FODDER to the most deaths", "CANNON FODDER" in aw["BEN"], aw)
 check("SITTING DUCK to the one destroyed standing still", "SITTING DUCK" in aw["CAT"], aw)
 check("KAMIKAZE to the crash", "KAMIKAZE" in aw["DAN"], aw)
 check("MISSILE MAGNET and ECM WIZARD", "MISSILE MAGNET" in aw["ANN"] and "ECM WIZARD" in aw["ANN"], aw)
 check("SHARPSHOOTER: the best hit rate", "SHARPSHOOTER" in aw["ANN"], aw)
 check("SPRAY AND PRAY: firing, few hits", "SPRAY AND PRAY" in aw["BEN"], aw)
-check("everyone gets at least one award", all(aw[n] for n in aw), aw)
+check("an award only to who earned it most", "MOST WANTED" not in aw["BEN"] | aw["CAT"] | aw["DAN"]
+      and "KAMIKAZE" not in aw["ANN"] | aw["BEN"] | aw["CAT"], aw)
+for k in range(50):
+    one = t.results(random.Random(k))
+    if not all(l.awards for l in one) or any(len(l.awards) > tally.MAX_AWARDS for l in one):
+        raise AssertionError(("awards per player", [(l.name, l.award_names()) for l in one]))
+print("every game: everyone 1 or 2 awards (max 2), picked at random: ok")
+first = [tuple(l.award_names()) for l in t.results(random.Random(1))]
+check("different games pick differently", any([tuple(l.award_names()) for l in t.results(random.Random(k))]
+                                             != first for k in range(2, 20)))
 ann = [l for l in lines if l.name == "ANN"][0]
 check("the kill table's row", ann.victims == [0, 1, 1, 0], ann.victims)
-check("the award mask", ann.mask() & (1 << tally.MOST_WANTED), ann.mask())
+check("the award mask", ann.mask() == sum(1 << a for a in ann.awards) and ann.mask(), ann.mask())
 
 # SLOTH (the slowest flying) and MARATHON RUNNER (the furthest flown)
 t = tally.Tally(duel.FFA)
@@ -60,7 +83,7 @@ t.player(1, "BEN")
 for _ in range(40):
     t.tick(1.0, {0, 1}, set(), {0: 30, 1: 3})
 t.end()
-aw = {l.name: l.award_names() for l in t.results()}
+aw = ever(t)
 check("MARATHON RUNNER: the furthest flown", "MARATHON RUNNER" in aw["ANN"]
       and abs(t.stats[0].flown - 40 * 30 * tally.SPEED_K) < 1e-6, (aw, t.stats[0].flown))
 check("SLOTH: the slowest average speed", "SLOTH" in aw["BEN"], aw)
@@ -74,13 +97,9 @@ t.tick(30.0, {0, 1, 2}, set())
 t.kill(1, 0)
 t.end()
 check("a team kill: no kill, TRAITOR, points off", t.stats[0].kills == 0 and t.stats[0].team_kills == 1
-      and t.stats[0].score() == tally.PTS_TEAM_KILL and "TRAITOR" in t.results()[-1].award_names()
-      or "TRAITOR" in [n for l in t.results() for n in l.award_names()],
-      [(l.name, l.award_names()) for l in t.results()])
-check("MOSTLY HARMLESS: no kills, no deaths", "MOSTLY HARMLESS" in
-      [n for l in t.results() if l.name == "CAT" for n in l.award_names()]
-      or "GHOST" in [n for l in t.results() if l.name == "CAT" for n in l.award_names()],
-      [(l.name, l.award_names()) for l in t.results()])
+      and t.stats[0].score() == tally.PTS_TEAM_KILL and "TRAITOR" in ever(t)["ANN"], ever(t))
+check("MOSTLY HARMLESS / GHOST: no kills, no deaths", {"MOSTLY HARMLESS", "GHOST"} & ever(t)["CAT"],
+      ever(t))
 
 # Capture Flag: a flag taken, then brought home
 t = tally.Tally(duel.CTF)
@@ -91,7 +110,7 @@ t.flags([N, N], [N, 0], [0, 0], [0, 0])     # ANN takes blue's flag
 t.flags([N, 0], [N, N], [0, 0], [1, 0])     # and brings it home: red scores
 check("flags: taken and captured", t.stats[0].takes == 1 and t.stats[0].captures == 1)
 t.end()
-check("FLAG RUNNER", "FLAG RUNNER" in t.results()[0].award_names(), t.results()[0].award_names())
+check("FLAG RUNNER", "FLAG RUNNER" in ever(t)["ANN"], ever(t))
 
 # the game: rounds summed
 g = tally.Tally(duel.FFA)
@@ -117,7 +136,7 @@ t.npc_down(8)
 t.end(True)
 check("pirates: credited, not after NPC_CREDIT", t.stats[0].pirates == 1 and t.stats[0].guard == 1)
 check("the defenders get points for the convoy", t.stats[0].defended == 1)
-check("PIRATE HUNTER and GUARDIAN", {"PIRATE HUNTER", "GUARDIAN"} <= set(t.results()[0].award_names()))
+check("PIRATE HUNTER and GUARDIAN", {"PIRATE HUNTER", "GUARDIAN"} <= ever(t)["ANN"], ever(t))
 
 # ---- from a real game: what the spectator hears ----------------------------------------
 M = Match(duel.DUEL, 2)
@@ -138,6 +157,7 @@ check("the kill counted", S.tally.stats[0].kills == 1 and S.tally.stats[1].death
 check("the round over: its results", S.result and S.round_results is not None
       and S.round_results[0].name == "ANN", (S.result, S.round_results))
 check("the game's so far", S.game_tally.stats[0].kills == 1)
+check("not the last round: no game results yet", S.game_results is None and not S.final_shown())
 # the round's results over the views (the spectator's window)
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame                                     # noqa: E402
@@ -147,8 +167,16 @@ surf = pygame.Surface((960, 540))
 v = spectate_view.View(S, M.g[0].types and spectate_view.spectate.importlib.import_module(
     spectate_view.spectate.PKG).ace.SHIPS, surf)
 v.draw()
-yellow = sum(1 for x in range(300, 660, 2) for y in range(25, 65, 2)
+yellow = sum(1 for x in range(300, 660, 2) for y in range(100, 440, 2)
              if surf.get_at((x, y)).r > 200 and surf.get_at((x, y)).g > 150 and surf.get_at((x, y)).b < 100)
 check("the round's results drawn over the views (the yellow title)",
       S.flying and S.result and yellow > 20, (S.flying, S.result, yellow))
+# the last round: its kills and deaths for FINAL_DELAY, then the game's full results
+S.final = True
+S.game_results = S.game_tally.results()
+S.results_t = 0.0
+check("the last round: kills and deaths first", not S.final_shown())
+M.fly(int(tally.FINAL_DELAY / DT) + 2)
+check("the full results FINAL_DELAY (10 s) after the last round",
+      S.final_shown() and abs(tally.FINAL_DELAY - 10.0) < 1e-9, S.results_t)
 print("ALL PI TALLY TESTS PASSED")

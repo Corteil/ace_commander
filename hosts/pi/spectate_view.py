@@ -635,16 +635,19 @@ class View:
         """A round over: its results over the views till the next starts (the game's
         after the last round). Build 208."""
         s = self.spec
-        if not (s.flying and s.result):
-            return
-        final = s.final and s.game_results is not None
-        lines = s.game_results if final else s.round_results
-        if lines is None:
+        if not (s.flying and s.result) or s.round_results is None:
             return
         w, h = self.window.get_size()
         ctx = hd_ctx(self.window, h / float(VIEW))
         hw, hh = w / 2.0 / (h / float(VIEW)), VIEW / 2.0
-        draw_results_for(ctx, s, lines, results_pane.title_for(s, final), hw * 0.94, hh * 0.96)
+        if s.final_shown():         # the game's full results, FINAL_DELAY after the end
+            draw_results_for(ctx, s, s.game_results, results_pane.title_for(s, True),
+                             hw * 0.94, hh * 0.96)
+        else:                       # a round's end: kills and deaths only
+            by = {l.slot: l for l in s.round_results}
+            results_pane.draw_round(ctx, s.round_results, results_pane.title_for(s, False),
+                                    hw * 0.6, hh, lambda k: getattr(by.get(k), "rgb", cockpit.WHITE),
+                                    lambda k: getattr(by.get(k), "number", k + 1))
 
     def _draw_rec(self):
         """Top middle: REC and how long while recording; the file's name once saved."""
