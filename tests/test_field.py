@@ -499,18 +499,21 @@ cockpit.draw_hud(c, gs[0])
 check("radar: the HUD draws with the field (no error)", len(c.fills) > 0)
 
 # ---- build 227: DENSE (Pi-only games), the device in HELLO, the DEBUG test field ----------
-NBEHIND = field.BEHIND_LARGE + field.BEHIND_MEDIUM + field.BEHIND_SMALL
-NDENSE = field.DENSE_LARGE + field.DENSE_MEDIUM + field.DENSE_SMALL + NBEHIND
+NDENSE = field.DENSE_LARGE + field.DENSE_MEDIUM + field.DENSE_SMALL
 d1 = field.make(1234, True)
 check("dense: the same field from the same seed", [(r.shape, r.x, r.y, r.z) for r in d1]
       == [(r.shape, r.x, r.y, r.z) for r in field.make(1234, True)])
 ok_all = True
 for seed in range(0, 65536, 1999):
     f = field.make(seed, True)
-    behind = f[-NBEHIND:]
-    if len(f) != NDENSE or sum(r.z < 0 for r in behind) != sum(r.z > 0 for r in behind) \
-            or not all(field.BEHIND_FROM <= abs(r.z) <= field.BEHIND_TO for r in behind) \
-            or max(abs(r.x) for r in f) <= field.FIELD_X:
+    # build 231: a sphere: every rock wholly inside SPHERE_R, the large ones within LARGE_K,
+    # reaching out past NORMAL's box on every axis, and some behind each ring
+    if len(f) != NDENSE \
+            or any(math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) + r.far > field.SPHERE_R for r in f) \
+            or any(math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) + r.far > field.SPHERE_R * field.LARGE_K
+                   for r in f[1:] if r.size == field.LARGE) \
+            or max(abs(r.x) for r in f) <= field.FIELD_X or max(abs(r.y) for r in f) <= field.FIELD_Y \
+            or not any(r.z > duel.RING_Z for r in f) or not any(r.z < -duel.RING_Z for r in f):
         ok_all = False
     for i, a in enumerate(f):
         if not field._clear(a.x, a.y, a.z, a.far):
@@ -518,8 +521,8 @@ for seed in range(0, 65536, 1999):
         for b in f[i + 1:]:
             if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) < a.far + b.far + field.GAP:
                 ok_all = False
-check("dense: every seed: %d rocks, wider, as many behind each ring, the tubes open, none touching"
-      % NDENSE, ok_all)
+check("dense: every seed: %d rocks inside the sphere, out past NORMAL's box, some behind each "
+      "ring, the tubes open, none touching" % NDENSE, ok_all)
 starts = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m)[:3] for t in (0, 1) for m in range(4)]
 check("dense: the starts and the rings clear of every rock",
       all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in starts + rings for r in d1))
@@ -608,6 +611,71 @@ check("test field: gone with a new flight", app.tfield is None and not app.game.
 app.dueling = True
 check("test field: not offered in a multiplayer game", not app._cheat_ok("TEST FIELD", True))
 app.dueling = False
+
+# ---- build 231: the sphere is the playing field's edge (DENSE only) ----------------------
+IDENT = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+
+
+def put(g_, x, y, z):
+    g_.set_anchor(x, y, z, IDENT)
+
+
+ds, gs = ctf(2, [PI, PI], dense=True)
+R = field.SPHERE_R
+gs[1].god = True                    # (no rock can end the test; the edge still does)
+fly(ds, gs, 3)
+check("edge: inside the field: nothing said", ds[1].edge == 0 and not gs[1].over)
+put(gs[1], 0.0, R - duel.EDGE_WARN + 300, 0.0)
+fly(ds, gs, 2)
+check("edge: near it: FIELD EDGE", ds[1].edge == 1 and "FIELD EDGE" in gs[1].msg, gs[1].msg)
+put(gs[1], 0.0, R + 500, 0.0)
+fly(ds, gs, 2)
+check("edge: outside: RETURN TO FIELD and the count", ds[1].edge == 2
+      and gs[1].msg == "RETURN TO FIELD %d" % int(duel.EDGE_TIME), gs[1].msg)
+fly(ds, gs, int(5.0 / DT))
+check("edge: the count goes down", gs[1].msg.startswith("RETURN TO FIELD")
+      and int(gs[1].msg.split()[-1]) <= int(duel.EDGE_TIME) - 4 and not gs[1].over, gs[1].msg)
+put(gs[1], 0.0, 0.0, 0.0)
+fly(ds, gs, 2)
+check("edge: back inside: the count stops and resets", ds[1].edge == 0
+      and ds[1].edge_t == duel.EDGE_TIME and not gs[1].over and "BACK" in gs[1].msg, gs[1].msg)
+put(gs[1], 0.0, -(R + 500), 0.0)
+fly(ds, gs, int(duel.EDGE_TIME / DT) + 4)
+check("edge: out of time: destroyed (the DEBUG cheat too) and disqualified",
+      gs[1].over and ds[1].slot in ds[1].dq and ds[1]._is_out(ds[1].slot))
+check("edge: the others hear it: LEFT THE FIELD, out on their side too",
+      ds[1].slot in ds[0].dq and "LEFT THE FIELD" in gs[0].msg, gs[0].msg)
+t1 = ds[0].team_of(ds[1].slot)
+check("edge: the other side wins the match (its last one out)", ds[0].result == 1 + (1 - t1),
+      ds[0].result)
+fly(ds, gs, int(duel.RESULT_FOR / DT) + 30)
+check("edge: the next match: back in", not ds[0].dq and not ds[1].dq and not ds[0]._is_out(ds[1].slot))
+
+# three players: the match goes on, and the one who left stays out
+ds, gs = ctf(3, [PI, PI, PI], dense=True)
+tm = [ds[0].team_of(d_.slot) for d_ in ds]
+q = [i for i in range(1, 3) if tm.count(tm[i]) == 2][0]     # one with a team-mate
+put(gs[q], 0.0, 0.0, R + 700)
+fly(ds, gs, int(duel.EDGE_TIME / DT) + 4)
+ol = ds[q].over_lines()
+check("edge: the end screen says DISQUALIFIED", ol[0][0] == "DISQUALIFIED" and "LEFT" in ol[1][0], ol)
+check("edge: a team-mate still in: the match goes on", ds[0].result == 0, ds[0].result)
+fly(ds, gs, int(10.0 / DT))
+check("edge: no respawn after leaving the field", gs[q].over and ds[q]._is_out(ds[q].slot))
+
+# a team game: a side all out by leaving the field loses (no LIVES set)
+ds, gs = ctf(2, [PI, PI], dense=True)
+ds[0].lives = 0
+put(gs[1], R + 800, 0.0, 0.0)
+fly(ds, gs, int(duel.EDGE_TIME / DT) + 6)
+t1 = ds[0].team_of(ds[1].slot)
+check("edge: a team all out of the field loses (LIVES off)", ds[0].result == 1 + (1 - t1), ds[0].result)
+
+# NORMAL has no edge
+ds, gs = ctf(2, [PI, BADGE], dense=True)
+put(gs[1], 0.0, R + 5000, 0.0)
+fly(ds, gs, int((duel.EDGE_TIME + 1) / DT))
+check("edge: NORMAL field: no edge, no count", ds[1].edge == 0 and not gs[1].over and not ds[1].dq)
 
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)

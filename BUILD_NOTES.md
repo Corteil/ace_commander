@@ -2831,3 +2831,32 @@ what is now `ace.py` (renamed in build 50).
    it). PC only; cockpit.py compiles with mpy-cross 1.28. **Not measured on the badge:** the
    cut's cost (a few more points in a near rock's fill) and drawing with points far off the
    screen (a crossing can project thousands of pixels out).
+   **Build 231** (2026-12-04, Brian: "the playing field should be a sphere", from a render first,
+   then "sphere for Pi only, invisible edge, warning when getting to the edge of the playing
+   field, leaving the playing will disqualify a player, count timer to return to the playing
+   field"): **DENSE is a sphere, and the sphere is the playing field's edge.**
+   - **The field:** `field._sphere`: after the blocker, 11 large rocks wholly inside
+     `LARGE_K` (0.55) of `SPHERE_R` (10000), 36 medium inside `MEDIUM_K` (0.8), 60 small inside
+     all of it: 108 rocks for every seed tried, crowded in the middle and thinning out, the tubes
+     and starts open, some behind each ring. `DENSE_X` and `BEHIND_*` are gone. NORMAL (the
+     badges') is unchanged.
+   - **The edge (duel.py `_edge_step`, DENSE Capture Flag only, not a server):** never drawn.
+     Within `EDGE_WARN` (1500) of it: "FIELD EDGE: TURN BACK" and a beep. Outside it: "RETURN TO
+     FIELD 10", counting down once a second with a beep (`EDGE_TIME`, 10 s); back inside: "BACK IN
+     THE FIELD", and the count starts again from 10 next time. At 0 (`_leave_field`): the ship is
+     destroyed (the DEBUG invincibility too) and KILLED goes out with `by = DQ_SRC` (253).
+   - **Disqualified:** every device's `_killed` puts the player in `Duel.dq` and says "NAME LEFT
+     THE FIELD"; `_is_out` counts it (no respawn) till the next match (`_match_reset`); last
+     standing (`_side_out`, `_end_result`) counts it with LIVES off too, so a team all out loses.
+     Their end screen: DISQUALIFIED / YOU LEFT THE FIELD / OUT TILL THE NEXT MATCH. The spectator
+     says "NAME LEFT THE FIELD"; the server's tally counts it as a crash (nobody's kill). No
+     packet changed.
+   - Found on the way: the edge check first ran after the KILLED block, so the respawn timer
+     (still 0) brought the ship straight back before KILLED went out: it runs before it now.
+   - Tests: test_field (the sphere: counts, every rock inside, the large ones inside 0.55 R, out
+     past NORMAL's box, rocks behind each ring; the warning, the count, back inside, out of time
+     even with the cheat, the others told, the other side wins a 1 v 1, the next match back in; 3
+     players: the DISQUALIFIED screen, the match goes on, no respawn; LIVES off: a team all out
+     loses; NORMAL: no edge). Renders: `field_dense_map.png` (the edge in red, FIELD EDGE in
+     amber), `field_dense_edge.png` (outside, the count on screen). PC only; field.py and duel.py
+     compile with mpy-cross 1.28. Not measured: 108 rocks' frame time on any Pi.

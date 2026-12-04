@@ -578,6 +578,8 @@ class Spectator:
                 self.say(killer.name + " > " + p.name)
             elif by == duel.NPC_SRC:
                 self.say("PIRATES > " + p.name)
+            elif by == duel.DQ_SRC:     # left DENSE's sphere (build 231)
+                self.say(p.name + " LEFT THE FIELD")
             else:
                 self.say(p.name + " DESTROYED")
         elif kind == duel.HIT_PKT and len(msg) >= struct.calcsize(duel.HIT_FMT):

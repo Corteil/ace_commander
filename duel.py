@@ -103,6 +103,9 @@ NPCS_HEAD_SIZE = struct.calcsize(NPCS_HEAD)
 NPC_BIT = 0x80              # a missile's target: one of the host's ships
 NPC_SRC = 254               # a hit or a kill by the host's pirates
 NOBODY = 255                # killed by nobody (the sun, a crash...); no flag carrier
+DQ_SRC = 253                # KILLED's by: left the playing field (DENSE's sphere, build 231)
+EDGE_WARN = 1500            # DENSE: "FIELD EDGE" within this of the sphere (field.SPHERE_R)
+EDGE_TIME = 10.0            # and outside it, this long to come back, or out of the match
 
 BEAM_CONE = 0.98            # their laser drawn at you when their nose is this close to you
 # MAGIC, kind, role, colour, mode, target id (the host's, for JOIN and FLYING),
@@ -651,6 +654,10 @@ class Duel:
         self.hp = 255           # the convoy's (or station's) energy, 0-255
         self.docked = 0         # the station modes: pirates that have docked
         self.out = set()        # LIVES: the slots out of lives this match
+        self.dq = set()         # and those that left the playing field (DQ_SRC; build 231)
+        self.edge = 0           # DENSE: 0 inside, 1 near the edge, 2 outside it
+        self.edge_t = EDGE_TIME     # outside: seconds left to come back
+        self.edge_n = -1        # (the count last said)
         self.lives_lost = [0] * MAX_SLOTS   # and how many times each has been destroyed
         self.my_deaths = 0      # times our own ship was destroyed this round (the end screen)
         self.my_kills = 0       # players we destroyed this round (not team-mates; build 217)
@@ -714,12 +721,12 @@ class Duel:
         return self.slot == self.hslot
 
     def _side_out(self, team):
-        """Fixed lives: every player on team (still here) is out of lives."""
-        if not self.lives:
+        """Every player on team (still here) is out: of lives, or left the field."""
+        if not self.lives and not self.dq:
             return False
         slots = self._slots()
         side = [s for s in slots if self.team_of(s) == team]
-        return bool(side) and all(s in self.out for s in side)
+        return bool(side) and all(self._is_out(s) for s in side)
 
     def _counts(self):
         """(defenders, raiders): how many players on each team now (us included)."""
@@ -1892,13 +1899,16 @@ class Duel:
         return p.name if p is not None else "?"
 
     def _is_out(self, slot):
-        return bool(self.lives) and slot in self.out
+        """Out till the next match: no lives left, or left the playing field."""
+        return (bool(self.lives) and slot in self.out) or slot in self.dq
 
     def _killed(self, victim, by):
         """Someone (victim, a slot) was destroyed by `by`: the host scores it; all say it."""
         g = self.g
         if self.result == 0:
             self._tally_kill(victim, by)
+        if by == DQ_SRC and victim < MAX_SLOTS:
+            self.dq.add(victim)         # left the playing field: out till the next match
         if self.lives and victim < MAX_SLOTS:
             self.lives_lost[victim] += 1
             if self.lives_lost[victim] >= self.lives:
@@ -1923,6 +1933,8 @@ class Duel:
                 g.say("YOU DESTROYED " + self._name(victim), 2.5)
             elif by < MAX_SLOTS:
                 g.say("%s DESTROYED BY %s" % (self._name(victim), self._name(by)), 2.5)
+            elif by == DQ_SRC:
+                g.say(self._name(victim) + " LEFT THE FIELD", 2.5)
             else:
                 g.say(self._name(victim) + " DESTROYED", 2.5)
 
@@ -1968,7 +1980,7 @@ class Duel:
         slots = self._slots()
         timed = self.time_limit() and self.mtime >= self.time_limit()
         if TEAMED[m]:
-            if self.lives and len(slots) > 1:
+            if (self.lives or self.dq) and len(slots) > 1:
                 out0, out1 = self._side_out(0), self._side_out(1)
                 if out0 or out1:
                     return DRAW if out0 and out1 else (2 if out0 else 1)
@@ -1976,8 +1988,8 @@ class Duel:
                 t0, t1 = self.team
                 return DRAW if t0 == t1 else (1 if t0 > t1 else 2)
             return 0
-        if self.lives and len(slots) > 1:
-            left = [s for s in slots if s not in self.out]
+        if (self.lives or self.dq) and len(slots) > 1:
+            left = [s for s in slots if not self._is_out(s)]
             if len(left) <= 1:
                 return 10 + left[0] if left else DRAW
         if timed:
@@ -2464,6 +2476,61 @@ class Duel:
         """True while the end screen (over_lines) is up: destroyed, or a match result."""
         return g.over or (self.result != 0 and self.result_t > 0)
 
+    def _edge_step(self, g, dt):
+        """DENSE (build 231): the sphere is the playing field's edge, never drawn. Near it a
+        warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at 0 we are out of the
+        match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
+        if (self.field_size != 1 or self.mode != CTF or self.is_server or g.over
+                or self.result or self._is_out(self.slot)):
+            self.edge = 0
+            self.edge_t = EDGE_TIME
+            return
+        pose = g.world_pose()
+        if pose is None:
+            return
+        r = field.SPHERE_R
+        d2 = pose[0] * pose[0] + pose[1] * pose[1] + pose[2] * pose[2]
+        if d2 > r * r:
+            if self.edge != 2:
+                self.edge = 2
+                self.edge_t = EDGE_TIME
+                self.edge_n = -1
+            self.edge_t -= dt
+            n = int(self.edge_t) + 1
+            if self.edge_t <= 0:
+                self._leave_field(g)
+            elif n != self.edge_n:      # (said and beeped once a second)
+                self.edge_n = n
+                g.say("RETURN TO FIELD %d" % n, 1.2)
+                g.sfx("beep")
+        elif d2 > (r - EDGE_WARN) * (r - EDGE_WARN):
+            if self.edge != 1:
+                if self.edge == 2:
+                    g.say("BACK IN THE FIELD", 1.5)
+                else:
+                    g.say("FIELD EDGE: TURN BACK", 2.0)
+                    g.sfx("beep")
+                self.edge = 1
+            self.edge_t = EDGE_TIME
+        else:
+            if self.edge == 2:
+                g.say("BACK IN THE FIELD", 1.5)
+            self.edge = 0
+            self.edge_t = EDGE_TIME
+
+    def _leave_field(self, g):
+        """Out of time outside the field: destroyed, and out till the next match."""
+        self.edge = 0
+        self.edge_t = EDGE_TIME
+        self.last_by = DQ_SRC
+        self.last_by_t = 0.0
+        god = g.god
+        g.god = False               # (the DEBUG cheat doesn't save you from this)
+        g.shield = 0.0
+        g._hurt(1e6)
+        g.god = god
+        g.say("DISQUALIFIED", 3.0)
+
     def over_lines(self):
         """The end screen: (text, size, rgb) lines."""
         from . import cockpit as ck
@@ -2473,6 +2540,9 @@ class Duel:
         by = self.last_by if self.last_by_t < 10 else NOBODY
         who = ("BY " + self._name(by)) if by < MAX_SLOTS else ("BY PIRATES" if by == NPC_SRC else "")
         left = self.lives_left()
+        if self.slot in self.dq:
+            return (("DISQUALIFIED", 24, ck.RED), ("YOU LEFT THE FIELD", 13, ck.WHITE),
+                    ("OUT TILL THE NEXT MATCH", 14, ck.YELLOW), ("F: leave game", 12, ck.GREY))
         if self._is_out(self.slot):
             when = ("OUT: NO LIVES LEFT", 14, ck.YELLOW)
         elif self.launches():
@@ -2753,6 +2823,7 @@ class Duel:
         for n in (list(self.ghosts) if self.ghosts else ()):    # our copies that reached them, or ran out
             if self.ghosts[n].dead:
                 del self.ghosts[n]
+        self._edge_step(g, dt)          # (before: leaving the field sends KILLED this frame)
         if g.over and not self.dead_here:
             self.dead_here = True
             self.deaths += 1

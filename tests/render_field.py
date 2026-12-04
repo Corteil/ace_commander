@@ -9,7 +9,7 @@
   field_close.png      flying close past a large splinter
   field_near.png       right by a large rock, part of it behind you (build 230: cut at the
                        near plane, filled over the ship behind it)
-  field_dense_*.png    DENSE (build 227, Pi-only games): the map, the view from red's start
+  field_dense_*.png    DENSE (build 227, Pi-only games; a sphere since build 231; _edge: outside it): the map, the view from red's start
                        and from red's ring, as the Pi draws them (rocks solid)
 
 python3 tests/render_field.py [SEED]
@@ -107,7 +107,7 @@ def field_map(name, dense=False):
     W, H = 760, 1000
     img = Image.new("RGB", (W * 2 + 40, H + 60), (8, 8, 14))
     d = ImageDraw.Draw(img, "RGBA")
-    k = H / (27000.0 if dense else 16000.0)     # world units to pixels
+    k = (W / 21000.0) if dense else H / 16000.0     # world units to pixels
 
     def panel(ox, across, up, a_name, u_name, title):
         cx = ox + W // 2
@@ -128,6 +128,10 @@ def field_map(name, dense=False):
                 a, b = s * field.CLEAR_FROM, s * field.CLEAR_TO
                 d.rectangle([p(-field.CLEAR, max(a, b))[0], p(0, max(a, b))[1],
                              p(field.CLEAR, 0)[0], p(0, min(a, b))[1]], outline=(90, 90, 40))
+        if dense:           # build 231: the playing field's edge (never drawn in the game)
+            for r_, col in ((field.SPHERE_R, (200, 80, 80)), (field.SPHERE_R - duel.EDGE_WARN,
+                                                            (150, 130, 60))):
+                d.ellipse([p(-r_, r_), p(r_, -r_)], outline=col, width=2)
         for rk in rocks:
             bp = bps[rk.shape]
             m = rk.axes_at(0.0)
@@ -152,7 +156,8 @@ def field_map(name, dense=False):
                 q = p(w[across], w[up])
                 d.ellipse([q[0] - 4, q[1] - 4, q[0] + 4, q[1] + 4], fill=rgb)
         d.text((ox + 6, 30 + H + 8), "%s across, %s up; grid 1000; seed %d; %s, %d rocks" % (
-            a_name, u_name, SEED, "DENSE" if dense else "NORMAL", len(rocks)),
+            a_name, u_name, SEED, ("DENSE (red: the edge, amber: FIELD EDGE)" if dense else "NORMAL"),
+            len(rocks)),
                fill=(160, 160, 160))
 
     panel(0, 0, 2, "x", "z", "FROM ABOVE: red's ring and starts at the bottom, blue's at the top")
@@ -237,6 +242,11 @@ def main():
     g, d = arena((0, 0, -duel.RING_Z), (0, 0, duel.RING_Z), dense=True)
     carrying(g, d, None)
     frame(g, "field_dense_ring_view.png")
+    # build 231: just outside the sphere, looking back in, the count on screen
+    g, d = arena((field.SPHERE_R * 0.6, 0, -field.SPHERE_R * 0.85), (0, 0, 0), dense=True)
+    carrying(g, d, None)
+    g.say("RETURN TO FIELD 7", 2.0)
+    frame(g, "field_dense_edge.png")
     cockpit.SOLID_SHIPS = False
 
 
