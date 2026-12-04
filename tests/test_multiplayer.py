@@ -246,6 +246,33 @@ check("ff coop: the other player is a target, the convoy still a friend",
 M = Match(duel.TEAMS, 2, seed=3)
 check("ff: off by default", not any(d_.friendly_fire() for d_ in M.d))
 
+# ---- GAME OVER tunes (build 222): the winner "win", the rest "lose"; a team's side too ---
+def one_life(h):
+    h.rounds = 1
+    h.lives = 1
+
+
+M = Match(duel.FFA, 3, seed=8, setup=one_life)
+M.fly(3)
+for g_ in M.g:
+    g_.sounds[:] = []
+for v in (1, 2):
+    M.d[v].last_by, M.d[v].last_by_t = 0, 0.0
+    M.g[v]._hurt(1000.0)
+    M.fly(3)
+check("tunes: the game's over", all(d_.final and d_.result for d_ in M.d), str([d_.result for d_ in M.d]))
+check("tunes: ANN's game plays win, the others lose",
+      ["win" in g_.sounds for g_ in M.g] == [True, False, False]
+      and ["lose" in g_.sounds for g_ in M.g] == [False, True, True], str([g_.sounds for g_ in M.g]))
+check("tunes: and once", sum(g_.sounds.count("win") + g_.sounds.count("lose") for g_ in M.g) == 3)
+M = Match(duel.TEAMS, 2, seed=9)
+M.d[1].wins = [0, 3] + [0] * (duel.MAX_SLOTS - 2)
+M.d[0].wins = list(M.d[1].wins)
+check("tunes: by team: BLUE won, BEN (blue) wins, ANN (red) loses",
+      M.d[1].outcome() == 1 and M.d[0].outcome() == -1)
+M.d[0].wins = M.d[1].wins = [2, 2] + [0] * (duel.MAX_SLOTS - 2)
+check("tunes: level: a draw", M.d[0].outcome() == 0 and M.d[1].outcome() == 0)
+
 # ---- capture the flag ----------------------------------------------------------------
 M = Match(duel.CTF, 2, seed=4)
 M.fly(5)

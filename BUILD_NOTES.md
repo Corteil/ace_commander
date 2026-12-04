@@ -2648,3 +2648,13 @@ what is now `ace.py` (renamed in build 50).
    - Tests: test_pi_server (each badge gets its own line, sent once), test_multiplayer (the page,
      C, the time, none without RESULTS). PC only; duel.py, ace.py and awards.py compile with
      mpy-cross 1.28. Under build 219's envelope 0xA4.
+   **Build 222** (2026-12-04, Brian: "tune plays at the game over screen"): three tunes, our own
+   melodies, in `sfx.TUNES` (added to Elite's sounds too, which have none): "win" (C major, up
+   the chord to a high finish, 2.9 s), "lose" (A minor, a slow walk down, 3.3 s) and "draw" (the
+   same walk, quieter, turning back up, 2.5 s); a melody and a bass line, so the Tufty's
+   one-voice buzzer plays the melody. When the last round's result comes (`_set_state`, the game
+   over screen), each player's game plays one by `Duel.outcome()`: 1 we (or our team, or the
+   defenders in co-op) won the most rounds, 0 drawn, -1 lost. Not on the server. Every game,
+   badge-hosted too. test_sound allows the tunes 4 s (the effects 2 s). Tests: test_multiplayer
+   (who plays which, once; by team; a draw), test_sound. Heard only on a PC (rendered with
+   `i2s_sound.Synth.render`); not on the badge's I2S amp or the Tufty's buzzer yet.

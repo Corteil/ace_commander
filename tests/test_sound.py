@@ -29,7 +29,7 @@ def check(table):
                 assert isinstance(f, int) and isinstance(ms, int) and 0 < ms <= 1500, (name, st)
                 assert f < 0 or f == 0 or 50 <= f <= 8000, (name, f)
                 assert len(st) == 2 or 0 <= st[2] <= 126, (name, st)
-            assert sum(st[1] for st in part) <= 2000, (name, "short")
+            assert sum(st[1] for st in part) <= (4000 if name in sfx.TUNES else 2000), (name, "short")
 
 
 check(sfx.OWN)

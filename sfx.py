@@ -79,6 +79,34 @@ except ImportError:     # no elite_sfx.py (or imported on its own): the game's o
     pass
 
 
+# The multiplayer tunes (build 222, plans/MULTIPLAYER_EXTRAS.md): our own melodies, played on
+# the game over screen, the winners "win", the rest "lose", a drawn game "draw" (the defeat
+# tune's softer cousin). The melody first: a device with one voice (the Tufty's buzzer) plays
+# only that. With Elite's sounds too (Elite has no tunes).
+_E = 150                # an eighth, ms
+TUNES = {
+    # C major: up the chord to a held top, a turn, then higher to finish
+    "win": (6, [(392, _E, 110), (523, _E, 110), (659, _E, 110), (784, 2 * _E, 120), (0, 40),
+                (659, _E, 100), (784, 4 * _E, 126), (0, 100), (880, _E, 110), (988, _E, 110),
+                (1047, 6 * _E, 126)],
+            [(131, 4 * _E, 60), (98, 4 * _E, 60), (175, 2 * _E, 60), (196, 2 * _E, 60),
+             (131, 7 * _E, 60)]),
+    # A minor: a slow walk down, a pause, then a low falling end
+    "lose": (6, [(659, 2 * _E, 100), (587, 2 * _E, 100), (523, 2 * _E, 100), (494, 2 * _E, 100),
+                 (440, 3 * _E, 110), (0, 100), (330, 2 * _E, 90)] + _fade(220, 120, 8, 100),
+             [(110, 8 * _E, 50), (82, 8 * _E, 50), (110, 6 * _E, 40)]),
+    # the same walk, quieter, turning back up to where it began: nobody won
+    "draw": (6, [(659, 2 * _E, 70), (587, 2 * _E, 70), (523, 2 * _E, 70), (587, 2 * _E, 70),
+                 (659, 3 * _E, 80), (0, 100)] + _fade(523, 120, 6, 70),
+             [(131, 8 * _E, 35), (196, 8 * _E, 35)]),
+}
+if ELITE:
+    SOUNDS = dict(SOUNDS)   # (elite_sfx's own dict left as it is)
+for _k in TUNES:
+    if _k not in SOUNDS:
+        SOUNDS[_k] = TUNES[_k]
+
+
 def length(name):
     """How long a sound lasts, in milliseconds (its longest part)."""
     return max(sum(s[1] for s in part) for part in SOUNDS[name][1:])

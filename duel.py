@@ -1882,6 +1882,21 @@ class Duel:
             return "%d ROUND%s TO %d" % (n, "" if n == 1 else "S", other)
         return "%d OF %d ROUNDS" % (n, max(self.rounds, self.match + 1))
 
+    def outcome(self):
+        """The game (after its last round) for us: 1 won (us, or our team or side), 0 drawn,
+        -1 lost (build 222: which tune)."""
+        w = self.wins
+        if self._win_keys() == "slot":
+            slots = list(self._slots())
+            best = max(w[s] for s in slots) if slots else 0
+            top = [s for s in slots if w[s] == best]
+            if len(top) != 1:
+                return 0
+            return 1 if top[0] == self.slot else -1
+        if w[0] == w[1]:
+            return 0
+        return 1 if (0 if w[0] > w[1] else 1) == self.team_of(self.slot) else -1
+
     def final_text(self):
         """The game's result in one line, said afterwards (the lobby's notice, so "WON"):
         "ANN WON", "RED TEAM WON", "GAME DRAWN"; over more rounds with how many."""
@@ -1953,6 +1968,10 @@ class Duel:
         if result and not self.result:
             self.result_t = FINAL_FOR if self.final else RESULT_FOR
             say = None          # the result's own screen says it
+            if self.final and g is not None and not self.is_server:     # GAME OVER: a tune
+                o = self.outcome()                                      # (build 222)
+                g.sounds.append("win" if o > 0 else ("lose" if o < 0 else "draw"))  # (past sfx's
+                # four a frame: the last kill's explosion comes in the same frame)
         self.result = result
         self.scores = list(scores)
         self.team = list(team)
