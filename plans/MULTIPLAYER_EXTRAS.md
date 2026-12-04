@@ -70,18 +70,19 @@ round then the results"), the full results: score, rating, kill table and awards
 
 **Awards (our own, in the spirit of end-of-match awards in party shooters).** Each game the
 earned awards are taken in a random order (Brian: "randomly pick badges to be used, max 2
-per player"): each goes to the one with the most (ties to the lower slot) unless they
-already have two; then anyone with none gets the one they came closest to:
+per player"): each goes to the one with the most (a tie picked at random); if they already
+have two it passes to the runner-up, and so on down (build 210); then anyone with none gets
+the one they came closest to:
 
 | Award | For |
 |---|---|
-| MOST WANTED | The most kills |
+| GRIM REAPER | The most kills (was MOST WANTED; build 211) |
 | SITTING DUCK | Destroyed the most while flying slowly or standing still |
 | CANNON FODDER | The most deaths |
 | MISSILE MAGNET | The most missiles taken (hit or not) |
 | ECM WIZARD | The most missiles beaten with ECM |
-| SHARPSHOOTER | The best laser accuracy (at least 20 shots) |
-| SPRAY AND PRAY | The worst laser accuracy (the most shots) |
+| SHARPSHOOTER | The best laser accuracy, hits for each shot (at least 20 shots; build 211) |
+| SPRAY AND PRAY | The worst laser accuracy (at least 20 shots; build 212) |
 | SURVIVOR | The longest life without being destroyed |
 | KAMIKAZE | The most crashes (rams, the sun, the station) |
 | PIRATE HUNTER | The most pirates destroyed |
@@ -89,7 +90,7 @@ already have two; then anyone with none gets the one they came closest to:
 | GUARDIAN | The most damage stopped near the convoy or station (defenders) |
 | TRAITOR | Destroyed a team-mate |
 | GHOST | No hits taken |
-| MOSTLY HARMLESS | No kills and no deaths |
+| MOSTLY HARMLESS | The fewest kills (build 211) |
 | SLOTH | The lowest average speed (Brian, 2026-12-04) |
 | MARATHON RUNNER | The furthest flown (Brian, 2026-12-04) |
 

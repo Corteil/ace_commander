@@ -36,8 +36,11 @@ MIN_MINUTES = 1.0           # a short round is rated as if it were this long
 SLOW = 6                    # a pose speed at or under this when destroyed: a sitting duck
 GUARD_R = 3000.0            # a pirate destroyed this near the convoy or station: guarding it
 NPC_CREDIT = 3.0            # a pirate's killer: whoever hit it last, this long before
-SHARP_MIN = 5.0             # seconds of firing to count for SHARPSHOOTER
-SPRAY_MIN = 10.0            # and for SPRAY AND PRAY
+SHOT_ON = 0.07              # seconds a pulse laser shot shows as FIRING (game.py: beam = 0.07;
+                            # every multiplayer ship has the pulse laser): firing / SHOT_ON is
+                            # the shots, near enough (poses come SEND_HZ 15 a second)
+SHARP_SHOTS = 20            # shots to count for SHARPSHOOTER
+SPRAY_SHOTS = 20            # and for SPRAY AND PRAY (the worst accuracy; build 212)
 FINAL_DELAY = 10.0          # seconds after the last round ends before the full results
 MAX_AWARDS = 2              # awards a player can have (Brian, 2026-12-04: "max 2 per player")
 GHOST_MIN = 30.0            # seconds alive for GHOST
@@ -46,19 +49,19 @@ SPEED_K = 1.0               # world units a second for each unit of pose speed (
                             # game.SPEED_K): MARATHON RUNNER's distance
 
 # the awards, in this order (Build B sends them as a mask: keep the order, add at the end)
-MOST_WANTED, SITTING_DUCK, CANNON_FODDER, MISSILE_MAGNET, ECM_WIZARD, SHARPSHOOTER, SPRAY, \
+GRIM_REAPER, SITTING_DUCK, CANNON_FODDER, MISSILE_MAGNET, ECM_WIZARD, SHARPSHOOTER, SPRAY, \
     SURVIVOR, KAMIKAZE, PIRATE_HUNTER, FLAG_RUNNER, GUARDIAN, TRAITOR, GHOST, \
     MOSTLY_HARMLESS, SLOTH, MARATHON = range(17)
-AWARD_NAMES = ("MOST WANTED", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET", "ECM WIZARD",
+AWARD_NAMES = ("GRIM REAPER", "SITTING DUCK", "CANNON FODDER", "MISSILE MAGNET", "ECM WIZARD",
                "SHARPSHOOTER", "SPRAY AND PRAY", "SURVIVOR", "KAMIKAZE", "PIRATE HUNTER",
                "FLAG RUNNER", "GUARDIAN", "TRAITOR", "GHOST", "MOSTLY HARMLESS", "SLOTH",
                "MARATHON RUNNER")
 AWARD_WHY = ("the most kills", "destroyed sitting still", "the most deaths",
              "the most missiles taken", "the most missiles beaten by ECM",
-             "the best laser hit rate", "the most firing for the fewest hits",
+             "the best laser accuracy", "the worst laser accuracy",
              "the longest life", "the most crashes", "the most pirates destroyed",
              "the most flags captured", "the most pirates stopped near the convoy",
-             "destroyed a team-mate", "no hits taken", "no kills and no deaths",
+             "destroyed a team-mate", "no hits taken", "the fewest kills",
              "the slowest flying", "the furthest flown")
 
 
@@ -83,9 +86,14 @@ class Stat:
         """Average speed while alive (world units a second)."""
         return self.flown / self.alive if self.alive > 0 else 0.0
 
-    def rate(self):
-        """Laser hits per second of firing."""
-        return self.hits / self.firing if self.firing > 0 else 0.0
+    def shots(self):
+        """Laser shots fired, worked out from the time the pose showed FIRING (SHOT_ON)."""
+        return self.firing / SHOT_ON
+
+    def accuracy(self):
+        """Laser hits (on players and pirates) for each shot, 0 to 1 (build 211, Brian)."""
+        n = self.shots()
+        return min(1.0, self.hits / n) if n > 0 else 0.0
 
     def kd(self):
         """K/D as shown: kills / deaths to one place, or the kills and a star (no deaths)."""
@@ -293,20 +301,20 @@ class Tally:
 
     def _awards(self, rng=None):
         """slot -> [award numbers]: the awards earned, taken in a random order (Brian: "randomly
-        pick badges to be used"), each to the one with the most (ties: the lower slot) unless
-        they already have MAX_AWARDS (then it isn't given); then anyone with none gets the
-        award they came closest to."""
+        pick badges to be used"), each to the one with the most (ties: picked at random); if
+        they already have MAX_AWARDS it passes to the runner-up, and so on down (build 210,
+        Brian); then anyone with none gets the award they came closest to."""
         rng = rng or random
         sts = [self.stats[s] for s in sorted(self.stats)]
         guarded = duel.GUARDED[self.mode]
         rules = (       # award, value (more wins), qualifies
-            (MOST_WANTED, lambda s: s.kills, lambda s: s.kills > 0),
+            (GRIM_REAPER, lambda s: s.kills, lambda s: s.kills > 0),
             (SITTING_DUCK, lambda s: s.slow_deaths, lambda s: s.slow_deaths > 0),
             (CANNON_FODDER, lambda s: s.deaths, lambda s: s.deaths > 0),
             (MISSILE_MAGNET, lambda s: s.missiles_taken, lambda s: s.missiles_taken > 0),
             (ECM_WIZARD, lambda s: s.ecm, lambda s: s.ecm > 0),
-            (SHARPSHOOTER, lambda s: s.rate(), lambda s: s.firing >= SHARP_MIN and s.hits > 0),
-            (SPRAY, lambda s: s.firing - 10.0 * s.hits, lambda s: s.firing >= SPRAY_MIN),
+            (SHARPSHOOTER, lambda s: s.accuracy(), lambda s: s.shots() >= SHARP_SHOTS and s.hits > 0),
+            (SPRAY, lambda s: -s.accuracy(), lambda s: s.shots() >= SPRAY_SHOTS),
             (SURVIVOR, lambda s: s.longest, lambda s: s.longest > 0),
             (KAMIKAZE, lambda s: s.crashes, lambda s: s.crashes > 0),
             (PIRATE_HUNTER, lambda s: s.pirates, lambda s: s.pirates > 0),
@@ -315,7 +323,7 @@ class Tally:
             (TRAITOR, lambda s: s.team_kills, lambda s: s.team_kills > 0),
             (GHOST, lambda s: s.alive, lambda s: s.taken == 0 and s.deaths == 0
              and s.alive >= GHOST_MIN),
-            (MOSTLY_HARMLESS, lambda s: -s.alive, lambda s: s.kills == 0 and s.deaths == 0),
+            (MOSTLY_HARMLESS, lambda s: -s.kills, lambda s: s.alive > 0),
             (SLOTH, lambda s: -s.mean_speed(), lambda s: s.alive >= SLOTH_MIN),
             (MARATHON, lambda s: s.flown, lambda s: s.flown > 0),
         )
@@ -327,11 +335,14 @@ class Tally:
             who = [s for s in sts if ok(s)]
             if not who:
                 continue
-            ranked = sorted(who, key=lambda s: (-value(s), s.slot))
-            if len(out[ranked[0].slot]) < MAX_AWARDS:
-                out[ranked[0].slot].append(award)
-            for place, s in enumerate(ranked[1:], 1):
-                near[s.slot].append((place, order, award))
+            tie = {s.slot: rng.random() for s in who}
+            ranked = sorted(who, key=lambda s: (-value(s), tie[s.slot]))
+            winner = next((s for s in ranked if len(out[s.slot]) < MAX_AWARDS), None)
+            if winner is not None:
+                out[winner.slot].append(award)
+            for place, s in enumerate(ranked):
+                if s is not winner:
+                    near[s.slot].append((place, order, award))
         for s in sts:
             if not out[s.slot] and near[s.slot]:
                 out[s.slot].append(min(near[s.slot])[2])
