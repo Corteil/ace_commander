@@ -2578,3 +2578,7 @@ what is now `ace.py` (renamed in build 50).
    - Awards: SHARPSHOOTER never with SPRAY AND PRAY or CAN'T HIT A BARN DOOR on one player
      (`tally._awards`: it passes to the next, as when they have two).
    - Tests: test_duel_combat, test_multiplayer, test_pi_server, test_pi_tally. PC only.
+   **Build 216** (2026-12-04, Brian: "the line your kills should show kills deaths"): a duel's and
+   a free for all's round screen says "KILLS 2  DEATHS 1" (it said YOUR KILLS 2): this round's,
+   your own (`Duel.my_deaths`, counted as your ship is destroyed, back to 0 each round).
+   Tests: test_duel_combat, test_multiplayer. PC only.

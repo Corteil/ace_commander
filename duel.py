@@ -545,6 +545,7 @@ class Duel:
         self.docked = 0         # the station modes: pirates that have docked
         self.out = set()        # LIVES: the slots out of lives this match
         self.lives_lost = [0] * MAX_SLOTS   # and how many times each has been destroyed
+        self.my_deaths = 0      # times our own ship was destroyed this match (the end screen)
         self.shield_b = 255     # and the station's shield, 0-255 (STATE)
         self.shield = self.shield_max = STATION_SHIELD  # the host's, in energy
         self.shield_quiet = 0.0     # host: seconds since the station was last hit
@@ -2161,7 +2162,8 @@ class Duel:
             s = r - 10
             who, plural = self._who(s)
             return ((who + (" WIN" if plural else " WINS"), 20, self._rgb(s)),
-                    ("YOUR KILLS %d" % self.scores[self.slot], 13, ck.WHITE))
+                    ("KILLS %d  DEATHS %d" % (self.scores[self.slot], self.my_deaths), 13,
+                     ck.WHITE))
         k = r - 1
         if GUARDED[self.mode]:
             if STATIONED[self.mode]:
@@ -2375,6 +2377,7 @@ class Duel:
         if g.over and not self.dead_here:
             self.dead_here = True
             self.deaths += 1
+            self.my_deaths += 1
             if True:                    # (every mode since build 182: the host scores a duel too)
                 self.respawn_t = self.respawn_time()
                 by = self.last_by if self.last_by_t < 10 else NOBODY

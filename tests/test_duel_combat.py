@@ -231,6 +231,8 @@ frames(3)
 lines = [l[0] for l in db.over_lines()]
 check("match won: B out of lives: ANN WINS, match 1 of 3", da.result == 10 and db.result == 10
       and lines[0] == "ANN WINS" and any(l.startswith("ROUND 1 OF 3: NEXT IN") for l in lines), str(lines))
+check("match won: your kills and deaths this round (build 216)", lines[1] == "KILLS 0  DEATHS 1"
+      and [l[0] for l in da.over_lines()][1] == "KILLS 1  DEATHS 0", str((lines, da.over_lines())))
 check("match won: one win to ANN, both know", da.wins[0] == 1 and db.wins[0] == 1 and not db.final)
 # MATCH OVER (build 187): everyone held, guns quiet, no harm till the next match
 frames(5, a_ctl=(0.5, 0.3, 1.0, True, False))
@@ -255,6 +257,8 @@ check("round 2: A's loadout fresh (shields, energy, missiles, ECM)",
       ga.shield == 100.0 and ga.hull == 100.0 and ga.missiles == ga.max_missiles and ga.ecm)
 check("round 2: both say ROUND 2", ga.msg == "ROUND 2" and gb.msg == "ROUND 2" and da.match == 1
       and db.match == 1, "%s / %s" % (ga.msg, gb.msg))
+check("round 2: the deaths start again from 0", db.my_deaths == 0 and da.my_deaths == 0,
+      str((da.my_deaths, db.my_deaths)))
 check("round 2: each sees the other again", len(player(ga)) == 1 and len(player(gb)) == 1)
 # round 2 to BEN, round 3 to ANN: the game is ANN's 2-1
 da.last_by, da.last_by_t = 1, 0.0

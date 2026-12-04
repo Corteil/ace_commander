@@ -1060,7 +1060,7 @@ M.g[1]._hurt(1000.0)
 M.fly(4)
 lines = [l[0] for l in M.d[1].over_lines()]
 check("rounds 1: who won and GAME OVER, no round 1 of 1 (build 215)", lines[:3] == ["ANN WINS",
-      "YOUR KILLS 0", "GAME OVER"] and lines[3].startswith("LOBBY IN")
+      "KILLS 0  DEATHS 1", "GAME OVER"] and lines[3].startswith("LOBBY IN")
       and not any("ROUND" in l for l in lines), str(lines))
 M.fly(int(duel.FINAL_FOR / DT) + 5)
 check("rounds 1: then the game ends for both (the lobby)", M.d[0].ended == "YOU WON"
