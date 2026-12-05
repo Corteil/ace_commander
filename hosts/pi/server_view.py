@@ -92,7 +92,9 @@ def row_text(d, row, on=True):
     if row == "fit":
         return "FITTED: " + duel.ships.FIT_NAMES[d.fit_i]
     if row == "hship":
-        return "SHIP: " + d.host_ship_name()
+        return d.host_ship_label() + ": " + d.host_ship_name()
+    if row == "hship2":             # the second side's (build 245)
+        return d.host_ship_label(1) + ": " + d.host_ship_name(1)
     if row == "field":
         return d.field_text()
     if row == "convoy":
@@ -139,6 +141,8 @@ def change(srv, row, step):
         d.step_fit(step)
     elif row == "hship":
         d.step_host_ship(step)
+    elif row == "hship2":
+        d.step_host_ship(step, 1)
     elif row == "field":
         d.step_field(step)
     elif row == "convoy":
@@ -291,7 +295,9 @@ class ServerApp:
             if row == "colour":
                 rgb = duel.TEAM_RGB[d.defend_colour]
             big = min(12, int(step + 0.5))      # (build 243: smaller when there are many lines)
-            text(ctx, ("< %s >" if on else "%s") % t, 0, y, big if on else big - 1, rgb)
+            x0 = -hw + 16           # left-aligned (build 245, Brian), "< " before the chosen
+            text(ctx, ("< %s >" if on else "%s") % t, x0 if on else x0 + big, y,
+                 big if on else big - 1, rgb, -1)
             y += step
         if srv.on:
             ok, why = srv.can_start()
@@ -321,12 +327,13 @@ class ServerApp:
             step = 18                       # "a single column is ok, increase size")
 
             def entry(i, y, rgb):
-                pname, colour, slot, _ = party[i]
+                pname, colour, slot, team = party[i]
                 dev = devs[i] if i < len(devs) else None
                 tag = duel.DEV_TAGS[dev] if dev is not None and dev < len(duel.DEV_TAGS) else "?"
                 w = cockpit.dev_tag(ctx, tag, x0, y, 12)
                 text(ctx, "%d %s" % (slot, pname[:12]), x0 + w + 6, y, 14, rgb, -1)
-                si = d.ship_of(ships_i[i] if i < len(ships_i) and ships_i[i] is not None else 0)
+                si = d.ship_of(ships_i[i] if i < len(ships_i) and ships_i[i] is not None else 0,
+                               (team or 0) & 1 if duel.TEAMED[mode] else 0)  # (their side's: 245)
                 text(ctx, self._ship_title(si), hw - 10, y, 11, cockpit.GREY, 1)
 
             if duel.TEAMED[mode]:           # by side (Brian: "sides in the server lobby")

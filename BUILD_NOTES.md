@@ -3061,3 +3061,18 @@ what is now `ace.py` (renamed in build 50).
    on a PC from both pages (the lobby's PLAYER line, and B once joined, the host hearing the
    new ship), but the joined page never said B opens the PLAYER page: its foot now says
    "B: player   F: leave", and PARTY's line names the ship too.
+   **Build 245** (2026-12-05, Brian, on the Pi):
+   - The ship picker: no page name and no "n of 18"; FLYING, in white, is a banner over the
+     top of the screen on the ship you fly now (cockpit.banner: the wide hosts' fitting
+     leaves it out of the layout, hosts/fit_core.py split_banners, and draws it at the
+     window's top, above the ship's middle on the wide hosts' side-by-side page); the
+     ship and its facts sit midway between the screen's top and the hints. On the
+     Pi (wide) it stays side by side, the two columns either side of the middle, the name
+     and facts left-justified at one fixed edge so nothing moves between ships; the facts
+     are size 9 off the badge (they clipped the window's edge), one a line. "C: select"
+     (was choose), size the number alone ("size 1.7", against the Cobra).
+   - The server's setup lines are left-justified.
+   - A SHIP for each side in the teamed modes (TEAMS, CAPTURE FLAG, CONVOY RAID, STATION
+     RAID): the lines are named by side (RED SHIP / BLUE SHIP, DEFEND SHIP / RAID SHIP);
+     HELLO grows a byte (offset 99, team 1's; 100 bytes; still envelope 0xA5, unreleased).
+     The server's lobby shows each player's side's ship; spectators draw them.

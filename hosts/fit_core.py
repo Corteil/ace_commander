@@ -93,6 +93,36 @@ def split_tabs(ops):
     return rest, tabs
 
 
+BANNER_ALPHA = 0.996            # cockpit.BANNER_ALPHA: a banner's text (cockpit.banner)
+
+
+def is_banner_op(op):
+    """A banner (cockpit.banner, build 245): text over the top that is no part of the layout."""
+    a = op[-1]                  # 0-1 (the Tufty's recorder), or 0-255 (the Pi's: 254)
+    return op[0] == "text" and (abs(a - BANNER_ALPHA) < 1e-4 or a == int(BANNER_ALPHA * 255 + 0.5))
+
+
+def split_banners(ops):
+    """(the screen's ops without its banners, the banners' ops)."""
+    rest = []
+    out = []
+    for op in ops:
+        (out if is_banner_op(op) else rest).append(op)
+    return rest, out
+
+
+def draw_banners(ctx, ops, x=0):
+    """The banners at the top of the screen, centred on x (0: the middle), MARGIN pixels
+    down (ctx's canvas 0 at the screen's top, x 0 its middle), at their own size."""
+    for op in ops:
+        _, s, _, _, size, _, _, rgb, _ = op
+        ctx.font_size = size
+        ctx.text_align = "center"
+        ctx.text_baseline = "top"
+        ctx.rgb(rgb[0], rgb[1], rgb[2])
+        ctx.move_to(x, MARGIN).text(s)
+
+
 def tab_band(base):
     """Pixels at the top a screen's tab dots take (the rest is placed below)."""
     return int(TAB_H * TAB_K * base + 2 * MARGIN + 0.5)

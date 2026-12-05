@@ -113,7 +113,7 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
@@ -121,8 +121,9 @@ FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... t
 # build 224); and (build 227) the sender's device (bits 0-2, DEV_*) and the host's FIELD
 # (bits 3-4, FIELD_NAMES); and (build 240) the sender's ship (NET_SHIPS) and the host's laser
 # (LASER_KINDS, bits 0-1; bits 2-3 FITTED, ships.FIT_NAMES: build 243); and (build 243) the
-# host's SHIP for everyone (0: the players choose, else NET_SHIPS[n - 1]). PROTOCOL.md has
-# every byte.
+# host's SHIP for everyone (0: the players choose, else NET_SHIPS[n - 1]); and (build 245)
+# its SHIP for the second side in a teamed mode (blue, the raiders; the first byte is red's,
+# the defenders'). PROTOCOL.md has every byte.
 NO_TEAM = 255
 # The ships a player may fly (ships.PLAY_SHIPS, build 240): HELLO sends the index.
 NET_SHIPS = ships.PLAY_SHIPS
@@ -600,6 +601,7 @@ class Player:
         self.laser_i = 0            # a host's LASER (LASER_KINDS, build 240)
         self.fit_i = 0              # a host's FITTED (ships.FIT_NAMES, build 243)
         self.host_ship = 0          # a host's SHIP: 0 the players choose, else NET_SHIPS[n - 1]
+        self.host_ship2 = 0         # and the second side's in a teamed mode (build 245)
         self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
@@ -646,7 +648,9 @@ class Duel:
         self.laser_i = 0        # the host's LASER (LASER_KINDS, build 240); a guest's from START
         self.fit_i = 0          # the host's FITTED (ships.FIT_NAMES, build 243): where they go
         self.host_ship = 0      # the host's SHIP (build 243): 0 the players choose, else
-                                # NET_SHIPS[n - 1] for everyone
+                                # NET_SHIPS[n - 1] for everyone (team 0's in a teamed mode)
+        self.host_ship2 = 0     # team 1's SHIP in a teamed mode (build 245, Brian: "select both
+                                # ships on team modes, convoy and station protect modes")
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
@@ -1153,18 +1157,32 @@ class Duel:
         self.fit_i = (self.fit_i + step) % len(ships.FIT_NAMES)
         self.hello_t = 0.0
 
-    def step_host_ship(self, step):
-        """The host's SHIP line (build 243): PLAYERS CHOOSE, or one of NET_SHIPS for everyone."""
-        self.host_ship = (self.host_ship + step) % (len(NET_SHIPS) + 1)
+    def step_host_ship(self, step, team=0):
+        """The host's SHIP line (build 243): PLAYERS CHOOSE, or one of NET_SHIPS for everyone;
+        in a teamed mode one line a side (build 245): team 1's is host_ship2."""
+        n = len(NET_SHIPS) + 1
+        if team:
+            self.host_ship2 = (self.host_ship2 + step) % n
+        else:
+            self.host_ship = (self.host_ship + step) % n
         self.hello_t = 0.0
 
-    def host_ship_name(self):
+    def host_ship_name(self, team=0):
         """The SHIP line's value: PLAYERS CHOOSE or the ship (by Elite's name)."""
-        return NET_SHIPS[self.host_ship - 1] if self.host_ship else "PLAYERS CHOOSE"
+        h = self.host_ship2 if team else self.host_ship
+        return NET_SHIPS[h - 1] if h else "PLAYERS CHOOSE"
 
-    def ship_of(self, ship_i):
-        """The ship a player flies: the host's for everyone if it picked one, else their own."""
-        return self.host_ship - 1 if self.host_ship else ship_i
+    def host_ship_label(self, team=0):
+        """The SHIP line's name: SHIP, or in a teamed mode the side's (RED SHIP, RAID SHIP)."""
+        if not TEAMED[self.mode]:
+            return "SHIP"
+        return team_label(self.mode, team) + " SHIP"
+
+    def ship_of(self, ship_i, team=0):
+        """The ship a player flies: the host's for their side (everyone's with no teams) if it
+        picked one, else their own."""
+        h = self.host_ship2 if (team and TEAMED[self.mode]) else self.host_ship
+        return h - 1 if h else ship_i
 
     def step_laser_kind(self, step):
         """The host's LASER line (build 240): PULSE / BEAM / MILITARY / MINING for everyone."""
@@ -1459,7 +1477,7 @@ class Duel:
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
                          self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT),
                          self.ship_i & 0xFF, (self.laser_i & 3) | ((self.fit_i & 3) << 2),
-                         self.host_ship & 0xFF)
+                         self.host_ship & 0xFF, self.host_ship2 & 0xFF)
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1493,11 +1511,13 @@ class Duel:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
              teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev, ship,
-             hlaser, hship) = struct.unpack_from(FMT, msg, 0)
+             hlaser, hship, hship2) = struct.unpack_from(FMT, msg, 0)
             hfit = (hlaser >> 2) & 3
             hlaser &= 3
             if hship > len(NET_SHIPS):
                 hship = 0
+            if hship2 > len(NET_SHIPS):
+                hship2 = 0
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1535,6 +1555,7 @@ class Duel:
                     self.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
                     self.fit_i = hfit
                     self.host_ship = hship
+                    self.host_ship2 = hship2
                 continue
             p.role = role
             p.mode = mode
@@ -1550,6 +1571,7 @@ class Duel:
                 p.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
                 p.fit_i = hfit
                 p.host_ship = hship
+                p.host_ship2 = hship2
                 p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
@@ -2489,7 +2511,7 @@ class Duel:
         g.rules.manual_ecm = True   # the ECM by hand in multiplayer (Brian, 2026-11-25)
         g.set_level(self.pirate_level)  # how the host's pirates fight (build 151)
         g.laser_rgb = _laser_rgb(self.laser)     # our chosen laser colour (build 182)
-        ships.fit_play(g, ship_name(g, self.ship_of(self.ship_i)),   # our ship (or the host's),
+        ships.fit_play(g, ship_name(g, self.ship_of(self.ship_i, self.team_of(self.slot))),
                        LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0],
                        self.fit_i)          # as in the main game, the host's lasers and FITTED
                                                 # host's laser on each mount (build 242)
@@ -3271,7 +3293,8 @@ class Duel:
         s = p.ship
         new = s is None
         if s is None:
-            bp = g.types.get(ship_name(g, self.ship_of(p.ship_i)))  # theirs (or the host's), own size
+            bp = g.types.get(ship_name(g, self.ship_of(p.ship_i, self.team_of(p.slot))))  # theirs
+                                                    # (or the host's for their side), own size
             if bp is None:
                 bp = next(b for b in g.types.values() if b.energy and b.name != "MISSILE")
             s = p.ship = game.Obj(bp, "player", 0.0, 0.0, 0.0)

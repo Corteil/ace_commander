@@ -230,6 +230,20 @@ def text(ctx, s, x, y, size, rgb, align=0):
     ctx.rgb(*rgb).move_to(x, y).text(s)
 
 
+BANNER_ALPHA = 0.996        # marks a banner (hosts/fit_core.py BANNER_ALPHA, the same)
+
+
+def banner(ctx, s, size=12, rgb=(1.0, 1.0, 1.0), x=0):
+    """A word over the top of the screen that takes no part in its layout (build 245, Brian:
+    FLYING "superimposed at the top of the screen, but has no effect on layout"): drawn at
+    y -100 here; the wide hosts' fitting leaves it out and puts it at their window's top,
+    above x (canvas units: over the ship it names on a side-by-side page)."""
+    ctx.font_size = size
+    ctx.text_align = ctx.CENTER
+    ctx.text_baseline = ctx.MIDDLE
+    ctx.rgba(rgb[0], rgb[1], rgb[2], BANNER_ALPHA).move_to(x, -100).text(s)
+
+
 TAG_RGB = (0.85, 0.85, 0.85)
 
 

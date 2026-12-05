@@ -111,5 +111,8 @@ p.ship_spin = 0.9
 shot(p, "ship_picker.png")
 from ace_commander import config as config_
 config_.wide = 1.78
+config_.device_type = 4         # a Pi 5: the smaller facts (build 245)
+p.ship_sel = 15                 # the Constrictor: a long line
 shot(p, "ship_picker_wide.png")
 config_.wide = 0
+config_.device_type = 0

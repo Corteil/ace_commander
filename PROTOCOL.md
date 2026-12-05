@@ -3,7 +3,7 @@
 How badges, Tuftys, Pis, CardputerZeros and servers talk in a multiplayer game: every
 layer, every packet byte by byte, the order things happen in, and the rules for changing it.
 
-- **Describes:** envelope version **0xA5**, build 243, eight players (`config.max_players` 8).
+- **Describes:** envelope version **0xA5**, build 245, eight players (`config.max_players` 8).
 - **Source of truth:** the code. `duel.py` (game packets), `netplay.py` (the pose packet),
   `net_espnow.py` and `hosts/pi/envelope.py` (the envelope). The spectator
   (`hosts/pi/spectate.py`) reads the same packets with its own copy of the unpacking.
@@ -65,8 +65,8 @@ player id.
 - Anything else: not the game's. Skipped silently.
 
 **Version history:** 0xA1 build 175 (the envelope), 0xA3 build 184 (servers), 0xA4 build 219
-(friendly fire), 0xA5 build 238 (eight players; build 240's two HELLO bytes went in with it,
-since nothing was released in between).
+(friendly fire), 0xA5 build 238 (eight players; the HELLO bytes of builds 240, 243 and 245
+went in with it, since nothing was released in between).
 
 ## 4. Game packets
 
@@ -75,9 +75,9 @@ Every game packet starts with `MAGIC` "AM" (2 bytes) and a kind (1 byte).
 | Kind | Name | Size | Sent by | When | Repeats |
 |---|---|---|---|---|---|
 | 1 | POSE | 32 | Everyone flying | 15 a second | No |
-| 2 | HELLO | 99 | Everyone in the lobby or flying | Every 0.25 s in the lobby, 1 s flying | Steady |
-| 3 | START | 99 | Host or server | Starting a game | Every 0.1 s for 1 s |
-| 4 | END | 99 | Anyone | Leaving a game | 3 times |
+| 2 | HELLO | 100 | Everyone in the lobby or flying | Every 0.25 s in the lobby, 1 s flying | Steady |
+| 3 | START | 100 | Host or server | Starting a game | Every 0.1 s for 1 s |
+| 4 | END | 100 | Anyone | Leaving a game | 3 times |
 | 5 | HIT | 7 | The shooter (or the host, for its pirates) | A laser hit on a player | No |
 | 6 | MISSILE | 23 | The launcher | A missile fired at a player or a host's ship | 3 times |
 | 7 | GONE | 6 | Whoever flew the missile | A missile is gone | 3 times |
@@ -139,7 +139,8 @@ END says "I'm leaving".
 | 95 | 1 | B | Device (bits 0-2) and FIELD (bits 3-4) (4.2.4) | device: sender; FIELD: host |
 | 96 | 1 | B | Ship (`ships.PLAY_SHIPS` number, 4.2.5) | sender |
 | 97 | 1 | B | LASER (bits 0-1) and FITTED (bits 2-3) for everyone (4.2.6) | host |
-| 98 | 1 | B | SHIP for everyone: 0 the players choose, else `ships.PLAY_SHIPS` number + 1 (4.2.5) | host |
+| 98 | 1 | B | SHIP for everyone: 0 the players choose, else `ships.PLAY_SHIPS` number + 1 (4.2.5); in a teamed mode team 0's (red, the defenders) | host |
+| 99 | 1 | B | Team 1's SHIP in a teamed mode (blue, the raiders), as offset 98 (build 245) | host |
 
 "Host" fields mean something only when the role is HOST, FLYING (hosting) or SERVER, and in
 START. Others send zeros or defaults there.
@@ -196,7 +197,9 @@ The sender's ship in multiplayer, an index into `ships.PLAY_SHIPS`:
 |---|---|---|---|---|---|---|---|---|
 | Adder | Gecko | Worm | Asp Mk II | Fer de Lance | Viper | Constrictor | Thargoid | Thargon |
 
-If the host's SHIP (offset 98) isn't 0, everyone flies that ship instead (build 243). Each
+If the host's SHIP (offset 98) isn't 0, everyone flies that ship instead (build 243). In a
+teamed mode (TEAMS, CAPTURE FLAG, CONVOY RAID, STATION RAID) offset 98 is team 0's and offset 99
+team 1's, each 0 for the players' own choice (build 245). Each
 flies as that ship does in the main game (build 242): its speed, turning and toughness,
 every pylon loaded, and the host's LASER on each laser mount it has. The Anaconda, Thargoid and
 Thargon, which the Shipyard doesn't sell, take Elite's missile counts and four mounts. Others hit
@@ -410,7 +413,7 @@ Every packet must fit 243 bytes (section 2).
 
 | Packet | 4 players | 8 players (now) | 16 players |
 |---|---|---|---|
-| HELLO / START / END | 71 | 99 | 155 |
+| HELLO / START / END | 72 | 100 | 156 |
 | STATE | 32 | 44 | 68 |
 | NPCS (full) | 224 | 224 | 224 |
 

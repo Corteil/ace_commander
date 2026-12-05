@@ -89,6 +89,25 @@ key(h, pygame.K_9, "9")             # Status: a whole-frame screen in flight
 assert fit_pygame.screen_key(a) == ("flight", "status")
 key(h, pygame.K_9, "9")
 print("flight's frames as before, its screens fitted: ok")
+# a banner (cockpit.banner: FLYING on the ship picker, build 245) is no part of the layout
+import fit_core     # noqa: E402
+def picker_rows(flying):
+    a.mp_ship = 15 if flying else 0
+    a._open_ships("practice")
+    a.ship_sel = 15
+    h.step(40)
+    surf = h.window
+    rows = [y for y in range(60, surf.get_height() - 40, 2)
+            if any(surf.get_at((x, y))[:3] == (255, 255, 255) for x in range(surf.get_width() // 2, surf.get_width(), 3))]
+    top = any(surf.get_at((x, y))[:3] == (255, 255, 255) for y in range(0, 40) for x in range(0, surf.get_width(), 2))
+    return rows, top
+r1, t1 = picker_rows(True)
+r0, t0 = picker_rows(False)
+assert r1 == r0 and t1 and not t0, (r1[:3], r0[:3], t1, t0)
+assert fit_core.is_banner_op(("text", "FLYING", (0, -100), 12, "center", "middle", (255, 255, 255), 254))
+assert not fit_core.is_banner_op(("text", "X", (0, -100), 12, "center", "middle", (255, 255, 255), 255))
+a.mode = "menu"
+print("a banner over the top, the layout the same without it: ok")
 # F10: the badge layout, the game's wide pages off
 key(h, pygame.K_F10)
 assert h.layout == "badge" and cfg.wide == 0

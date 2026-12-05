@@ -1095,6 +1095,8 @@ class AceCommander(PLATFORM.App):
                     d.step_fit(step)
                 elif row == "hship":        # SHIP (build 243): players choose, or one for all
                     d.step_host_ship(step)
+                elif row == "hship2":       # the second side's SHIP (build 245)
+                    d.step_host_ship(step, 1)
                 elif row == "field":        # FIELD (build 227): DENSE in a Pi-only game
                     d.step_field(step)
                 elif row == "convoy":
@@ -1182,33 +1184,42 @@ class AceCommander(PLATFORM.App):
         bp = self._bp(name)
         cob = self._bp(ships.COBRA)
         rgb = cockpit.ship_rgb(self._mp_details()[1])
-        size = ("size %.1f x Cobra" % (bp.isize / cob.isize)) if bp is not None and cob else ""
+        size = ("size %.1f" % (bp.isize / cob.isize)) if bp is not None and cob else ""  # (x Cobra)
+        fs = 11 if config.device_type == 0 else 9   # the facts: smaller off the badge (build 245,
+                                                    # Brian: they clipped the Pi's window edge)
         what = ships.PLAY_CLASSES[i] if i < len(ships.PLAY_CLASSES) else ""
         title = self._ship_title(name)
         now = "FLYING" if i == self.mp_ship else ""
         facts = self._ship_note(i)
-        text(ctx, "CHOOSE SHIP", 0, -100, 11, cockpit.GREY)
-        text(ctx, "%d of %d" % (i + 1, len(ships.PLAY_SHIPS)), 0, -86, 10, cockpit.GREY)
-        if config.wide:             # the ship left, the rest right (as the Shipyard's)
-            if bp is not None:
-                cockpit.spin_ship(ctx, bp, self.ship_spin, 10, rgb, 80.0, -60, config.wide)
-            y = -50
-            text(ctx, title, 4, y, 14, cockpit.WHITE, -1)
-            for s_, col in ((what, cockpit.GREY), (size, cockpit.GREY),
-                            (facts, cockpit.YELLOW), (self._ship_mounts(i), cockpit.YELLOW),
-                            (now, cockpit.GREEN)):
-                y += 16
-                text(ctx, s_, 4, y, 11, col, -1)
-        else:
-            if bp is not None:
-                cockpit.spin_ship(ctx, bp, self.ship_spin, 48, rgb)
-            text(ctx, title, 0, -12, 14, cockpit.WHITE)
-            text(ctx, what + ("   " + size if size else ""), 0, 4, 11, cockpit.GREY)
-            text(ctx, facts, 0, 18, 11, cockpit.YELLOW)
-            text(ctx, self._ship_mounts(i), 0, 31, 11, cockpit.YELLOW)
-            if now:
-                text(ctx, now, 0, 48, 12, cockpit.GREEN)
-        text(ctx, "up/down: ships   C: choose", 0, 72, 11, cockpit.GREY)
+        # the ship and its facts centred between the screen's top and its hints; FLYING over
+        # the top on the ship you fly now, no part of the layout (build 245, Brian)
+        if now:                     # (above the ship: on a wide page its column's middle)
+            cockpit.banner(ctx, now, x=-35 if config.wide else 0)
+        if config.wide:             # side by side (as the Shipyard's), the two columns
+            cx = 40                 # either side of the middle (build 245, Brian): the ship's
+            sx = -cx + 5            # centre at sx, the text's block right of the middle
+            if bp is not None:      # (the Pi's fit spreads text further)
+                cockpit.spin_ship(ctx, bp, self.ship_spin, 0, rgb, 70.0 if fs == 11 else 60.0,
+                                  sx, config.wide)
+            lines = [(what, cockpit.GREY), (size, cockpit.GREY)]
+            lines += [(f, cockpit.YELLOW) for f in facts.split("  ")]    # one fact a line
+            lines.append((self._ship_mounts(i), cockpit.YELLOW))
+            step = 16 if fs == 11 else 13
+            y = -(18 + (len(lines) - 1) * step) // 2    # the block's middle on the ship's
+            lx = cx - 22            # left-justified at a fixed edge (Brian: "not jump around
+            text(ctx, title, lx, y, 14, cockpit.WHITE, -1)      # when changing ships"), the
+            y += 18                                             # name in line with the rest
+            for s_, col in lines:
+                text(ctx, s_, lx, y, fs, col, -1)
+                y += step
+        else:                       # the round screen: the middle of -120 (its top) and the
+            if bp is not None:      # hints' top (66) is -27
+                cockpit.spin_ship(ctx, bp, self.ship_spin, 55, rgb)
+            text(ctx, title, 0, -19, 14, cockpit.WHITE)
+            text(ctx, what + ("   " + size if size else ""), 0, -3, fs, cockpit.GREY)
+            text(ctx, facts, 0, 11, fs, cockpit.YELLOW)
+            text(ctx, self._ship_mounts(i), 0, 24, fs, cockpit.YELLOW)
+        text(ctx, "up/down: ships   C: select", 0, 72, 11, cockpit.GREY)
         text(ctx, "F: back", 0, 88, 11, cockpit.GREY)
 
     def _ship_note(self, i=None, short=False):
@@ -1297,7 +1308,7 @@ class AceCommander(PLATFORM.App):
             y += 23
         ctx.rgb(*cockpit.ship_rgb(colour)).rectangle(-40, 62, 30, 4).fill()    # the paint
         ctx.rgb(*(cockpit.laser_rgb(laser) or cockpit.RED)).rectangle(10, 62, 30, 4).fill()
-        text(ctx, "C: choose  F: done", 0, 82, 11, cockpit.GREY)
+        text(ctx, "C: select  F: done", 0, 82, 11, cockpit.GREY)
 
     def _link_rows(self):
         """The links a host lets the lobby switch (the Pi: BADGES, NETWORK), as
@@ -1413,6 +1424,8 @@ class AceCommander(PLATFORM.App):
         if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
             rules_.append("ff")
         kit = ["hship", "lasers", "fit"]    # SHIP, LASER, FITTED (builds 240, 243): everyone's
+        if dm.TEAMED[d.mode]:           # a SHIP for each side (build 245, Brian)
+            kit.insert(1, "hship2")
         foes = []
         if dm.GUARDED[d.mode]:
             foes.append("pirates")
@@ -1578,9 +1591,11 @@ class AceCommander(PLATFORM.App):
                     v = "LASER: " + dm.LASER_KIND_NAMES[d.laser_i]
                 elif row == "fit":
                     v = "FITTED: " + ships.FIT_NAMES[d.fit_i]
-                elif row == "hship":
-                    v = "SHIP: " + (self._ship_title(d.host_ship_name()) if d.host_ship
-                                    else "PLAYERS CHOOSE")
+                elif row == "hship" or row == "hship2":
+                    t_ = 1 if row == "hship2" else 0
+                    v = d.host_ship_label(t_) + ": " + (
+                        self._ship_title(d.host_ship_name(t_))
+                        if (d.host_ship2 if t_ else d.host_ship) else "PLAYERS CHOOSE")
                 elif row == "field":
                     v = d.field_text()
                 elif row == "convoy":
@@ -1649,8 +1664,10 @@ class AceCommander(PLATFORM.App):
                     dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
                 y += 14
                 more = "LASER %s" % dm.LASER_KIND_NAMES[o.laser_i]     # (build 240)
-                if o.host_ship:                                         # (build 243)
-                    more = self._ship_title(dm.NET_SHIPS[o.host_ship - 1]) + "  " + more
+                hs = [o.host_ship, getattr(o, "host_ship2", 0) if dm.TEAMED[o.mode] else 0]
+                if any(hs):                     # the host's SHIP, one a side (builds 243, 245)
+                    more = " / ".join(self._ship_title(dm.NET_SHIPS[h - 1]) if h else "ANY"
+                                      for h in (hs if dm.TEAMED[o.mode] else hs[:1])) + "  " + more
                 if o.mode == dm.FFA and o.copt & dm.COPT_3D:    # (build 239: the host's HELLO)
                     more += "  STARTS 3D"
                 text(ctx, more, 0, y - 2, 10, cockpit.GREY)
@@ -1675,7 +1692,8 @@ class AceCommander(PLATFORM.App):
         cockpit.text(ctx, "< %s >" % self._mp_ship_title(), 0, y + 18, 17 if on else 15,
                      cockpit.GREEN if on else cockpit.GREY)
         if on:
-            cockpit.text(ctx, self._ship_note(short=True), 0, y + 36, 11, cockpit.YELLOW)
+            cockpit.text(ctx, self._ship_note(short=True), 0, y + 36,
+                         11 if config.device_type == 0 else 9, cockpit.YELLOW)
         cockpit.text(ctx, "C: ships   F: back" if on else "C: fly   F: back", 0, 92, 11, cockpit.GREY)
 
     def _draw_rows(self, ctx, level, hardcore, sel, top, step, saves=False):

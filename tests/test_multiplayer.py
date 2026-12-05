@@ -1124,9 +1124,10 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has sixteen lines, grouped by what they do (build 243), PARTY last",
+check("app: station raid has seventeen lines (245: a SHIP a side), grouped by what they do (build 243), PARTY last",
       a._host_rows(a.duel) == ["mode", "sides", "pick", "team", "colour", "time", "lives", "rounds",
-                               "ff", "hship", "lasers", "fit", "pirates", "station", "waves", "party"],
+                               "ff", "hship", "hship2", "lasers", "fit", "pirates", "station", "waves",
+                               "party"],
       str(a._host_rows(a.duel)))
 c = bs.CountCtx()
 a.draw(c)
@@ -1549,7 +1550,8 @@ bs.tick(a, fresh=["JOYDOWN"])
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
-check("240: the picker shows the ship, which of 18, what it is", "3 of 18" in texts
+check("240: the picker shows the ship and what it is (245: no 'n of 18', no page name)",
+      "SELECT SHIP" not in texts and not any(t.endswith("of 18") for t in texts)
       and ("PYTHON" in texts or "BULWARK" in texts) and any(t.startswith("trader") for t in texts),
       str(texts))
 check("240: looking doesn't change the ship flown", a.mp_ship == 0)
@@ -1608,6 +1610,31 @@ check("243: everyone flies the host's Python, front and rear military lasers",
       str([(g_.ship_name, g_.lasers) for g_ in M.g]))
 check("243: and sees the others as Pythons",
       all(o.bp.name == "PYTHON" for g_ in M.g for o in g_.objs if o.kind == "player"))
+
+
+
+def side_ships(h):
+    h.step_host_ship(3)         # PYTHON for red
+    h.step_host_ship(12, 1)     # WORM for blue (build 245)
+
+
+M = Match(duel.TEAMS, 4, seed=53, setup=side_ships, ship_is=(0, 11, 6, 2))
+M.fly(30)
+check("245: the guests heard both sides' SHIPs in START",
+      all(d_.host_ship == 3 and d_.host_ship2 == 12 for d_ in M.d))
+check("245: each side flies its own host ship",
+      all(g_.ship_name == ("WORM" if M.d[k].team_of(M.d[k].slot) else "PYTHON")
+          for k, g_ in enumerate(M.g)), str([(M.d[k].team_of(M.d[k].slot), g_.ship_name)
+                                             for k, g_ in enumerate(M.g)]))
+check("245: and sees the others as their side's ship",
+      all(o.bp.name in ("PYTHON", "WORM") for g_ in M.g for o in g_.objs if o.kind == "player")
+      and any(o.bp.name == "WORM" for g_ in M.g for o in g_.objs if o.kind == "player"))
+check("245: the lines are named by side", M.d[0].host_ship_label(0) == "RED SHIP"
+      and M.d[0].host_ship_label(1) == "BLUE SHIP", M.d[0].host_ship_label(1))
+d_ = M.d[0]
+d_.set_mode(duel.FFA)
+d_.host_ship, d_.host_ship2 = 0, 12
+check("245: with no teams the second side's ship is ignored", d_.ship_of(5, 1) == 5)
 
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))
