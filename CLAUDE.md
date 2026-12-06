@@ -71,7 +71,8 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
 - `cockpit.py` - flight view, HUD, radar. Built from rectangles (see Speed).
 - `duel.py`, `netplay.py`, `net_espnow.py` - multiplayer (2026-11-24, `plans/MULTIPLAYER.md`):
   MULTIPLAYER on the title screen when `platform.radio()` exists (it was DUEL until build
-  148); up to four players, modes DUEL, FREE FOR ALL, TEAMS, CAPTURE FLAG, CONVOY CO-OP,
+  148); up to four players (eight since build 238: `config.max_players`, two-column lobbies with
+  device tags `duel.DEV_TAGS`), modes DUEL, FREE FOR ALL, TEAMS, CAPTURE FLAG, CONVOY CO-OP,
   CONVOY RAID, STATION CO-OP and STATION RAID (builds 148-153: the host decides score,
   flags, convoy, station and pirates); `Game.set_anchor`
   / `world_pose` / `place` keep a shared world; the 32-byte pose packet; ESP-NOW broadcast on
@@ -117,7 +118,12 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   **Build 184:** a SERVER host with no ship (the Pi's spectator, `hosts/pi/server.py` and
   `server_view.py`, run.py --spectate): slot 0 with no ship (`Duel.served`), its players 1-4; per-slot fields are `MAX_SLOTS` long;
   duel.py asks `hosting()` / `hslot` / `seat()`, never "slot 0". A 3 s countdown before every
-  match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3; 0xA4 since build 219 (Build B: FRIENDLY FIRE, bit 128).
+  match (`duel.COUNTDOWN`; tests set it to 0). Envelope 0xA3; 0xA4 since build 219 (Build B: FRIENDLY FIRE, bit 128); 0xA5 since build 238
+  (eight players). Free for all's STARTS: 3D (build 239, `COPT_3D`).
+  **`PROTOCOL.md` describes every packet byte by byte (build 240): change it with any packet
+  change (`tests/test_protocol_doc.py` checks kinds, sizes and the version).** Build 240: each
+  player picks a ship (`ships.PLAY_SHIPS`; since build 242 it flies as in the main game:
+  `ships.fit_play`, hit at its own size) and the host the LASER (`duel.LASER_KINDS`, on every mount).
 - `field.py`, `rock_ships.py` - Capture Flag's asteroid field (builds 224-226): 24 rocks from
   the host's seed in START (`field.make`, our own generator; the first, a large lump, always
   blocks the line between the rings: build 226; DENSE for Pi-only games: builds 227-228 (rings never filled: 228), since build 231 a
@@ -126,7 +132,11 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   `tools/make_rocks.py` (committed); rocks are marks with `Obj.rock_r`, listed in `Game.field`:
   solid, stop lasers and missiles (`GONE_ROCK`), block lock; drawn far to near, a big one filled
   only with something behind it (`cockpit._draw_field`, `FILLS_MAX`). `tests/render_field.py`
-  renders the field. The flag lamp and hollow rings on the radar: build 225.
+  renders the field. The flag lamp and hollow rings on the radar: build 225. **Build 235 (Brian): no rocks on
+  the badge or the Tufty**: a game has a field only when every player is on a Pi or a computer
+  (`duel.ROCK_DEVICES`), else FIELD NONE (open space). **Build 237: HUGE** (432 rocks inside
+  `field.HUGE_R`) when every player and a server is on a Pi 5 class or a computer (`duel.DEV_FAST`,
+  `HUGE_DEVICES`; a Pi 4 is `DEV_PC`).
 - `viewer.py` - ship viewer. `bench.py` - the speed test (DEBUG > DISPLAY > SPEED TEST since build 72;
   imported only when it is opened, since 2026-11-20).
 - `title.py` - title screen: block-letter name from rectangles, tumbling ship, one menu line.

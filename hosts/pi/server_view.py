@@ -41,6 +41,20 @@ def setup_rows(d, on=True):
     return rows
 
 
+def setup_breaks(d, on=True):
+    """The SETUP lines that start a group (build 243: grouped by what they do, as the
+    badges' HOSTING page, ace._host_groups): a small gap is left before each."""
+    out = set()
+    if on:
+        i = 1                       # (after HOSTING)
+        for g in ace_mod.AceCommander._host_groups(d):
+            g = [r for r in g if r != "team"]
+            if g:
+                out.add(i)
+                i += len(g)
+    return out
+
+
 def row_text(d, row, on=True):
     """A SETUP line as shown."""
     if row == "hosting":
@@ -71,6 +85,16 @@ def row_text(d, row, on=True):
         return "PARTY: " + ("ON" if d.party_on else "OFF")
     if row == "ff":
         return "FRIENDLY FIRE: " + ("ON" if d.ff_on else "OFF")
+    if row == "starts":
+        return "STARTS: " + ("3D" if d.starts3d else "RING")
+    if row == "lasers":
+        return "LASER: " + duel.LASER_KIND_NAMES[d.laser_i]
+    if row == "fit":
+        return "FITTED: " + duel.ships.FIT_NAMES[d.fit_i]
+    if row == "hship":
+        return d.host_ship_label() + ": " + d.host_ship_name()
+    if row == "hship2":             # the second side's (build 245)
+        return d.host_ship_label(1) + ": " + d.host_ship_name(1)
     if row == "field":
         return d.field_text()
     if row == "convoy":
@@ -109,6 +133,16 @@ def change(srv, row, step):
         d.set_party(not d.party_on)
     elif row == "ff":
         d.set_ff(not d.ff_on)
+    elif row == "starts":
+        d.set_starts3d(not d.starts3d)
+    elif row == "lasers":
+        d.step_laser_kind(step)
+    elif row == "fit":
+        d.step_fit(step)
+    elif row == "hship":
+        d.step_host_ship(step)
+    elif row == "hship2":
+        d.step_host_ship(step, 1)
     elif row == "field":
         d.step_field(step)
     elif row == "convoy":
@@ -236,22 +270,34 @@ class ServerApp:
             cockpit.text(spectate_view.hd_ctx(surf, h / float(VIEW)), "PRESS ESC AGAIN TO LEAVE", 0, 20, 14,
                          cockpit.YELLOW)
 
+    def _ship_title(self, i):
+        """A NET_SHIPS ship's name as shown (the game's own name with DATA: OWN)."""
+        name = duel.NET_SHIPS[i] if 0 <= i < len(duel.NET_SHIPS) else duel.NET_SHIPS[0]
+        bp = self.view.g.types.get(name) if getattr(self.view, "g", None) is not None else None
+        return bp.title if bp is not None else name
+
     def _draw_setup(self, ctx, hw, hh):
         srv = self.srv
         d = srv.duel
         text = cockpit.text
         text(ctx, "SERVER SETUP", 0, -hh + 16, 16, cockpit.CYAN)
         rows = setup_rows(d, srv.on)
+        breaks = setup_breaks(d, srv.on)
         self.sel %= len(rows)
         y = -hh + 42
-        step = min(16, (2 * hh - 90) / max(1, len(rows)))
+        step = min(16, (2 * hh - 90) / max(1, len(rows) + 0.4 * len(breaks)))
         for i, row in enumerate(rows):
+            if i in breaks:
+                y += step * 0.4         # a gap between groups
             on = i == self.sel
             t = row_text(d, row, srv.on)
             rgb = cockpit.GREEN if on else cockpit.GREY
             if row == "colour":
                 rgb = duel.TEAM_RGB[d.defend_colour]
-            text(ctx, ("< %s >" if on else "%s") % t, 0, y, 12 if on else 11, rgb)
+            big = min(12, int(step + 0.5))      # (build 243: smaller when there are many lines)
+            x0 = -hw + 16           # left-aligned (build 245, Brian), "< " before the chosen
+            text(ctx, ("< %s >" if on else "%s") % t, x0 if on else x0 + big, y,
+                 big if on else big - 1, rgb, -1)
             y += step
         if srv.on:
             ok, why = srv.can_start()
@@ -275,32 +321,46 @@ class ServerApp:
             y += 16
             mode = d.mode
             party = d.party()               # players 1 on (the server is 0)
+            devs = d.devices()
+            ships_i = d.ships_i()
+            x0 = -hw + 12                   # one column, as wide as the pane (build 243, Brian:
+            step = 18                       # "a single column is ok, increase size")
+
+            def entry(i, y, rgb):
+                pname, colour, slot, team = party[i]
+                dev = devs[i] if i < len(devs) else None
+                tag = duel.DEV_TAGS[dev] if dev is not None and dev < len(duel.DEV_TAGS) else "?"
+                w = cockpit.dev_tag(ctx, tag, x0, y, 12)
+                text(ctx, "%d %s" % (slot, pname[:12]), x0 + w + 6, y, 14, rgb, -1)
+                si = d.ship_of(ships_i[i] if i < len(ships_i) and ships_i[i] is not None else 0,
+                               (team or 0) & 1 if duel.TEAMED[mode] else 0)  # (their side's: 245)
+                text(ctx, self._ship_title(si), hw - 10, y, 11, cockpit.GREY, 1)
+
             if duel.TEAMED[mode]:           # by side (Brian: "sides in the server lobby")
                 sz = d.sides()
                 for t in (0, 1):
-                    side = [e for e in party if e[3] == t]
                     rgb = d.team_rgb(t)
                     name = duel.team_label(mode, t)
                     if duel.RAIDED[mode]:
                         name = "%s: %s" % (duel.TEAM_NAMES[(t ^ d.defend_colour) & 1], name)
+                    side = [i for i, e in enumerate(party) if e[3] == t]
                     room = ("%d / %d" % (len(side), sz[t])) if sz else str(len(side))
-                    text(ctx, "%s  %s" % (name, room), -hw + 14, y, 11, rgb, -1)
-                    y += 15
-                    for pname, colour, slot, _ in side:
-                        text(ctx, "%d %s" % (slot, pname), -hw + 26, y, 10, rgb, -1)
-                        y += 13
-                    y += 4
-                drawn = [e for e in party if e[3] == duel.UNKNOWN]
+                    text(ctx, "%s  %s" % (name, room), x0, y, 12, rgb, -1)
+                    y += step - 2
+                    for i in side:
+                        entry(i, y, rgb)
+                        y += step
+                drawn = [i for i, e in enumerate(party) if e[3] == duel.UNKNOWN]
                 if drawn:
-                    text(ctx, "SIDES DRAWN AT THE START", -hw + 14, y, 10, cockpit.YELLOW, -1)
-                    y += 14
-                    for pname, colour, slot, _ in drawn:
-                        text(ctx, "%d %s" % (slot, pname), -hw + 26, y, 10, cockpit.GREY, -1)
-                        y += 13
+                    text(ctx, "SIDES DRAWN AT THE START", x0, y, 12, cockpit.YELLOW, -1)
+                    y += step - 2
+                    for i in drawn:
+                        entry(i, y, cockpit.GREY)
+                        y += step
             else:
-                for pname, colour, slot, _ in party:
-                    text(ctx, "%d %s" % (slot, pname), -hw + 18, y, 11, cockpit.ship_rgb(colour), -1)
-                    y += 15
+                for k in range(len(party)):
+                    entry(k, y, cockpit.ship_rgb(party[k][1]))
+                    y += step
             if not d.guests:
                 text(ctx, "nobody yet: JOIN SERVER on a badge", -hw + 18, y, 10, cockpit.GREY, -1)
                 y += 15

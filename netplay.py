@@ -10,7 +10,8 @@ badge) and read back. No radio here: a transport (ESP-NOW, UDP) only moves bytes
    18  3h  nose x, y, z times 16384
    24  3h  roof x, y, z times 16384 (side = roof x nose, made on arrival)
    30  B   speed (Elite units, 0-255)
-   31  B   flags (FIRING, DEAD, and in bits 2-4 the laser shots fired, wrapping at 8)
+   31  B   flags (FIRING, DEAD, in bits 2-4 the laser shots fired, wrapping at 8, and in
+           bits 5-6 the view firing: 0 front, 1 rear, 2 left, 3 right, build 243)
 """
 import struct
 
@@ -22,6 +23,20 @@ FIRING = 1          # flags: lasers on this frame
 DEAD = 2            # flags: blown up
 SHOT_SHIFT = 2      # flags: bits 2-4 count the laser shots fired (Game.shots_fired & 7; build
 SHOTS = 7 << SHOT_SHIFT     # 220), so the server knows each shot, not only the time firing
+VIEW_SHIFT = 5      # flags: bits 5-6 the view looking (Game.view; build 243, Brian: "fix the
+VIEWS = 3 << VIEW_SHIFT     # other laser beam directions"), so a rear or side laser is drawn so
+
+
+def view_dir(m, view):
+    """The way a ship's laser on this view fires, from its axes m (side, roof, nose; floats
+    or x 16384): the nose, behind it, its left (-side) or its right (side)."""
+    if view == 1:
+        return -m[6], -m[7], -m[8]
+    if view == 2:
+        return -m[0], -m[1], -m[2]
+    if view == 3:
+        return m[0], m[1], m[2]
+    return m[6], m[7], m[8]
 
 
 def newer(seq, last):

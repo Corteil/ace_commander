@@ -251,6 +251,7 @@ def app_flight(hardcore):
 for hardcore in (False, True):
     a, g = app_flight(hardcore)
     g.set_laser("pulse", 1)
+    g.set_laser(None, 2)    # (build 242: practice's Cobra has all four: no laser on the left here)
     assert g.view == 0
     tick(a, fresh=["KEY_2"])
     assert g.view == 1 and g.laser == "pulse", "2: rear"

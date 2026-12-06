@@ -190,12 +190,72 @@ def _menu_rgb(i, sel, faded):
     return GREEN if i == sel else GREY
 
 
+class _Show:
+    """A ship as draw_ship wants it, for the pages that show one turning (spin_ship)."""
+    kind = "ship"
+    hit = 0.0
+
+    def __init__(self, bp):
+        self.bp = bp
+        self.x = self.y = self.z = 0.0
+        self.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def spin_ship(ctx, bp, a, py, rgb, px=60.0, qx=0, wide=0):
+    """bp turned a radians, its middle py pixels above the screen's middle (and qx right of
+    it), scaled to about px pixels across: the Shipyard, the Hangar, the Repair Shop and the
+    ship picker (build 240; it was docked.py's). wide: config.wide, kept to the ship's shape."""
+    o = _Show(bp)
+    z = max(200.0, bp.size * FOCAL / px)
+    o.z = z
+    o.x = qx * z / FOCAL
+    o.y = py * z / FOCAL
+    ca, sa = math.cos(a), math.sin(a)
+    t = 0.35
+    ct, st = math.cos(t), math.sin(t)
+    o.m = [ca, -sa * st, sa * ct, 0.0, ct, st, -sa, -ca * st, ca * ct]
+    if wide:                # the host stretches across by up to this: keep the ship's shape
+        q = 1.0 / wide
+        o.m[0] *= q
+        o.m[3] *= q
+        o.m[6] *= q
+    draw_ship(ctx, o, rgb, 3, True)
+
+
 def text(ctx, s, x, y, size, rgb, align=0):
     """Text centred on (x, y), or with align -1 starting at x, 1 ending at x."""
     ctx.font_size = size
     ctx.text_align = ctx.CENTER if align == 0 else (ctx.LEFT if align < 0 else ctx.RIGHT)
     ctx.text_baseline = ctx.MIDDLE
     ctx.rgb(*rgb).move_to(x, y).text(s)
+
+
+BANNER_ALPHA = 0.996        # marks a banner (hosts/fit_core.py BANNER_ALPHA, the same)
+
+
+def banner(ctx, s, size=12, rgb=(1.0, 1.0, 1.0), x=0):
+    """A word over the top of the screen that takes no part in its layout (build 245, Brian:
+    FLYING "superimposed at the top of the screen, but has no effect on layout"): drawn at
+    y -100 here; the wide hosts' fitting leaves it out and puts it at their window's top,
+    above x (canvas units: over the ship it names on a side-by-side page)."""
+    ctx.font_size = size
+    ctx.text_align = ctx.CENTER
+    ctx.text_baseline = ctx.MIDDLE
+    ctx.rgba(rgb[0], rgb[1], rgb[2], BANNER_ALPHA).move_to(x, -100).text(s)
+
+
+TAG_RGB = (0.85, 0.85, 0.85)
+
+
+def dev_tag(ctx, tag, x, y, size=9):
+    """A device's tag (duel.DEV_TAGS: B, T, P4, CZ, P5; build 238): its letters in black on a
+    light box, its left edge at x, centred on y. Returns how wide it is: the same for every
+    tag (two letters' width), so the names after them line up (Brian, build 241)."""
+    w = int(2 * size * 0.62) + 4
+    h = size + 2
+    ctx.rgb(*TAG_RGB).rectangle(x, y - h // 2, w, h).fill()
+    text(ctx, tag, x + w // 2, y, size, (0, 0, 0))
+    return w
 
 
 COUNT_SIZE = 72         # a match's countdown: 3, 2, 1 in the middle of the view (build 205, Brian)
@@ -335,6 +395,10 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         i += 1
 
     col = RED if o.hit > 0 else rgb or COLOUR[o.kind]
+    # close enough that a corner just past the near plane may land thousands of pixels
+    # off the screen, where the badge's ctx wraps round (build 234): lines clipped
+    # (a corner is at most isize from the middle: |px| <= (|x| + isize) * IFOCAL / (z - isize))
+    careful = near or (abs(x) + abs(y) + bp.isize) * IFOCAL >= LIM * (z - bp.isize)
     if bp.parts:    # not convex: its convex parts back to front, each hiding what is behind
         order = []
         for vs, es, hides in bp.parts:
@@ -355,8 +419,11 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
             for e in es:
                 a, b, f1, f2 = edges[e]
                 if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
-                    ctx.move_to(px[a], py[a])
-                    ctx.line_to(px[b], py[b])
+                    if careful:
+                        _line(ctx, px[a], py[a], px[b], py[b])
+                    else:
+                        ctx.move_to(px[a], py[a])
+                        ctx.line_to(px[b], py[b])
             ctx.stroke()
         return True
     if near:
@@ -366,12 +433,73 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         _fill_hull(ctx, range(len(bp.verts)))
     ctx.rgb(*col)
     ctx.begin_path()
-    for a, b, f1, f2 in bp.edges:
-        if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
-            ctx.move_to(px[a], py[a])
-            ctx.line_to(px[b], py[b])
+    if careful:
+        for a, b, f1, f2 in bp.edges:
+            if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
+                _line(ctx, px[a], py[a], px[b], py[b])
+    else:
+        for a, b, f1, f2 in bp.edges:
+            if (vis[f1] or vis[f2]) and ok[a] and ok[b]:
+                ctx.move_to(px[a], py[a])
+                ctx.line_to(px[b], py[b])
     ctx.stroke()
     return True
+
+
+LIM = 2000      # (build 234) the badge's ctx keeps coordinates x 8 in 16 bits (CTX_SUBDIV 8:
+                # about +-4000 pixels from the corner); past that a line wraps round and
+                # crosses the screen. Lines and fills that may go further are clipped to this.
+
+
+def _line(ctx, ax, ay, bx, by):
+    """The line a-b, cut to the square +-LIM (Liang-Barsky) if it goes outside it."""
+    if -LIM < ax < LIM and -LIM < ay < LIM and -LIM < bx < LIM and -LIM < by < LIM:
+        ctx.move_to(ax, ay)
+        ctx.line_to(bx, by)
+        return
+    dx = bx - ax
+    dy = by - ay
+    t0 = 0.0
+    t1 = 1.0
+    for p, q in ((-dx, ax + LIM), (dx, LIM - ax), (-dy, ay + LIM), (dy, LIM - ay)):
+        if p == 0:
+            if q < 0:
+                return
+        else:
+            r = q / p
+            if p < 0:
+                if r > t1:
+                    return
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return
+                if r < t1:
+                    t1 = r
+    ctx.move_to(int(ax + t0 * dx), int(ay + t0 * dy))
+    ctx.line_to(int(ax + t1 * dx), int(ay + t1 * dy))
+
+
+def _clip_poly(pts):
+    """The convex outline pts cut to the square +-LIM (Sutherland-Hodgman)."""
+    for axis, sign in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        out = []
+        n = len(pts)
+        for i in range(n):
+            p = pts[i]
+            q = pts[(i + 1) % n]
+            pin = p[axis] * sign <= LIM
+            qin = q[axis] * sign <= LIM
+            if pin:
+                out.append(p)
+            if pin != qin:
+                t = (sign * LIM - p[axis]) / (q[axis] - p[axis])
+                out.append((int(p[0] + (q[0] - p[0]) * t), int(p[1] + (q[1] - p[1]) * t)))
+        pts = out
+        if len(pts) < 3:
+            return pts
+    return pts
 
 
 def _cut(a, b):
@@ -416,16 +544,14 @@ def _draw_cut(ctx, bp, col, solid):
         if not (vis[f1] or vis[f2]):
             continue
         if ok[a] and ok[b]:
-            ctx.move_to(px[a], py[a])
-            ctx.line_to(px[b], py[b])
+            _line(ctx, px[a], py[a], px[b], py[b])
         elif ok[a] or ok[b]:
             if ok[a]:
                 _cut(a, b)
-                ctx.move_to(px[a], py[a])
+                _line(ctx, px[a], py[a], _CX[0], _CY[0])
             else:
                 _cut(b, a)
-                ctx.move_to(px[b], py[b])
-            ctx.line_to(_CX[0], _CY[0])
+                _line(ctx, px[b], py[b], _CX[0], _CY[0])
     ctx.stroke()
 
 
@@ -463,6 +589,12 @@ def _fill_pts(ctx, pts):
         hull.pop()
     if len(hull) < 3:
         return
+    for x, y in hull:
+        if x <= -LIM or x >= LIM or y <= -LIM or y >= LIM:
+            hull = _clip_poly(hull)      # (build 234: the badge's ctx wraps far out)
+            if len(hull) < 3:
+                return
+            break
     ctx.rgb(0, 0, 0)
     ctx.begin_path()
     ctx.move_to(*hull[-1])
@@ -1277,10 +1409,18 @@ def _draw_obj(ctx, g, o):
         _enemy_beam(ctx, o)
 
 
-FILLS_MAX = 3       # rocks filled a frame at most, the nearest (build 224: each fill ~1-1.5 ms
-                    # on the badge; to set by measuring)
+FILLS_MAX = config.rock_fills  # rocks filled a frame at most, the nearest (build 224; build 233:
+                    # each fill costs 6-9 ms on the badge, so 1 there, 3 on the Pi)
+ROCK_WIRE = config.rock_wire    # a rock that looks smaller than this (pixels) is a diamond or a
+                    # dot, all of them drawn in one go (build 233: a rock's wireframe is 5-7 ms
+                    # on the badge, and even its dot through draw_ship 1.3 ms); 0: as ships
 _BOXR = [0] * 128       # and whether each was a rock (build 229: covering a ring or ship first)
 _BOX = [0] * 4 * 128     # the screen boxes of what has been drawn this frame: x0, y0, x1, y1
+_FOBJ = [None] * 128    # what is on screen this frame, far to near (build 233: each object's
+_VPR = [0] * 128        # box worked out once), how big it looks,
+_FVX = [0] * 128        # and its middle on screen
+_FVY = [0] * 128
+_MARKS = [0] * 3 * 128  # rocks waiting to be drawn as diamonds / dots: x, y, size
 
 
 _SB = [0, 0, 0, 0]      # _screen_box's box: x0, y0, x1, y1
@@ -1334,6 +1474,35 @@ def _far(o):
     return -o.z
 
 
+def _marks(ctx, q, n, rgb):
+    """The rocks waiting in q (n numbers: x, y, size a rock) drawn at once (build 233): a
+    diamond each in one path, then a dot each for those too small for one."""
+    ctx.rgb(*rgb)
+    ctx.begin_path()
+    dots = False
+    i = 0
+    while i < n:
+        r = q[i + 2]
+        if r < 3:
+            dots = True
+        else:
+            x = q[i]
+            y = q[i + 1]
+            ctx.move_to(x, y - r)
+            ctx.line_to(x + r, y)
+            ctx.line_to(x, y + r)
+            ctx.line_to(x - r, y)
+            ctx.line_to(x, y - r)
+        i += 3
+    ctx.stroke()
+    if dots:
+        i = 0
+        while i < n:
+            if q[i + 2] < 3:
+                ctx.rectangle(q[i] - 1, q[i + 1] - 1, 2, 2).fill()
+            i += 3
+
+
 def _draw_field(ctx, g):
     """Every object far to near; a big rock (o.rock_fill) is filled black, hiding what is
     behind it, only when its box on screen overlaps something farther, and only the
@@ -1344,16 +1513,23 @@ def _draw_field(ctx, g):
     the drawing (build 226: the nearest big rocks that cover something, not the nearest
     big rocks, so a near rock at the edge doesn't take the fill from one in front of a ring).
     Build 229: a rock covering a ring or a ship (not only other rocks) comes first: the
-    nearest FILLS_MAX of those, then any fills left to the nearest covering only rocks."""
+    nearest FILLS_MAX of those, then any fills left to the nearest covering only rocks.
+    Build 233 (the badge's speed): each box worked out once, in pass 1; a rock smaller than
+    ROCK_WIRE on screen is a diamond or a dot (unless it is to be filled), drawn together,
+    just before the next filled rock (only a fill hides anything) or at the end."""
     objs = sorted(g.objs, key=_far)
     box = _BOX
     rockb = _BOXR
+    vis = _FOBJ
+    vpr = _VPR
+    vx = _FVX
+    vy = _FVY
     nb = 0
-    hw = VIEW_HW
-    hh = VIEW_HH
+    nv = 0
     fills = None            # rocks covering a ring or a ship, far to near
     lesser = None           # rocks covering only rocks
     sb = _SB
+    rw = ROCK_WIRE
     for o in objs:          # pass 1: each object's box on screen (None off it)
         pr = _screen_box(o)
         if pr < 0:
@@ -1362,6 +1538,17 @@ def _draw_field(ctx, g):
         y0 = sb[1]
         x1 = sb[2]
         y1 = sb[3]
+        if nv < len(vis):
+            vis[nv] = o
+            vpr[nv] = pr
+            vx[nv] = (x0 + x1) >> 1
+            vy[nv] = (y0 + y1) >> 1
+        else:
+            vis.append(o)
+            vpr.append(pr)
+            vx.append((x0 + x1) >> 1)
+            vy.append((y0 + y1) >> 1)
+        nv += 1
         if o.rock_fill and not SOLID_SHIPS and FILLS_MAX > 0 and pr >= WIRE_MIN:
             i = 0
             over = 0            # 1: covers rocks only, 2: covers a ring or a ship
@@ -1398,14 +1585,32 @@ def _draw_field(ctx, g):
         while len(fills) < FILLS_MAX and k > 0:
             k -= 1
             fills.append(lesser[k])
-    for o in objs:          # pass 2: draw
-        if _screen_box(o) < 0:
-            continue
+    q = _MARKS
+    nq = 0
+    mrgb = None
+    for j in range(nv):     # pass 2: draw
+        o = vis[j]
+        vis[j] = None       # (holds nothing past the frame)
         if o.rock_r:
             solid = (SOLID_SHIPS and o.rock_fill) or (fills is not None and o in fills)
+            if vpr[j] < rw and not solid:
+                if nq + 3 > len(q):
+                    _marks(ctx, q, nq, mrgb)
+                    nq = 0
+                q[nq] = vx[j]
+                q[nq + 1] = vy[j]
+                q[nq + 2] = vpr[j]
+                nq += 3
+                mrgb = o.rgb or COLOUR[o.kind]
+                continue
+            if solid and nq:    # what is behind it first, so the fill hides it
+                _marks(ctx, q, nq, mrgb)
+                nq = 0
             draw_ship(ctx, o, o.rgb, WIRE_MIN, solid)
         else:
             _draw_obj(ctx, g, o)
+    if nq:
+        _marks(ctx, q, nq, mrgb)
 
 
 def _draw_world(ctx, g, station_wire=WIRE_MIN):

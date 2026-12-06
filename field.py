@@ -39,6 +39,11 @@ SPHERE_R = 10000
 DENSE_LARGE = 12
 DENSE_MEDIUM = 36
 DENSE_SMALL = 60
+# HUGE (build 237, games of Pi 5s and computers only: duel.HUGE_DEVICES; Brian: 432 rocks): DENSE
+# times HUGE_K at the same crowding, so the sphere is HUGE_K's cube root bigger (a whole number
+# here, so every device works out the same field)
+HUGE_K = 4
+HUGE_R = 15874          # SPHERE_R * 4 ** (1 / 3)
 LARGE_K = 0.55
 MEDIUM_K = 0.8
 FIELD_X = 4500          # the field: x within this either side of the middle,
@@ -171,12 +176,20 @@ def _spin(rnd):
     return -spin if rnd.below(2) else spin
 
 
+def sphere_r(kind):
+    """The playing field's edge for a field kind (duel.FIELD_NAMES): DENSE's or HUGE's sphere."""
+    return HUGE_R if kind == 3 else SPHERE_R
+
+
 def make(seed, dense=False):
     """The field for seed (0-65535): a list of Rock, the blocker first, then the other large
-    ones. dense: DENSE's (build 227), more rocks and some behind the rings."""
+    ones. dense: DENSE's (build 227; True or 1), more rocks and some behind the rings, or 3
+    HUGE's (build 237: duel.FIELD_HUGE); 0 or False NORMAL."""
     rnd = _Rand(seed)
     rocks = [Rock(LUMP * 3 + LARGE, rnd.within(BLOCK_XY), rnd.within(BLOCK_XY),
                   rnd.within(BLOCK_Z), _axes(rnd), (0, 1), _spin(rnd))]
+    if dense == 3:
+        return _sphere(rnd, rocks, HUGE_K, HUGE_R)
     if dense:
         return _sphere(rnd, rocks)
     else:
@@ -206,14 +219,16 @@ def make(seed, dense=False):
     return rocks
 
 
-def _sphere(rnd, rocks):
-    """DENSE's rocks after the blocker (rocks[0]): inside SPHERE_R (build 231)."""
-    for size, n, k in ((LARGE, DENSE_LARGE - 1, LARGE_K), (MEDIUM, DENSE_MEDIUM, MEDIUM_K),
-                       (SMALL, DENSE_SMALL, 1.0)):
-        rr = int(SPHERE_R * k)
+def _sphere(rnd, rocks, mul=1, big_r=None):
+    """DENSE's rocks after the blocker (rocks[0]): inside SPHERE_R (build 231); HUGE's
+    (mul HUGE_K inside big_r HUGE_R, build 237)."""
+    big_r = big_r or SPHERE_R
+    for size, n, k in ((LARGE, DENSE_LARGE * mul - 1, LARGE_K), (MEDIUM, DENSE_MEDIUM * mul, MEDIUM_K),
+                       (SMALL, DENSE_SMALL * mul, 1.0)):
+        rr = int(big_r * k)
         made = 0
         tries = 0
-        while made < n and tries < 3000:
+        while made < n and tries < 3000 * mul:
             tries += 1
             design = rnd.below(3)
             shape = design * 3 + size

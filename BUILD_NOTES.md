@@ -2867,3 +2867,212 @@ what is now `ace.py` (renamed in build 50).
    says nothing; a fitted bomb isn't used up. B was already the ECM in multiplayer. Single
    player unchanged. Tests: test_duel_combat (both refused in a duel, both still work alone). PC
    only; game.py compiles with mpy-cross 1.28.
+   **Build 233** (2026-12-04, the field on the badge; Brian chose 1, 2 and 4 of the options):
+   first timed on badge 7c4fad with `tools/badge_field_bench.py` (new; REPL, three places in
+   NORMAL's field, the camera turning, seed 1234). Before: the same views without rocks draw in
+   about 30 ms (HUD 13) plus `end_frame` 25; with the 24 rocks 101-120 ms at FILLS_MAX 0, 107-130
+   at 1, 114-148 at 3 (each fill 6-9 ms, not 1-1.5). Per rock: a far one's dot through
+   `draw_ship` 1.3 ms, a wireframe 5-7 ms, `_screen_box` about 0.3 ms and run twice an object.
+   Placing all 24 rocks 70 ms (a game places 2 a frame, about 6 ms). The field's heap 61 KB.
+   `ctx.clip()` exists (with save / restore) but one screen-minus-outline clip costs 29 ms and
+   lines drawn after it about 22 ms more: masking is ruled out. The badge's Python: an empty loop
+   step 2 us, a call 11 us, at 240 MHz.
+   - `_draw_field` works out each box once (pass 1 keeps the object, its size and middle in
+     `_FOBJ` / `_FVX` / `_FVY`); a rock smaller than `ROCK_WIRE` (`config.rock_wire`, 40 px, Brian's choice; first 24) on
+     screen is a diamond (or a 2 x 2 dot under 3 px), never through `draw_ship`, queued and
+     drawn in one path just before the next filled rock (only a fill hides anything) or at the
+     end. A rock picked for the fill is drawn in full whatever its size (a big rock far off
+     hiding a ring). `FILLS_MAX` is `config.rock_fills`, 1 (was 3). The Pi's `run.load_game`
+     sets 0 and 3 (every rock a wireframe, as before), so the CardputerZero has them too.
+   - After, on the badge (FILLS_MAX 1): 84-89 ms (from 107-130). With ROCK_WIRE 40: 57-65 ms;
+     60 is no better. Runs vary by 10-20 ms. Brian: "use 40".
+   - Tests: test_field (far rocks: no draw_ship, 4 lines each; ROCK_WIRE 0: all through
+     draw_ship; a small-looking rock hiding a ship still filled). Renders checked.
+   **Build 234** (2026-12-04, Brian on badge 7c4fad, TEST FIELD: now and then "a rock coloured
+   line across the display"): the badge's ctx keeps coordinates times 8 in 16 bits
+   (`CTX_SUBDIV 8` in the firmware's ctx.h: "max framebuffer width 4095"). A big rock's corner
+   just past the near plane (z 30) lands thousands of pixels out (26,852 seen in the test), wraps
+   round, and its line crosses the screen. The PC's renders never wrap, so no test saw it.
+   `draw_ship` works out per object whether any corner could go past `LIM` (2000):
+   `(|x| + |y| + isize) * IFOCAL >= LIM * (z - isize)`, or a rock cut at the near plane; only then
+   its lines go through `_line` (cut to the square +-LIM, Liang-Barsky), the cut edges too. A
+   fill's outline past it is cut by `_clip_poly` (Sutherland-Hodgman). Far objects keep the plain
+   loop. Tests: test_field (a large rock swept round and past you, turned, wire and solid: nothing
+   past LIM, and with the clipping off it fails; `_line`, `_clip_poly`). Badge (ROCK_WIRE 40,
+   1 fill): draw 70-79 ms in two runs, against 57-65 before: the clipping on close rocks may
+   cost up to ~10 ms (runs vary by 10-20 ms). Not yet seen by Brian.
+   **Build 235** (2026-12-04, Brian after flying the field on badge 7c4fad: "I don't like how
+   quick the change is" (the diamonds turning into wireframes at 40 px), "badge version not to
+   have asteroids in"; then: no rocks for anyone with a badge in the game, none on the Tufty
+   either): `duel.FIELD_NAMES` gets NONE (2, `FIELD_NONE`, sent in the same bits 3-4 of HELLO /
+   START's device byte: no packet change, but a build before 235 would make NORMAL rocks from it,
+   so every device updates together). `ROCK_DEVICES` (DEV_PC, DEV_ZERO): `rocks_ok()` needs the
+   host (unless a server) and every guest on one, else `field_now()` is NONE; DENSE still needs
+   DENSE_DEVICES (else NORMAL). No rocks: `field.make` isn't called (duel and the spectator),
+   Capture Flag is the rings in open space. The FIELD line (on a Pi / computer host or a server)
+   offers NORMAL / DENSE / NONE and says "FIELD: NONE (NOT ALL PIS)" with a badge or a Tufty in.
+   DEBUG > DISPLAY > TEST FIELD only on a Pi or a computer (`config.device_type` 2 or 3). Builds
+   233-234 stay: the Pi draws every rock as a wireframe (rock_wire 0), and 234's clipping helps
+   any big object close by. The CardputerZero (DEV_ZERO) gets NORMAL rocks: not yet timed.
+   Tests: test_field (a badge, a Tufty, badges alone: NONE, the game still runs with its rings;
+   a Pi Zero 2: NORMAL; the FIELD line's texts; NONE can be picked; `ctf()` now uses Pis),
+   test_pi_spectate_view (badges: no field heard; the rock checks with Pis).
+   **Build 236** (2026-12-04, Brian: "cardputer can play dense"): `duel.DENSE_DEVICES` is
+   (DEV_PC, DEV_ZERO). Timed on the CardputerZero first (its launcher's --perf log, TEST FIELD:
+   DENSE, branch build-233-field-speed rsynced there): frames 25.8 ms on average (~39 fps), 21-25
+   fps for a few seconds at a time facing the middle of the field (34-44 ms, one of 62; world up
+   to 27 ms, HUD 10 against 5.5 with no field, update 3-8 ms); 20.5 ms (~49 fps) with no field. On
+   the desk at 240 px: NORMAL draws in 6-8 ms, DENSE 9-19, 216 rocks 12-24. The Pi 5 class (CM5,
+   desk): 108 rocks 2-3 ms, 864 5.5-8 ms + 4 ms step, 1,728 9-12 ms + 9 ms step. Tests: test_field
+   (a CardputerZero in the game: DENSE; the FIELD line says DENSE).
+   **Build 237** (2026-12-04, Brian: "max size for pi5", then 432 rocks from the timings):
+   Capture Flag's FIELD gets HUGE (`duel.FIELD_HUGE` 3, in the same 2 bits as before):
+   `field.make(seed, 3)` is DENSE times `HUGE_K` (4) at the same crowding inside `HUGE_R` (15874,
+   a whole number so every device makes the same field), 432 rocks, 0.06 s to make on the CM5;
+   the sphere is the playing field's edge as DENSE's (`field.sphere_r`). New device `DEV_FAST` (4,
+   "PI 5"): the Pi host's `device_type` gives it on a Pi 5 / 500 / CM5 and on a computer (no board
+   model); a Pi 4 / 400 / CM4 stays `DEV_PC`. `HUGE_DEVICES` (DEV_FAST): every player and a server
+   too (it draws every rock, in several views) or the field drops to DENSE (or NORMAL, or NONE as
+   before). The FIELD line goes NORMAL, DENSE, HUGE, NONE (`FIELD_ORDER`) and says
+   "FIELD: HUGE (NOT ALL PI 5S)" when someone can't. DEBUG > DISPLAY > TEST FIELD has HUGE.
+   Timed first in the real Pi host on this CM5 (headless, HD and wide, 480 px view, the ship
+   turning; the Pi aims for 60 FPS): no field 2.3 ms a frame, DENSE 8.7 (worst 13.7), 432 rocks
+   19.3 (worst 25.4), 648 26.7 (35.4), 864 30.8 (44.5), 1296 41.1 (50.3). A full screen costs more.
+   Not timed: a real Pi 4 (estimated 2-3 times slower), a full-screen window.
+   Tests: test_field (432 inside HUGE_R, the same from a seed; sphere_r; the FIELD line's order;
+   a Pi 5 alone HUGE, a Pi 4 / CardputerZero DENSE, a badge NONE, a server on a Pi 4 DENSE; two
+   Pi 5s get the same 432 rocks through START; a Pi 5 and a Pi 4 DENSE; the model names; TEST
+   FIELD HUGE).
+   Build 237, the server / spectator view with HUGE (timed on the CM5, headless, 4 players on Pi
+   5s flying): 960 x 540 none 6.5 ms, DENSE 12.1, HUGE 30.8 (worst 44.5); 1920 x 1080 none 15.8,
+   DENSE 19.7, HUGE 42.4 (worst 76.2). With the rocks drawn as a player's (not solid, 3 fills a
+   view) HUGE was 18.8 / 27.3 ms. Brian: keep them solid ("solid as now").
+   **Build 238** (2026-12-04, Brian: "in the lobby show client type as an icon next to name,
+   players should be in two columns so 8 players can be seen", then "raise the limit to 8 too",
+   both lobbies, and "inverted text would be OK for the icons"):
+   - `config.max_players` 8 (was 4) on every device; `duel.MAX_PLAYERS` follows it, and so do
+     the packets (HELLO 99 bytes with the envelope at 8, ESP-NOW's limit 250: build 186), so the
+     envelope is **0xA5** (was 0xA4): an older build shows UPDATE REQUIRED. Old replays refused.
+   - Free for all's circle has max(4, the ships in this game) places (`spawn_pose(ships=)`, was
+     MAX_PLAYERS): up to four players start exactly where they did.
+   - SIDES gets 2 v 3, 3 v 2, 3 v 3 and 4 v 4 (the team byte's 4 bits hold 16).
+   - The device tags (`duel.DEV_TAGS`: B badge, T Tufty, P4 Pi 4, CZ CardputerZero, P5 Pi 5 or
+     a computer; `cockpit.dev_tag`: black letters on a light box), `Duel.devices()` in
+     `party()`'s order (a player's device from their HELLO).
+   - The player lobby (`ace._draw_party`, every device): two columns, names to 10 letters; in a
+     team mode one team a column (red / defenders left; a not-yet-drawn team fills the shorter);
+     the team's name is no longer written after each name (the column and colour say it). The
+     server lobby (`server_view._draw_lobby`): two columns, each side a column in team modes.
+   - `tests/render_lobby.py` renders the badge's pages with eight players (lobby_*.png).
+   - Not measured: a badge or a Tufty in an eight-player game (frame time, radio loss; build
+     186 had a badge host eight over the link badge once, with no frame times).
+   - Tests: test_duel (full at MAX_PLAYERS), test_multiplayer (eight in one free for all, apart,
+     each sees seven; the lobby's tags and columns), test_pi_server (eight places), the
+     envelope tests (0xA5; 0xA6 as the newer one).
+   **Build 239** (2026-12-04, Brian: "the start points could be n, s, e, w, up, down all facing
+   inwards as a 3D option as well"): free for all's STARTS line on the HOSTING page and the
+   server's SETUP: RING (as before) or 3D (`Duel.starts3d`, bit 16 of the convoy options byte
+   `COPT_3D`, in HELLO and START: no packet change). 3D: up to six players on the axes FFA_R out
+   (north / south first, so two face each other; then east, west, up, down), seven or eight on a
+   cube's corners; all facing the middle (`spawn_pose(three_d=)`). A guest's page says STARTS: 3D
+   (`Player.copt` from the host's HELLO). Tests: test_multiplayer (2, 4, 6 on the axes, apart,
+   facing in; two face each other; eight on the cube; RING by default; through START, someone
+   starts above and below).
+   **Build 240** (2026-12-04, Brian: "in multiplayer and combat the player can select a ship ...
+   they have the same loadout, equipment and specs; the laser type could be selected by the
+   host"; the list "everything apart from the station craft"; hits "each ship's own size";
+   "build it all now"):
+   - `ships.PLAY_SHIPS`: 18 ships by Elite's names (the game's own designs with DATA: OWN):
+     Cobra Mk III first, then Cobra Mk I, Python, Boa, Anaconda, Moray, Sidewinder, Mamba,
+     Krait, Adder, Gecko, Worm, Asp Mk II, Fer de Lance, Viper, Constrictor, Thargoid, Thargon.
+     No Shuttle, Transporter or stations. HELLO sends the index (`duel.NET_SHIPS`): keep the
+     order, add at the end. `ships.play_ship` falls back to the Cobra.
+   - Every one flies as a Cobra Mk III inside (`Game.set_ship(COBRA)`: speed, turning,
+     toughness, pylons; practice's ECM and missiles); only `Game.ship_name` (the chase view)
+     and how others see and hit it change. A player's ship is hit at its model's size
+     (`duel.player_area`: the Cobra's Elite area scaled by `isize`, the Cobra unchanged;
+     `Obj.area` over `bp.area`), since Elite's own areas don't follow size (a Worm's is an
+     Anaconda's). The host's pirates still aim by cone, whatever your ship.
+   - The SHIP line on combat practice's page (third line) and on the PLAYER page (NAME, SHIP,
+     COLOUR, LASER, DONE: the ship colour line is now COLOUR); one setting, options.json
+     "ship_type"; it skips ships this device hasn't got.
+   - The host's LASER line (every mode, after ROUNDS; the server's SETUP too): PULSE (as
+     before), BEAM, MILITARY or MINING (Brian: "also add mining laser"), everyone's front laser in its game (`duel.LASER_KINDS`); a
+     guest's page shows it with the TIME line.
+   - HELLO two bytes longer (98; 105 on the air): the sender's ship and the host's laser. Same
+     envelope 0xA5 as build 238 (nothing released since).
+   - The spectator draws each player's own ship (`spectate_view._ship_bp(i)`).
+   - Tests: test_multiplayer (the list, the Cobra fallback, BEAM through START, each flies its
+     own look with the same specs, the host sees a Python and a Worm, hit sizes, practice's SHIP
+     line and flight), test_duel (the PLAYER page's SHIP line, heard in HELLO). Renders:
+     tests/render_lobby.py also writes player_page.png and practice_page.png.
+   - `PROTOCOL.md` (Brian: "start with PROTOCOL.md, allow for the future"): every layer and
+     packet byte by byte, the game's order of packets, who decides what, lost packets, replays,
+     and how to change it (what forces an update, the size budget, the planned commander
+     profile and tidying). `tests/test_protocol_doc.py` checks its packet table (kinds, sizes
+     at eight players), the envelope version, the ship and laser lists and the UDP port.
+   - The ship picker (Brian: "the ship select screen should be based on the shipyard and
+     hangar screens"): C on the SHIP line (practice's page, the PLAYER page) opens CHOOSE SHIP,
+     laid out as the Shipyard's: "n of 18", the ship turning in your paint, its name, what it is
+     in the galaxy (`ships.PLAY_CLASSES`) and its size against the Cobra, "a Cobra Mk III
+     inside", FLYING on the one you fly; up / down (or left / right) look, C chooses, F back
+     unchanged; the wide layout as the Shipyard's. Left / right on the SHIP line still steps.
+     The turning ship is `cockpit.spin_ship` now (was docked.py's), so practice doesn't load
+     the docked screens. Render: tests/render_lobby.py writes ship_picker(_wide).png.
+   **Build 241** (2026-12-04, Brian: "in the lobby, the players names should line up"):
+   every device tag's box is two letters wide (`cockpit.dev_tag`), so the names after B / T
+   line up with those after P4 / CZ / P5, on the badges' lobby and the server's.
+   **Build 242** (2026-12-04, Brian: "the loadout should be the same as the ships in the main
+   game", "and they should fly as the main game ships"; then full pylons, the host's laser on
+   every mount, and Elite's data for the ships the Shipyard doesn't sell): build 240's "a Cobra
+   Mk III inside" is gone. `ships.fit_play(g, name, kind)`: the ship's own flight
+   (`ships.flight`: speed, turning, toughness, as the main game), its pylons (all loaded, every
+   life: `Duel.loadout`), and the laser kind on each mount it has (1 front, 2 front and rear, 4
+   all views); `ships.play_kit` gives the Anaconda, Thargoid and Thargon Elite's missiles (7, 6, 0)
+   and four mounts. Multiplayer fits the host's LASER; practice fits pulse lasers, and a ship
+   change starts the practice fight afresh. The picker shows speed, armour (toughness against
+   the Cobra) and missiles, and the laser mounts; practice's page speed and missiles. Hit size
+   by model as in build 240. Not done: another player's rear or side laser is still drawn from
+   their nose (POSE has no view), and the HUD's missile slots for 7 (the Anaconda) are unchecked
+   on the Pi and Tufty dashboards. Tests: test_multiplayer (each flies its own speed,
+   toughness, pylons; lasers per mount; the Anaconda; the Sidewinder; practice's Cobra Mk I).
+   **Build 243** (2026-12-04, Brian: "fix the other laser beam directions, the server/host
+   should be able to select a ship, laser type, and where fitted. on the server lobby just a
+   single column is ok, increase size of the player to fit the width available", then "the
+   menu lines should group by function"):
+   - Beams: the pose's flags carry the view (bits 5-6, `netplay.VIEW_SHIFT`; no size change),
+     so another player's rear or side laser is drawn that way (`Duel._beam_at_me(s, view)`,
+     `netplay.view_dir`); the spectator draws it from that side of the ship.
+   - The host's SHIP (PLAYERS CHOOSE, or one of the 18 for everyone: `Duel.host_ship`, HELLO
+     offset 98, `Duel.ship_of`) and FITTED (SHIP'S MOUNTS, FRONT, FRONT + REAR, ALL VIEWS:
+     `ships.FIT_NAMES`, bits 2-3 of the LASER byte; `ships.fit_play(..., fit)`), on the badges'
+     HOSTING page and the server's SETUP. HELLO 99 bytes. A guest's page names the host's ship.
+   - The server lobby: one column as wide as the pane, bigger (tag 12, name 14), each player's
+     ship on the right (`Duel.ships_i`, in `devices()`' order).
+   - The HOSTING lines grouped by what they do (`ace._host_groups`): the game (MODE, STARTS),
+     the teams (SIDES, PICK, YOU, DEFENDERS), the rules (TIME, LIVES, ROUNDS, FRIENDLY FIRE),
+     the ships (SHIP, LASER, FITTED), what to fight or defend (PIRATES, CONVOY, PIRATES MAX,
+     STATION, WAVES), the arena (FIELD), PARTY. The server's SETUP leaves a gap between groups
+     and its text gets smaller when there are many lines.
+   - PROTOCOL.md: the view bits, offset 97's bits, offset 98. Tests: test_multiplayer (beams by
+     view, the view in the pose, FITTED, the host's SHIP through START, everyone a Python,
+     the grouped order).
+   **Build 244** (2026-12-04, Brian: "not working in lobby" about choosing a ship): it works
+   on a PC from both pages (the lobby's PLAYER line, and B once joined, the host hearing the
+   new ship), but the joined page never said B opens the PLAYER page: its foot now says
+   "B: player   F: leave", and PARTY's line names the ship too.
+   **Build 245** (2026-12-05, Brian, on the Pi):
+   - The ship picker: no page name and no "n of 18"; FLYING, in white, is a banner over the
+     top of the screen on the ship you fly now (cockpit.banner: the wide hosts' fitting
+     leaves it out of the layout, hosts/fit_core.py split_banners, and draws it at the
+     window's top, above the ship's middle on the wide hosts' side-by-side page); the
+     ship and its facts sit midway between the screen's top and the hints. On the
+     Pi (wide) it stays side by side, the two columns either side of the middle, the name
+     and facts left-justified at one fixed edge so nothing moves between ships; the facts
+     are size 9 off the badge (they clipped the window's edge), one a line. "C: select"
+     (was choose), size the number alone ("size 1.7", against the Cobra).
+   - The server's setup lines are left-justified.
+   - A SHIP for each side in the teamed modes (TEAMS, CAPTURE FLAG, CONVOY RAID, STATION
+     RAID): the lines are named by side (RED SHIP / BLUE SHIP, DEFEND SHIP / RAID SHIP);
+     HELLO grows a byte (offset 99, team 1's; 100 bytes; still envelope 0xA5, unreleased).
+     The server's lobby shows each player's side's ship; spectators draw them.

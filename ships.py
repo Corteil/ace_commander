@@ -69,6 +69,58 @@ RESALE = 0.6            # what a ship fetches, of its price (stolen: half that)
 EQUIP_RESALE = 0.5      # and its equipment, of what it cost
 
 
+# The ships a player may fly in multiplayer and combat practice (build 240, Brian: "everything
+# apart from the station craft"), by Elite's names (the game's own design for each role with
+# DATA: OWN). Each flies as in the main game (build 242, Brian: "they should fly as the main
+# game ships"): its speed, turning and toughness (flight), every pylon loaded, a laser on each
+# mount (play_kit). Multiplayer's HELLO sends the index (duel.NET_SHIPS): keep the order, add
+# at the end.
+PLAY_SHIPS = (COBRA, "COBRA MK I", "PYTHON", "BOA", "ANACONDA", "MORAY", "SIDEWINDER",
+              "MAMBA", "KRAIT", "ADDER", "GECKO", "WORM", "ASP MK II", "FER DE LANCE", "VIPER",
+              "CONSTRICTOR", "THARGOID", "THARGON")
+
+
+def play_kit(name, bp):
+    """(pylons, mounts) for a ship flown in multiplayer or practice: the Shipyard's; for one
+    it doesn't sell (Anaconda, Thargoid, Thargon) Elite's missiles from its data and all four
+    mounts (Brian, build 242)."""
+    if name in TYPES:
+        return TYPES[name][PYLONS], TYPES[name][MOUNTS]
+    return (bp.missiles if bp is not None else TYPES[COBRA][PYLONS]), 4
+
+
+# where the host's lasers go (build 243, the host's FITTED line): the ship's own mounts, or
+# front only, front and rear, or all four views whatever the ship. Sent as a number: keep the order.
+FIT_NAMES = ("SHIP'S MOUNTS", "FRONT", "FRONT + REAR", "ALL VIEWS")
+FIT_MOUNTS = (0, 1, 2, 4)
+
+
+def fit_play(g, name, kind, fit=0):
+    """Fit Game g as a ship of this type for multiplayer or practice: its flight, pylons,
+    and the laser kind on every mount it has (front only for one; front and rear for two),
+    or on the views FITTED says (FIT_NAMES, build 243)."""
+    bp = g.types.get(name)
+    pylons, mounts = play_kit(name, bp)
+    if 0 < fit < len(FIT_MOUNTS):
+        mounts = FIT_MOUNTS[fit]
+    g.set_ship(name, pylons)
+    for view in range(4):
+        g.set_laser(kind if view == 0 or view < mounts else None, view)
+
+
+# what each of PLAY_SHIPS is in the galaxy (game.py's roles), for the ship picker
+PLAY_CLASSES = ("trader", "pirate", "trader", "trader", "trader", "trader", "pirate", "pirate",
+                "pirate", "pirate", "pirate", "pirate", "bounty hunter", "bounty hunter",
+                "police", "navy", "Thargoid", "Thargoid drone")
+
+
+def play_ship(types, i):
+    """PLAY_SHIPS[i] if it is a number in range and (types given) this device has it, else
+    the Cobra Mk III."""
+    n = PLAY_SHIPS[i] if isinstance(i, int) and 0 <= i < len(PLAY_SHIPS) else COBRA
+    return n if types is None or n in types else COBRA
+
+
 def known(name):
     return name in TYPES
 

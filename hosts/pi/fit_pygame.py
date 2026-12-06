@@ -159,6 +159,7 @@ class Fitter:
         draw(ctx)
         ops, hints = ctx.stop()
         ops, tabs = fit_core.split_tabs(ops)    # drawn apart: one size on every screen
+        ops, banners = fit_core.split_banners(ops)  # over the top, no part of the layout (245)
         top = fit_core.tab_band(base) if tabs else 0
         # the hint row along the bottom (each hint's own wide gaps made two spaces)
         row = GAP.join(_squeeze(h) for h in hints)
@@ -229,6 +230,14 @@ class Fitter:
                 for op in tabs:
                     ctx.shape, ctx.paths, ctx.col, ctx.alpha = op[1], [], op[3], op[4]
                     Ctx.fill(ctx)
+            ctx.text_k = keep_k
+            for op in banners:      # at the window's top, their own size (cockpit.banner),
+                _, s, _, size, _, _, col, _ = op    # above their own x (FLYING: the ship)
+                ctx.ox, ctx.oy, ctx.sx, ctx.s = W / 2.0 + op[2][0] * sx, MARGIN, base, base
+                ctx.cur, ctx.font_size, ctx.text_align, ctx.text_baseline = (0, 0), size, \
+                    ctx.CENTER, ctx.TOP
+                ctx.col, ctx.alpha = col, 255
+                Ctx.text(ctx, s)
         finally:
             ctx.text_k = keep_k
             ctx.ox, ctx.oy, ctx.sx, ctx.s = W / 2.0, H / 2.0, base, base

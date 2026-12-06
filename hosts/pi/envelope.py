@@ -16,7 +16,7 @@ netplay.MAGIC ("AM"), which is how the rest is told apart:
 """
 import time
 
-VERSION = 0xA4
+VERSION = 0xA5      # (build 238: eight players, the packets bigger; 0xA4 build 219)
 ID_LEN = 6
 HEAD = 1 + ID_LEN
 MAGIC = b"AM"               # netplay.MAGIC

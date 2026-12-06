@@ -12,7 +12,7 @@ import badge_stubs as bs
 
 bs.install()
 import ace_commander
-from ace_commander import cockpit, duel, field, game, rules, rock_ships
+from ace_commander import config, cockpit, duel, field, game, rules, rock_ships
 duel.COUNTDOWN = 0.0
 SHIPS = ace_commander.ace.SHIPS
 DT = 0.04
@@ -59,7 +59,7 @@ def ctf(n=2, devices=None, dense=False):
     air = Air()
     ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
     for i, d_ in enumerate(ds):
-        d_.device = devices[i] if devices else duel.DEV_BADGE
+        d_.device = devices[i] if devices else duel.DEV_PC     # (build 235: rocks need Pis)
     ds[0].host(duel.CTF)
     ds[0].field_pick = 1 if dense else 0
     for _ in range(8):
@@ -555,10 +555,20 @@ check("dense: two Pis: DENSE, in START, the same rocks in both games",
 fly(ds, gs, 5)
 check("dense: rocks don't count against MAX_OBJECTS", gs[0].n_objs() < game.MAX_OBJECTS)
 ds, gs = ctf(2, [PI, BADGE], dense=True)
-check("dense: a badge in the game: NORMAL (24 rocks), the line says so",
-      ds[0].field_size == 0 and len(gs[1].field) == 24, ds[0].field_size)
+check("235: a badge in the game: no rocks at all (NONE)",
+      ds[0].field_size == duel.FIELD_NONE and ds[1].field_size == duel.FIELD_NONE
+      and not gs[0].field and not gs[1].field and not ds[1].rocks, ds[0].field_size)
+fly(ds, gs, 20)
+check("235: ... a Capture Flag game still runs without them (rings there)",
+      not gs[0].over and any(o.bp.name == "RING" for o in gs[1].objs))
+ds, gs = ctf(2, [PI, duel.DEV_RP2350])
+check("235: a Tufty in the game: no rocks", ds[0].field_size == duel.FIELD_NONE and not gs[0].field)
+ds, gs = ctf(2, [BADGE, BADGE])
+check("235: badges alone: no rocks", ds[0].field_size == duel.FIELD_NONE and not gs[1].field)
+ds, gs = ctf(2, [PI, ZERO])
+check("235: a Pi Zero 2 class: NORMAL rocks", ds[0].field_size == 0 and len(gs[1].field) == 24)
 ds, gs = ctf(2, [PI, ZERO], dense=True)
-check("dense: a Pi Zero 2 class in the game: NORMAL until measured", ds[0].field_size == 0)
+check("236: a CardputerZero in the game: DENSE (Brian)", ds[0].field_size == 1, ds[0].field_size)
 air = Air()
 hb = duel.Duel(Link(air, bytes([2, 0, 0, 0, 8, 1])), "BADGE", 1)
 hb.host(duel.CTF)
@@ -569,8 +579,16 @@ hp.host(duel.CTF)
 hp.step_field(1)
 check("dense: a Pi hosting alone: FIELD: DENSE", hp.can_dense() and hp.field_text() == "FIELD: DENSE")
 hp.guests.append(duel.Player(b"\x02\x00\x00\x00\x08\x03"))
-check("dense: a badge joins: FIELD: NOT ALL PIS (and NORMAL if started)",
-      hp.field_text() == "FIELD: NOT ALL PIS" and hp.field_now() == 0)
+check("235: a badge joins: FIELD: NONE (NOT ALL PIS), and NONE if started",
+      hp.field_text() == "FIELD: NONE (NOT ALL PIS)" and hp.field_now() == duel.FIELD_NONE,
+      hp.field_text())
+hp.guests[0].device = ZERO
+check("236: a CardputerZero joins: FIELD: DENSE",
+      hp.field_text() == "FIELD: DENSE" and hp.field_now() == 1, hp.field_text())
+hp.step_field(2)        # (past HUGE: build 237)
+check("235: FIELD: NONE can be picked", hp.field_text() == "FIELD: NONE" and
+      hp.field_now() == duel.FIELD_NONE)
+hp.step_field(-2)       # (back to DENSE)
 hp.is_server = True
 hp.guests[0].device = PI
 check("dense: a server (no ship) with Pis: DENSE", hp.field_now() == 1)
@@ -579,13 +597,85 @@ check("dense: only in Capture Flag", hp.field_now() == 0 and not hp.can_dense())
 sys.path.insert(0, os.path.join(REPO, "hosts", "pi"))
 import run as pi_run
 mf = os.path.join(HERE, "_model.tmp")
-for model, want in (("Raspberry Pi 5 Model B Rev 1.0", PI), ("Raspberry Pi Zero 2 W Rev 1.0", ZERO),
-                    ("Raspberry Pi 3 Model B Plus Rev 1.3", ZERO)):
+FAST = duel.DEV_FAST
+for model, want in (("Raspberry Pi 5 Model B Rev 1.0", FAST), ("Raspberry Pi Zero 2 W Rev 1.0", ZERO),
+                    ("Raspberry Pi 3 Model B Plus Rev 1.3", ZERO), ("Raspberry Pi 500 Rev 1.0", FAST),
+                    ("Raspberry Pi Compute Module 5 Lite Rev 1.0", FAST),
+                    ("Raspberry Pi 4 Model B Rev 1.5", PI), ("Raspberry Pi 400 Rev 1.0", PI),
+                    ("Raspberry Pi Compute Module 4 Rev 1.0", PI),
+                    ("Raspberry Pi Compute Module 0 Rev 1.0", ZERO)):
     with open(mf, "w") as f_:
         f_.write(model + "\0")
     check("device: the Pi host reads its model: " + model, pi_run.device_type(mf) == want)
 os.remove(mf)
-check("device: a computer (no model file) is DEV_PC", pi_run.device_type("/nonexistent") == PI)
+check("237: a computer (no model file) is DEV_FAST", pi_run.device_type("/nonexistent") == FAST)
+
+# build 237: HUGE, 4 x DENSE inside HUGE_R, only with every player (and a server) on a Pi 5 class
+hf = field.make(1234, duel.FIELD_HUGE)
+check("237: HUGE: 432 rocks, all inside HUGE_R, none touching", len(hf) == 432 and all(
+    math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) + r.far <= field.HUGE_R for r in hf), len(hf))
+check("237: HUGE: the same field from the same seed",
+      [(r.x, r.z) for r in field.make(77, 3)] == [(r.x, r.z) for r in field.make(77, 3)])
+check("237: sphere_r: DENSE 10000, HUGE 15874", field.sphere_r(1) == 10000 and field.sphere_r(3) == 15874)
+air = Air()
+h5 = duel.Duel(Link(air, bytes([2, 0, 0, 0, 9, 1])), "PI5", 1)
+h5.device = FAST
+h5.host(duel.CTF)
+order = []
+for _ in range(4):
+    order.append(h5.field_text())
+    h5.step_field(1)
+check("237: the FIELD line goes NORMAL, DENSE, HUGE, NONE",
+      order == ["FIELD: NORMAL", "FIELD: DENSE", "FIELD: HUGE", "FIELD: NONE"], order)
+h5.field_pick = duel.FIELD_HUGE
+check("237: a Pi 5 alone: HUGE", h5.field_now() == duel.FIELD_HUGE)
+h5.guests.append(duel.Player(b"\x02\x00\x00\x00\x09\x02"))
+h5.guests[0].device = PI
+check("237: a Pi 4 joins: DENSE, the line says why",
+      h5.field_now() == 1 and h5.field_text() == "FIELD: HUGE (NOT ALL PI 5S)", h5.field_text())
+h5.guests[0].device = ZERO
+check("237: a CardputerZero joins: DENSE", h5.field_now() == 1)
+h5.guests[0].device = BADGE
+check("237: a badge joins: NONE", h5.field_now() == duel.FIELD_NONE)
+h5.guests[0].device = FAST
+h5.is_server = True
+h5.device = PI
+check("237: a server on a Pi 4 (it draws them all): DENSE", h5.field_now() == 1)
+
+
+def ctf_huge(devices):
+    air_ = Air()
+    ds_ = [duel.Duel(Link(air_, bytes([2, 0, 0, 0, 6, i + 1])), "P%d" % i, i + 1)
+           for i in range(len(devices))]
+    for d_, dv in zip(ds_, devices):
+        d_.device = dv
+    ds_[0].host(duel.CTF)
+    ds_[0].field_pick = duel.FIELD_HUGE
+    for _ in range(8):
+        for d_ in ds_:
+            d_.lobby_step(DT)
+    for j in ds_[1:]:
+        j.join(j.hosts()[0])
+        for _ in range(8):
+            for d_ in ds_:
+                d_.lobby_step(DT)
+    assert ds_[0].start_game()
+    gs_ = [flight(80 + i) for i in range(len(devices))]
+    ds_[0].start(gs_[0])
+    for _ in range(2):
+        for d_ in ds_[1:]:
+            d_.lobby_step(DT)
+    for d_, g_ in zip(ds_[1:], gs_[1:]):
+        d_.start(g_)
+    return ds_, gs_
+
+
+ds, gs = ctf_huge([FAST, FAST])
+check("237: two Pi 5s: HUGE in START, the same 432 rocks in both games",
+      ds[0].field_size == 3 and ds[1].field_size == 3 and len(gs[0].field) == 432
+      and [(rk.x, rk.z) for rk, _ in ds[0].rocks] == [(rk.x, rk.z) for rk, _ in ds[1].rocks])
+ds, gs = ctf_huge([FAST, PI])
+check("237: a Pi 5 and a Pi 4: DENSE", ds[0].field_size == 1 and len(gs[1].field) == NDENSE)
 
 app = ace_commander.AceCommander()
 app.game = None
@@ -603,6 +693,8 @@ check("test field: flies and draws", app.tfield_f > 0 and len(c.fills) > 0)
 app._debug("TEST FIELD: NORMAL")
 check("test field: DENSE", app.tfield_kind == 2 and len(g.field) == NDENSE)
 app._debug("TEST FIELD: DENSE")
+check("237: test field: HUGE", app.tfield_kind == 3 and len(g.field) == 432, len(g.field))
+app._debug("TEST FIELD: HUGE")
 check("test field: OFF: rocks, rings and anchor gone", app.tfield is None and not g.field
       and g.anchor is None and not any(o.rock_r for o in g.objs))
 app._debug("TEST FIELD: OFF")
@@ -676,6 +768,86 @@ ds, gs = ctf(2, [PI, BADGE], dense=True)
 put(gs[1], 0.0, R + 5000, 0.0)
 fly(ds, gs, int((duel.EDGE_TIME + 1) / DT))
 check("edge: NORMAL field: no edge, no count", ds[1].edge == 0 and not gs[1].over and not ds[1].dq)
+
+# build 233 (the badge's speed): a rock smaller than ROCK_WIRE on screen is a diamond or a dot,
+# drawn without draw_ship, all in one go; one to be filled is still drawn in full
+check("233: the badge's defaults: ROCK_WIRE 40, FILLS_MAX 1",
+      config.rock_wire == 40 and config.rock_fills == 1)
+cockpit.SOLID_SHIPS = False
+g = flight(4)
+g.objs[:] = []
+g.field = []
+for i in range(5):          # five big rocks far off side by side (each about 10 px): markers
+    _, r = rock_game(at=(0, 0, 0))
+    r.x = -8000.0 + 4000.0 * i
+    r.z = 20000.0
+    g.objs.append(r)
+    g.field.append(r)
+seen = {}
+cockpit.draw_ship = spy
+c = CountCtx()
+cockpit.VIEW_HW = cockpit.VIEW_HH = 120
+cockpit._draw_world(c, g)
+cockpit.draw_ship = real
+check("233: far rocks: no draw_ship", not seen, len(seen))
+check("233: ... a diamond each (4 lines)", c.n_lines == 4 * 5, c.n_lines)
+cockpit.ROCK_WIRE = 0
+seen = {}
+cockpit.draw_ship = spy
+cockpit._draw_world(CountCtx(), g)
+cockpit.draw_ship = real
+check("233: ROCK_WIRE 0 (the Pi): every rock through draw_ship", len(seen) == 5, len(seen))
+cockpit.ROCK_WIRE = config.rock_wire
+g, o = rock_game(at=(0, 0, 9000))       # about 23 px: under ROCK_WIRE, but hides a ship
+t = target(g, 30000)
+check("233: a small-looking rock hiding a ship: still filled", draw_count(g) == 1, draw_count(g))
+
+# build 234: a big rock close by: no point handed to ctx past +-LIM (the badge's ctx keeps
+# coordinates x 8 in 16 bits, so a corner just past the near plane, thousands of pixels out,
+# wrapped round into a line across the screen)
+class RecCtx(CountCtx):
+    def __init__(self):
+        CountCtx.__init__(self)
+        self.far = 0
+
+    def _see(self, x, y):
+        self.far = max(self.far, abs(x), abs(y))
+        return self
+
+    def move_to(self, x, y):
+        return self._see(x, y)
+
+    def line_to(self, x, y):
+        self.n_lines += 1
+        return self._see(x, y)
+
+
+worst = 0
+lines_seen = 0
+for zc in range(-900, 3000, 37):
+    for xc in (0.0, 400.0, -900.0, 1500.0, 3000.0):
+        for spin in (0.0, 0.5, 1.1):
+            g, o = rock_game(at=(xc, 200.0, float(zc)))
+            c_, s_ = math.cos(spin), math.sin(spin)
+            o.m[:] = [c_, s_, 0.0, -s_, c_, 0.0, 0.0, 0.0, 1.0]
+            o.mstale = False
+            for solid in (False, True):
+                r = RecCtx()
+                cockpit.VIEW_HW = cockpit.VIEW_HH = 120
+                cockpit.draw_ship(r, o, (1, 1, 1), cockpit.WIRE_MIN, solid)
+                worst = max(worst, r.far)
+                lines_seen += r.n_lines
+check("234: a rock close by: nothing past +-LIM handed to ctx", worst <= cockpit.LIM, worst)
+check("234: ... and its lines still drawn", lines_seen > 1000, lines_seen)
+a = RecCtx()
+cockpit._line(a, -5000, 0, 5000, 0)
+check("234: _line cuts a long line to the square", a.far == cockpit.LIM and a.n_lines == 1, a.far)
+a = RecCtx()
+cockpit._line(a, 5000, 5000, 6000, 3000)
+check("234: _line: a line wholly outside: nothing", a.n_lines == 0)
+check("234: _clip_poly cuts a big triangle to the square",
+      max(max(abs(x), abs(y)) for x, y in cockpit._clip_poly([(-9000, -50), (9000, -50), (0, 9000)]))
+      <= cockpit.LIM)
 
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)

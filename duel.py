@@ -1,4 +1,4 @@
-"""Multiplayer (plans/MULTIPLAYER.md): up to four players in combat practice's
+"""Multiplayer (plans/MULTIPLAYER.md): up to eight players (four until build 238) in combat practice's
 arena, each seeing the others' ships with their names. Rules only: the radio is
 a link the platform gives (platform.radio(), e.g. net_espnow.Link on the badge):
 
@@ -57,10 +57,10 @@ import math
 import random
 import struct
 
-from . import config, field, game, netplay
+from . import config, field, game, netplay, ships
 
-MAX_PLAYERS = getattr(config, "max_players", 4) or 4  # players in a game (config.max_players:
-                            # 4 on the badges; a test host may set more, build 186)
+MAX_PLAYERS = getattr(config, "max_players", 8) or 8  # players in a game (config.max_players:
+                            # 8 since build 238; a test host may set another, build 186)
 MAX_SLOTS = MAX_PLAYERS + 1     # slots: 0 the host (a server, with no ship: build 184's second
                                 # pass, Brian: "Players should start at 1, server at zero, so
                                 # number of players could be increased"), then the players.
@@ -113,24 +113,44 @@ BEAM_CONE = 0.98            # their laser drawn at you when their nose is this c
 # server's game has four, build 184),
 # the team we'd like (NO_TEAM: any), options (the host's: OPT_PIRATES), each slot's team
 # (the host's: 4 bytes, slot 0 first)
-FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
+FMT = "<2sBBBB6s16s%dsBB%dsBBBBBBHBBBBB" % (6 * MAX_PLAYERS, MAX_SLOTS)   # ... the host's LIVES (0: unlimited), the defenders' colour,
 # its team set-up (SIDES_CHOICES number, bit 4: RANDOM), the host's ROUNDS (0: unlimited), and
 # the sender's laser colour (cockpit.laser_rgb; LASER_STANDARD: enemy orange) (build 182),
 # and the host's convoy options (build 223): bits 0-1 the convoy's energy (CONVOY_ENERGIES),
 # bits 2-3 PIRATES MAX (PIRATES_MAXES); and the host's Capture Flag field (field.py: its seed,
 # build 224); and (build 227) the sender's device (bits 0-2, DEV_*) and the host's FIELD
-# (bits 3-4, FIELD_NAMES)
+# (bits 3-4, FIELD_NAMES); and (build 240) the sender's ship (NET_SHIPS) and the host's laser
+# (LASER_KINDS, bits 0-1; bits 2-3 FITTED, ships.FIT_NAMES: build 243); and (build 243) the
+# host's SHIP for everyone (0: the players choose, else NET_SHIPS[n - 1]); and (build 245)
+# its SHIP for the second side in a teamed mode (blue, the raiders; the first byte is red's,
+# the defenders'). PROTOCOL.md has every byte.
 NO_TEAM = 255
+# The ships a player may fly (ships.PLAY_SHIPS, build 240): HELLO sends the index.
+NET_SHIPS = ships.PLAY_SHIPS
+# The host's LASER (build 240): everyone's front laser in its game (game.LASERS). Keep the order.
+LASER_KINDS = ("pulse", "beam", "military", "mining")      # (mining: Brian, build 240)
+LASER_KIND_NAMES = ("PULSE", "BEAM", "MILITARY", "MINING")
 # The sender's device (build 227, config.device_type, set by each host): who can draw a DENSE field
 DEV_BADGE = 0               # the Tildagon badge (ESP32-S3)
 DEV_RP2350 = 1              # the Tufty 2350 (and other RP2350 boards)
-DEV_PC = 2                  # a Raspberry Pi 4 / 5 or a computer
-DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): not yet measured
-DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO")
+DEV_PC = 2                  # a Raspberry Pi 4 (a Pi 5 or a computer: DEV_FAST since build 237)
+DEV_ZERO = 3                # a Pi Zero 2 class (the CardputerZero's CM0, a Pi 3): DENSE since build 236
+DEV_FAST = 4                # a Raspberry Pi 5 or a computer (build 237: can draw HUGE)
+DEV_NAMES = ("BADGE", "TUFTY", "PI", "PI ZERO", "PI 5")
+DEV_TAGS = ("B", "T", "P4", "CZ", "P5")     # each device's tag in the lobbies (build 238)
 DEV_MASK = 7
 FIELD_SHIFT = 3
-FIELD_NAMES = ("NORMAL", "DENSE")   # Capture Flag's field (field.make: dense)
-DENSE_DEVICES = (DEV_PC,)   # every player on one of these, or the host can't pick DENSE
+FIELD_NAMES = ("NORMAL", "DENSE", "NONE", "HUGE")  # Capture Flag's field (field.make's kind);
+                            # NONE: no rocks (build 235); HUGE: 4 x DENSE (build 237)
+FIELD_NONE = 2
+FIELD_HUGE = 3
+FIELD_ORDER = (0, 1, 3, 2)  # the FIELD line's order: NORMAL, DENSE, HUGE, NONE
+HUGE_DEVICES = (DEV_FAST,)  # every player (and a server: it draws them all) on one of these, or
+                            # no HUGE (build 237, Brian: "max size for pi5", 432 rocks)
+DENSE_DEVICES = (DEV_PC, DEV_ZERO, DEV_FAST)   # every player on one of these, or the host can't pick DENSE
+                            # (build 236: the CardputerZero too, Brian; ~39 fps, dips to 21)
+ROCK_DEVICES = (DEV_PC, DEV_ZERO, DEV_FAST)   # every player on one of these, or no rocks at all (build 235,
+                            # Brian: no asteroids on the badge or the Tufty, too slow to draw)
 OPT_PIRATES = 1             # CONVOY RAID: pirates on the raiders' side (the host's choice)
 # the pirates' skill (the host's choice, build 151): the game's level, EASY / NORMAL / HARD
 # (game.LEVELS: how well they aim, how hard they hit, how tough they are), in options bits 1-2
@@ -187,7 +207,8 @@ DEFEND_COLOUR = 1
 # freely, at most MAX_PLAYERS) or red / defenders v blue / raiders, which caps the game at
 # their sum; and "random player colour selection": PICK RANDOM puts the players on the
 # teams at random when the host starts (within the sizes), CHOOSE lets each pick
-SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1))
+SIDES_CHOICES = (None, (1, 1), (1, 2), (2, 1), (2, 2), (1, 3), (3, 1),
+                 (2, 3), (3, 2), (3, 3), (4, 4))    # (build 238: up to eight players; 4 bits)
 RANDOM_TEAMS = 16           # in the team set-up byte
 SERVED = 64                 # and: a server's game (build 184), in every HELLO and START
 FRIENDLY_FIRE = 128         # and FRIENDLY FIRE (build 219, the host's): team-mates can be hit
@@ -241,6 +262,7 @@ CONVOY_TIMES = (90.0, 150.0, 240.0)
 FIGHT_TIMES = (0.0, 180.0, 300.0, 600.0)    # the fights' TIME (build 182): OFF, 3, 5, 10 min
 CONVOY_ENERGY = 1500.0      # (before build 223; now CONVOY_ENERGIES by the host's CONVOY line)
 CONVOY_ENERGIES = (9000.0, 4500.0, 2250.0)  # EASY, NORMAL, HARD (Brian, 2026-12-04: NORMAL 3x)
+COPT_3D = 16                # in the convoy options byte: free for all's 3D starts (build 239)
 PIRATES_MAXES = (2, 4, 6, 8)    # the host's PIRATES MAX (convoy modes): the waves grow to it
 PIRATES_MAX_I = 2               # 6 by default
 V_STEP = 350.0              # the escorts' V (build 223, Brian: "like birds fly"): each pair this
@@ -298,6 +320,22 @@ def colour_rgb(i):
     return cockpit.ship_rgb(i)
 
 
+def ship_name(g, i):
+    """NET_SHIPS[i] by Elite's name if this device has it, else the Cobra Mk III."""
+    return ships.play_ship(None if g is None else g.types, i)
+
+
+def player_area(g, bp):
+    """Another player's ship's hit area (build 240, Brian: each ship at its own size): by the
+    model's size against the Cobra Mk III's, whose own (Elite's) area it keeps; Elite's areas
+    don't follow size (a Worm's is an Anaconda's)."""
+    c = g.types.get(ships.COBRA)
+    if c is None or bp is c:
+        return 0
+    r = c.radius * bp.isize / c.isize
+    return float(max(r * r, 400))
+
+
 def team_of(mode, slot):
     """A slot's team before anyone chooses: the even slots red (0), the odd blue (1);
     0 for all with no teams. (Duel.team_of has the teams as chosen.)"""
@@ -348,10 +386,18 @@ def rounds_name(n):
     return str(n) if n else "UNLIMITED"
 
 
-def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
+# free for all's 3D starts (build 239, Brian: "n, s, e, w, up, down, all facing inwards"): up to
+# six players on the axes (opposites first), seven or eight on a cube's corners; FFA_R out
+_AXES6 = ((0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))
+_CUBE8 = ((-1, -1, -1), (1, 1, 1), (1, -1, -1), (-1, 1, 1), (-1, 1, -1), (1, -1, 1),
+          (1, 1, -1), (-1, -1, 1))
+
+
+def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME, ships=4, three_d=False):
     """Where slot starts (and comes back after being destroyed): (x, y, z, axes). team:
     its team (as chosen), mate: how many of its team have a lower slot (by default, as
-    the slots alternate red, blue)."""
+    the slots alternate red, blue); ships: how many fly in this game (free for all); three_d:
+    free for all's 3D starts (the host's STARTS: 3D)."""
     if mode == DUEL:
         return start_pose(slot if slot < 2 else 1)
     if team is None:
@@ -359,8 +405,17 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME):
     if mate is None:
         mate = slot >> 1
     mx = _mate_x(mate)
-    if mode == FFA:                     # round a circle (four places; more if more play)
-        a = slot * 2 * math.pi / max(4, MAX_PLAYERS)
+    if mode == FFA and three_d:         # (build 239) on the axes, or a cube's corners past six
+        if ships <= 6:
+            ux, uy, uz = _AXES6[slot % 6]
+            k = FFA_R
+        else:
+            ux, uy, uz = _CUBE8[slot % 8]
+            k = FFA_R / math.sqrt(3.0)
+        x, y, z = ux * k, uy * k, uz * k
+        return _pose(x, y, z, -x, -y, -z)
+    if mode == FFA:                     # round a circle (four places; more if more play: build
+        a = slot * 2 * math.pi / max(4, ships)  # 238, the game's own count, not MAX_PLAYERS)
         x, z = FFA_R * math.sin(a), -FFA_R * math.cos(a)
         return _pose(x, 0.0, z, -x, 0.0, -z)
     s = -1.0 if team == 0 else 1.0
@@ -541,6 +596,12 @@ class Player:
         self.defend_colour = DEFEND_COLOUR
         self.teamopt = 0        # a host's team set-up (SIDES_CHOICES number, RANDOM_TEAMS)
         self.device = DEV_BADGE     # their device (build 227, DEV_*)
+        self.copt = 0               # a host's convoy options byte (COPT_3D: build 239)
+        self.ship_i = 0             # their ship (NET_SHIPS, build 240)
+        self.laser_i = 0            # a host's LASER (LASER_KINDS, build 240)
+        self.fit_i = 0              # a host's FITTED (ships.FIT_NAMES, build 243)
+        self.host_ship = 0          # a host's SHIP: 0 the players choose, else NET_SHIPS[n - 1]
+        self.host_ship2 = 0         # and the second side's in a teamed mode (build 245)
         self.field = 0          # a host's FIELD (FIELD_NAMES)
         self.t = 0.0            # seconds since last heard
         self.slot = 0
@@ -582,6 +643,14 @@ class Duel:
         self.growing = True     # and whether the waves grow
         self.station_i = 0      # and which station (STATIONS)
         self.convoy_level = 1   # the convoy's energy, CONVOY_ENERGIES (build 223: NORMAL)
+        self.starts3d = False   # free for all's STARTS: 3D (build 239; the host's, copt bit 16)
+        self.ship_i = 0         # our ship (NET_SHIPS, build 240), sent in every HELLO
+        self.laser_i = 0        # the host's LASER (LASER_KINDS, build 240); a guest's from START
+        self.fit_i = 0          # the host's FITTED (ships.FIT_NAMES, build 243): where they go
+        self.host_ship = 0      # the host's SHIP (build 243): 0 the players choose, else
+                                # NET_SHIPS[n - 1] for everyone (team 0's in a teamed mode)
+        self.host_ship2 = 0     # team 1's SHIP in a teamed mode (build 245, Brian: "select both
+                                # ships on team modes, convoy and station protect modes")
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
@@ -849,6 +918,43 @@ class Duel:
                             i + 1, h.teams[i + 1]))
         return out
 
+    def ships_i(self):
+        """Each player's own ship (NET_SHIPS number), in party()'s order as devices(); None
+        if not known (build 243, the server's lobby)."""
+        if self.role == HOST:
+            out = [self.ship_i] if self.seat() else []
+            return out + [p.ship_i for p in self.guests]
+        h = self.host_p
+        if h is None:
+            return []
+        served = h.role == SERVER or h.teamopt & SERVED
+        out = [] if served else [h.ship_i]
+        for gid in h.guests:
+            if gid == self.link.id:
+                out.append(self.ship_i)
+            else:
+                p = self.players.get(gid)
+                out.append(p.ship_i if p is not None else None)
+        return out
+
+    def devices(self):
+        """Each player's device (DEV_*), in party()'s order (build 238: the lobbies' tags)."""
+        if self.role == HOST:
+            out = [self.device] if self.seat() else []
+            return out + [p.device for p in self.guests]
+        h = self.host_p
+        if h is None:
+            return []
+        served = h.role == SERVER or h.teamopt & SERVED
+        out = [] if served else [h.device]
+        for gid in h.guests:
+            if gid == self.link.id:
+                out.append(self.device)
+            else:
+                p = self.players.get(gid)
+                out.append(p.device if p is not None else None)
+        return out
+
     def sides(self):
         """The team sizes the host set: (red / defenders, blue / raiders), or None (ANY)."""
         return SIDES_CHOICES[self.sides_i] if TEAMED[self.mode] else None
@@ -901,21 +1007,58 @@ class Duel:
                 return False
         return True
 
+    def rocks_ok(self):
+        """Every player can draw rocks (build 235): us (unless a server) and every guest on a
+        ROCK_DEVICES device; a badge or a Tufty in the game: no field."""
+        if not self.is_server and self.device not in ROCK_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in ROCK_DEVICES:
+                return False
+        return True
+
+    def huge_ok(self):
+        """Every player can draw HUGE (build 237): us and every guest on a HUGE_DEVICES device,
+        a server too (it draws every rock, in several views)."""
+        if self.device not in HUGE_DEVICES:
+            return False
+        for p in self.guests:
+            if p.device not in HUGE_DEVICES:
+                return False
+        return True
+
     def field_now(self):
-        """The field a game started now would have: the FIELD picked if every player can."""
-        return self.field_pick if self.mode == CTF and self.dense_ok() else 0
+        """The field a game started now would have: the FIELD picked if every player can draw
+        it, else the biggest below it they can (HUGE, DENSE, NORMAL), NONE if some can't draw
+        rocks at all."""
+        if self.mode != CTF:
+            return 0
+        if not self.rocks_ok():
+            return FIELD_NONE
+        pick = self.field_pick
+        if pick == FIELD_HUGE and not self.huge_ok():
+            pick = 1
+        if pick == 1 and not self.dense_ok():
+            return 0
+        return pick
 
     def can_dense(self):
-        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw DENSE
+        """The HOSTING page shows FIELD: Capture Flag, hosted on a device that can draw rocks
         (or a server)."""
-        return self.mode == CTF and (self.is_server or self.device in DENSE_DEVICES)
+        return self.mode == CTF and (self.is_server or self.device in ROCK_DEVICES)
 
     def step_field(self, step=1):
-        self.field_pick = (self.field_pick + step) % len(FIELD_NAMES)
+        i = FIELD_ORDER.index(self.field_pick)
+        self.field_pick = FIELD_ORDER[(i + step) % len(FIELD_ORDER)]
 
     def field_text(self):
-        """The FIELD line: DENSE waits for every player to be on a Pi (DENSE_DEVICES)."""
-        if self.field_pick and not self.dense_ok():
+        """The FIELD line: rocks wait for every player to be on a Pi or a computer
+        (ROCK_DEVICES), DENSE for every player on a Pi 4 / 5 or a computer (DENSE_DEVICES)."""
+        if self.field_pick != FIELD_NONE and not self.rocks_ok():
+            return "FIELD: NONE (NOT ALL PIS)"
+        if self.field_pick == FIELD_HUGE and not self.huge_ok():
+            return "FIELD: HUGE (NOT ALL PI 5S)"
+        if self.field_pick == 1 and not self.dense_ok():
             return "FIELD: NOT ALL PIS"
         return "FIELD: " + FIELD_NAMES[self.field_pick]
     def friendly_fire(self):
@@ -995,12 +1138,61 @@ class Duel:
                 | (OPT_GROW if self.growing else 0) | (self.station_i << 6))
 
     def copt(self):
-        """The host's convoy options as one byte (build 223, HELLO and START)."""
-        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2)
+        """The host's convoy options as one byte (build 223, HELLO and START), and free for
+        all's STARTS: 3D (build 239)."""
+        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2) | (COPT_3D if self.starts3d else 0)
 
     def _take_copt(self, b):
         self.convoy_level = min(2, b & 3)
         self.pmax_i = (b >> 2) & 3
+        self.starts3d = bool(b & COPT_3D)
+
+    def set_ship_i(self, i):
+        """Our ship (NET_SHIPS, build 240), sent in every HELLO."""
+        self.ship_i = i if isinstance(i, int) and 0 <= i < len(NET_SHIPS) else 0
+        self.hello_t = 0.0
+
+    def step_fit(self, step):
+        """The host's FITTED line (build 243): where everyone's lasers go (ships.FIT_NAMES)."""
+        self.fit_i = (self.fit_i + step) % len(ships.FIT_NAMES)
+        self.hello_t = 0.0
+
+    def step_host_ship(self, step, team=0):
+        """The host's SHIP line (build 243): PLAYERS CHOOSE, or one of NET_SHIPS for everyone;
+        in a teamed mode one line a side (build 245): team 1's is host_ship2."""
+        n = len(NET_SHIPS) + 1
+        if team:
+            self.host_ship2 = (self.host_ship2 + step) % n
+        else:
+            self.host_ship = (self.host_ship + step) % n
+        self.hello_t = 0.0
+
+    def host_ship_name(self, team=0):
+        """The SHIP line's value: PLAYERS CHOOSE or the ship (by Elite's name)."""
+        h = self.host_ship2 if team else self.host_ship
+        return NET_SHIPS[h - 1] if h else "PLAYERS CHOOSE"
+
+    def host_ship_label(self, team=0):
+        """The SHIP line's name: SHIP, or in a teamed mode the side's (RED SHIP, RAID SHIP)."""
+        if not TEAMED[self.mode]:
+            return "SHIP"
+        return team_label(self.mode, team) + " SHIP"
+
+    def ship_of(self, ship_i, team=0):
+        """The ship a player flies: the host's for their side (everyone's with no teams) if it
+        picked one, else their own."""
+        h = self.host_ship2 if (team and TEAMED[self.mode]) else self.host_ship
+        return h - 1 if h else ship_i
+
+    def step_laser_kind(self, step):
+        """The host's LASER line (build 240): PULSE / BEAM / MILITARY / MINING for everyone."""
+        self.laser_i = (self.laser_i + step) % len(LASER_KINDS)
+        self.hello_t = 0.0
+
+    def set_starts3d(self, on):
+        """The STARTS line (free for all, build 239): RING or 3D."""
+        self.starts3d = bool(on)
+        self.hello_t = 0.0
 
     def step_convoy(self, step):
         """The CONVOY line: EASY / NORMAL / HARD (its energy)."""
@@ -1283,7 +1475,9 @@ class Duel:
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
-                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT))
+                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT),
+                         self.ship_i & 0xFF, (self.laser_i & 3) | ((self.fit_i & 3) << 2),
+                         self.host_ship & 0xFF, self.host_ship2 & 0xFF)
         self.link.send(self.hello)
 
     def _send_start(self):
@@ -1316,7 +1510,14 @@ class Duel:
             if (kind != HELLO and kind != START_PKT and kind != END_PKT) or len(msg) < size:
                 continue
             (_, _, role, colour, mode, target, name, ids, pref, opts,
-             teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev) = struct.unpack_from(FMT, msg, 0)
+             teams, opts2, dcol, topt, rounds, laser, copt, fseed, dev, ship,
+             hlaser, hship, hship2) = struct.unpack_from(FMT, msg, 0)
+            hfit = (hlaser >> 2) & 3
+            hlaser &= 3
+            if hship > len(NET_SHIPS):
+                hship = 0
+            if hship2 > len(NET_SHIPS):
+                hship2 = 0
             hid = bytes(host)
             p = self.players.get(hid)
             if p is None:
@@ -1329,6 +1530,7 @@ class Duel:
             p.colour = colour
             p.laser = laser
             p.device = dev & DEV_MASK
+            p.ship_i = ship if ship < len(NET_SHIPS) else 0
             if kind == END_PKT:
                 if self.flying and self.by_id.get(hid) is p:
                     self._drop(p, "LEFT")   # leaving: they are out of our game
@@ -1350,6 +1552,10 @@ class Duel:
                     self._take_copt(copt)
                     self.field_seed = fseed
                     self.field_size = (dev >> FIELD_SHIFT) & 3
+                    self.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
+                    self.fit_i = hfit
+                    self.host_ship = hship
+                    self.host_ship2 = hship2
                 continue
             p.role = role
             p.mode = mode
@@ -1361,6 +1567,11 @@ class Duel:
                 p.rounds = rounds
                 p.defend_colour = dcol & 1
                 p.teamopt = topt
+                p.copt = copt           # (build 239: STARTS: 3D on a guest's page)
+                p.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
+                p.fit_i = hfit
+                p.host_ship = hship
+                p.host_ship2 = hship2
                 p.field = (dev >> FIELD_SHIFT) & 3
             p.target = bytes(target)
             p.guests = guests if role == HOST or role == FLYING or role == SERVER else ()
@@ -1701,10 +1912,11 @@ class Duel:
                 if o in g.objs:
                     g.objs.remove(o)
 
-    def _beam_at_me(self, s):
+    def _beam_at_me(self, s, view=0):
+        """Their laser drawn at us if the way it fires (their view: build 243) points at us."""
         d = (s.x * s.x + s.y * s.y + s.z * s.z) ** 0.5
-        sm = s.m        # its nose as we see it
-        if d > 1 and -(s.x * sm[6] + s.y * sm[7] + s.z * sm[8]) / d > BEAM_CONE:
+        vx, vy, vz = netplay.view_dir(s.m, view)    # (its axes as we see them)
+        if d > 1 and -(s.x * vx + s.y * vy + s.z * vz) / d > BEAM_CONE:
             s.beam = 0.1
 
     def _npc_hurt(self, n, damage, slot):
@@ -2279,7 +2491,8 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = field.make(self.field_seed, self.field_size == 1) if self.mode == CTF else []
+            self.field = (field.make(self.field_seed, self.field_size)
+                          if self.mode == CTF and self.field_size != FIELD_NONE else [])
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
@@ -2298,6 +2511,10 @@ class Duel:
         g.rules.manual_ecm = True   # the ECM by hand in multiplayer (Brian, 2026-11-25)
         g.set_level(self.pirate_level)  # how the host's pirates fight (build 151)
         g.laser_rgb = _laser_rgb(self.laser)     # our chosen laser colour (build 182)
+        ships.fit_play(g, ship_name(g, self.ship_of(self.ship_i, self.team_of(self.slot))),
+                       LASER_KINDS[self.laser_i if self.laser_i < len(LASER_KINDS) else 0],
+                       self.fit_i)          # as in the main game, the host's lasers and FITTED
+                                                # host's laser on each mount (build 242)
         self.g = g
         self._respawn(g, keep_npcs=False)
         if self.count_t > 0:
@@ -2341,7 +2558,9 @@ class Duel:
         else:                   # (a server's game: players 1-4 start where 0-3 would)
             ps = self.slot - 1 if self.served else self.slot
             g.set_anchor(*spawn_pose(self.mode, ps, self.mtime, self.team_of(self.slot),
-                                     self._mate(self.slot), total=self.guard_time()))
+                                     self._mate(self.slot), total=self.guard_time(),
+                                     ships=len(self.start_ids) + (0 if self.served else 1),
+                                     three_d=self.starts3d))
         self.loadout(g)
         self.ghosts = {}
         self.incoming = {}
@@ -2480,7 +2699,7 @@ class Duel:
         """DENSE (build 231): the sphere is the playing field's edge, never drawn. Near it a
         warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at 0 we are out of the
         match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
-        if (self.field_size != 1 or self.mode != CTF or self.is_server or g.over
+        if (self.field_size not in (1, FIELD_HUGE) or self.mode != CTF or self.is_server or g.over
                 or self.result or self._is_out(self.slot)):
             self.edge = 0
             self.edge_t = EDGE_TIME
@@ -2488,7 +2707,7 @@ class Duel:
         pose = g.world_pose()
         if pose is None:
             return
-        r = field.SPHERE_R
+        r = field.sphere_r(self.field_size)
         d2 = pose[0] * pose[0] + pose[1] * pose[1] + pose[2] * pose[2]
         if d2 > r * r:
             if self.edge != 2:
@@ -2807,7 +3026,8 @@ class Duel:
                 self.send_t = 0.0
             self.seq = (self.seq + 1) & 0xFFFF
             flags = ((netplay.DEAD if g.over else 0) | (netplay.FIRING if g.beam > 0 else 0)
-                     | ((g.shots_fired & 7) << netplay.SHOT_SHIFT))   # (the shots: build 220)
+                     | ((g.shots_fired & 7) << netplay.SHOT_SHIFT)    # (the shots: build 220)
+                     | ((g.view & 3) << netplay.VIEW_SHIFT))         # (the view: build 243)
             netplay.pack_pose(self.buf, self.slot, self.seq, g.world_pose(), g.speed, flags)
             if not self.is_server:      # a server has no ship to show
                 self.link.send(self.buf)
@@ -3073,10 +3293,12 @@ class Duel:
         s = p.ship
         new = s is None
         if s is None:
-            bp = g.types.get(g.ship_name)     # practice flies a Cobra Mk III: so do they
+            bp = g.types.get(ship_name(g, self.ship_of(p.ship_i, self.team_of(p.slot))))  # theirs
+                                                    # (or the host's for their side), own size
             if bp is None:
                 bp = next(b for b in g.types.values() if b.energy and b.name != "MISSILE")
             s = p.ship = game.Obj(bp, "player", 0.0, 0.0, 0.0)
+            s.area = player_area(g, bp)
             s.net_slot = p.slot
             s.rgb = self._rgb(p.slot)
             s.beam_rgb = _laser_rgb(getattr(p, "laser", LASER_STANDARD))
@@ -3095,7 +3317,7 @@ class Duel:
             g.place_i(s, x, y, z, p.pose_m)
             s.speed = speed
         if p.flags & netplay.FIRING:    # their laser: drawn at you if they are aiming at you
-            self._beam_at_me(s)
+            self._beam_at_me(s, (p.flags >> netplay.VIEW_SHIFT) & 3)
 
 
 _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]

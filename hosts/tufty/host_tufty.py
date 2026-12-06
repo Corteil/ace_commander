@@ -385,6 +385,7 @@ class Host:
         rec.start()
         self.app.draw(rec)
         ops, tabs = fit_core.split_tabs(rec.ops)
+        ops, banners = fit_core.split_banners(ops)  # over the top, no part of the layout (245)
         top = fit_core.tab_band(1) if tabs else 0
         ctx = self.ctx
         ctx.small = SMALL
@@ -412,6 +413,8 @@ class Host:
         if tabs:                        # the tab dots: one size and place on every screen
             k = fit_core.TAB_K
             fit_core.replay(ctx, tabs, k, k, fit_core.tab_offset(1))
+        for b in banners:               # above their own x (FLYING: over the ship, build 245)
+            fit_core.draw_banners(ctx, [b], b[2] * sx)
         ctx.font_size = HINT_SIZE
         ctx.text_align = ctx.CENTER
         ctx.text_baseline = "bottom"

@@ -50,7 +50,7 @@ class Link:
         return None, None
 
 
-NAMES = ("ANN", "BEN", "CAT", "DAN")
+NAMES = ("ANN", "BEN", "CAT", "DAN", "EVE", "FAY", "GUS", "HAL")   # (build 238: eight)
 
 
 def flight(seed):
@@ -63,10 +63,12 @@ def flight(seed):
 class Match:
     """n players: the first hosts mode, the rest join in order; all flying."""
 
-    def __init__(self, mode, n, seed=1, teams=None, pirates=True, setup=None):
+    def __init__(self, mode, n, seed=1, teams=None, pirates=True, setup=None, ship_is=None):
         self.air = Air()
         self.d = [duel.Duel(Link(self.air, bytes([2, 0, 0, 0, seed, i + 1])), NAMES[i], i + 1)
                   for i in range(n)]
+        for d_, si in zip(self.d, ship_is or ()):  # each player's ship (build 240)
+            d_.set_ship_i(si)
         h = self.d[0]
         h.host(mode)
         h.set_pirates(pirates)
@@ -551,8 +553,9 @@ for _ in range(10):
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
-check("app: three in the party, with teams", len(a.duel.guests) == 2 and "BEN  BLUE" in texts
-      and "CAT  RED" in texts, str(texts))
+check("app: three in the party, with teams (build 238: one team a column, a device tag each)",
+      len(a.duel.guests) == 2 and "BEN" in texts and "CAT" in texts and texts.count("B") >= 3,
+      str(texts))
 a.d_row = 3                             # the TEAM line (after MODE, SIDES, PICK); right: blue
 bs.tick(a, fresh=["JOYRIGHT"])
 for _ in range(8):
@@ -1121,20 +1124,22 @@ a.platform.radio = lambda: mine
 bs.choose(a, "MULTIPLAYER")
 bs.tick(a, fresh=["CONFIRM"])
 a.duel.set_mode(duel.SRAID)
-check("app: station raid has thirteen lines (FRIENDLY FIRE, then PARTY last)", len(a._host_rows(a.duel)) == 13
-      and a._host_rows(a.duel)[-2] == "ff"
-      and a._host_rows(a.duel)[-1] == "party", str(a._host_rows(a.duel)))
+check("app: station raid has seventeen lines (245: a SHIP a side), grouped by what they do (build 243), PARTY last",
+      a._host_rows(a.duel) == ["mode", "sides", "pick", "team", "colour", "time", "lives", "rounds",
+                               "ff", "hship", "hship2", "lasers", "fit", "pirates", "station", "waves",
+                               "party"],
+      str(a._host_rows(a.duel)))
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
 check("app: six shown, more below", "..." in texts and "LIVES: UNLIMITED" not in texts, str(texts))
-a.d_row = 9
+a.d_row = 6
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
 check("app: down at LIVES, the list has scrolled", "< LIVES: UNLIMITED >" in texts and "STATION RAID" not in texts,
       str(texts))
-a.d_row = 11
+a.d_row = 8
 c = bs.CountCtx()
 a.draw(c)
 texts = [t[0] for t in c.texts]
@@ -1433,6 +1438,203 @@ del gm[2].players[gm[1].link.id]            # a player heard afresh (it had gone
 lob_gm()
 check("heard afresh: still numbered", [e[0] for e in gm[2].party()] == parties[0],
       str([e[0] for e in gm[2].party()]))
+
+# ---- build 239: free for all's STARTS: 3D (Brian: n, s, e, w, up, down, facing inwards) ----
+import math as _m
+for n in (2, 4, 6):
+    ps = [duel.spawn_pose(duel.FFA, k, ships=n, three_d=True) for k in range(n)]
+    on_axis = all(sum(1 for c in p[:3] if abs(c) > 1.0) == 1 for p in ps)
+    dist = all(abs(_m.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2) - duel.FFA_R) < 1.0 for p in ps)
+    inward = all(abs(p[3][6] * p[0] + p[3][7] * p[1] + p[3][8] * p[2] + duel.FFA_R) < 1.0 for p in ps)
+    apart = len({tuple(round(c) for c in p[:3]) for p in ps}) == n
+    check("3D: %d players on the axes, FFA_R out, facing the middle, all apart" % n,
+          on_axis and dist and inward and apart)
+ps = [duel.spawn_pose(duel.FFA, k, ships=2, three_d=True)[:3] for k in range(2)]
+check("3D: two players face each other (north and south)", ps[0][2] == -ps[1][2] != 0.0, str(ps))
+ps = [duel.spawn_pose(duel.FFA, k, ships=8, three_d=True) for k in range(8)]
+check("3D: eight on a cube's corners, facing the middle, all apart",
+      len({tuple(round(c) for c in p[:3]) for p in ps}) == 8
+      and all(abs(abs(c) - duel.FFA_R / _m.sqrt(3.0)) < 1.0 for p in ps for c in p[:3])
+      and all(abs(p[3][6] * p[0] + p[3][7] * p[1] + p[3][8] * p[2] + duel.FFA_R) < 1.0 for p in ps))
+check("3D: RING by default (as before)", duel.spawn_pose(duel.FFA, 1, ships=4)[1] == 0.0)
+
+
+def three_d(h):
+    h.set_starts3d(True)
+
+
+M = Match(duel.FFA, 6, seed=47, setup=three_d)
+check("3D: the guests heard STARTS: 3D in START", all(d_.starts3d for d_ in M.d))
+ys = [abs(wpos(g_)[1]) for g_ in M.g]
+check("3D: in the game, someone starts above and someone below", sum(1 for y in ys if y > 1000) == 2, str(ys))
+check("3D: the joined page's host settings carry it", M.d[1].host_p.copt & duel.COPT_3D)
+M = Match(duel.FFA, 8, seed=48)
+pos = [tuple(round(c) for c in wpos(g_)) for g_ in M.g]
+check("238: eight players in one free for all, all flying, round the circle apart",
+      all(d_.flying for d_ in M.d) and len(set(pos)) == 8 and len(M.d[0].guests) == 7, str(pos))
+M.fly(30)
+check("238: ... and each sees the seven others", all(len(kind(g_, "player")) == 7 for g_ in M.g),
+      str([len(kind(g_, "player")) for g_ in M.g]))
+
+# ---- build 240: each player's ship (ships.PLAY_SHIPS, the Cobra's specs), the host's LASER ----
+from ace_commander import ships as ships_
+check("240: eighteen ships, the Cobra Mk III first, no station craft or stations",
+      len(ships_.PLAY_SHIPS) == 18 and ships_.PLAY_SHIPS[0] == ships_.COBRA
+      and not set(ships_.PLAY_SHIPS) & {"SHUTTLE", "TRANSPORTER", "CORIOLIS", "DODO"})
+check("240: every one of them is in the game's ships", all(n in M.g[0].types for n in ships_.PLAY_SHIPS))
+check("240: an unknown number is the Cobra", ships_.play_ship(None, 99) == ships_.COBRA
+      and ships_.play_ship({"COBRA MK III": 1}, 2) == ships_.COBRA)
+
+
+def pick_ships(h):
+    h.step_laser_kind(1)        # BEAM for everyone
+
+
+M = Match(duel.FFA, 3, seed=49, setup=pick_ships)
+check("240: the guests heard LASER: BEAM in START", all(d_.laser_i == 1 for d_ in M.d))
+check("240: everyone flies a beam laser", all(g_.lasers[0] == "beam" for g_ in M.g),
+      str([g_.lasers[0] for g_ in M.g]))
+M = Match(duel.FFA, 3, seed=50, ship_is=(0, 2, 11))     # Cobra Mk III, Python, Worm
+M.fly(30)
+gs_ = M.g
+check("242: each flies its own ship as in the main game (speed, toughness, pylons)",
+      [g_.ship_name for g_ in gs_] == ["COBRA MK III", "PYTHON", "WORM"]
+      and gs_[1].max_speed < gs_[0].max_speed and gs_[1].tough > gs_[0].tough > gs_[2].tough
+      and [g_.max_missiles for g_ in gs_] == [4, 4, 0],
+      str([(g_.ship_name, g_.max_speed, g_.tough, g_.max_missiles) for g_ in gs_]))
+check("242: the host's laser on every mount: Cobra and Python all four, the Worm front only",
+      gs_[0].lasers == ["pulse"] * 4 and gs_[1].lasers == ["pulse"] * 4
+      and gs_[2].lasers == ["pulse", None, None, None], str([g_.lasers for g_ in gs_]))
+gk = game.Game(SHIPS, 1)
+ships_.fit_play(gk, "ANACONDA", "beam")
+check("242: the Anaconda (not sold): Elite's 7 missiles, four mounts",
+      gk.max_missiles == 7 and gk.lasers == ["beam"] * 4, str((gk.max_missiles, gk.lasers)))
+ships_.fit_play(gk, "SIDEWINDER", "beam")
+check("242: the Sidewinder: front and rear, one pylon", gk.max_missiles == 1
+      and gk.lasers == ["beam", "beam", None, None], str((gk.max_missiles, gk.lasers)))
+seen_ = {o.net_slot: o.bp.name for o in gs_[0].objs if o.kind == "player"}
+check("240: the host sees the Python and the Worm, at their own sizes (to hit)",
+      sorted(seen_.values()) == ["PYTHON", "WORM"], str(seen_))
+ar_ = {o.bp.name: o.area for o in gs_[0].objs if o.kind == "player"}
+cob = gs_[0].types["COBRA MK III"]
+check("240: hit sizes follow the model: the Python bigger than a Cobra, the Worm smaller",
+      ar_["PYTHON"] > cob.area > ar_["WORM"] >= 400 and duel.player_area(gs_[0], cob) == 0,
+      str(ar_))
+
+a = ace_commander.AceCommander()
+a.menu = a.choices().index("COMBAT PRACTICE")
+bs.tick(a, fresh=["CONFIRM"])           # its page
+bs.tick(a, fresh=["JOYDOWN"])
+bs.tick(a, fresh=["JOYDOWN"])           # SHIP
+bs.tick(a, fresh=["JOYRIGHT"])          # -> COBRA MK I
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("240: the practice page's SHIP line", a.p_sel == 2 and a.mp_ship == 1
+      and any(t in ("< COBRA MK I >", "< KITE >") for t in texts), str(texts))
+bs.tick(a, fresh=["JOYUP"])             # (C on SHIP opens the picker: fly from LEVEL)
+bs.tick(a, fresh=["JOYUP"])
+bs.tick(a, fresh=["CONFIRM"])
+check("242: practice flies the Cobra Mk I as in the main game", a.game.ship_name == "COBRA MK I"
+      and a.game.max_speed < 40.0 and a.game.max_missiles == 2, "%s %s %s" % (a.game.ship_name, a.game.max_speed, a.game.ecm))
+
+a = ace_commander.AceCommander()
+a.menu = a.choices().index("COMBAT PRACTICE")
+bs.tick(a, fresh=["CONFIRM"])
+a.p_sel = 2
+bs.tick(a, fresh=["CONFIRM"])           # C on SHIP: the picker
+check("240: C on SHIP opens the ship picker", a.mode == "ships" and a.ship_from == "practice")
+a.ship_sel = a.mp_ship = 0
+bs.tick(a, fresh=["JOYDOWN"])
+bs.tick(a, fresh=["JOYDOWN"])
+c = bs.CountCtx()
+a.draw(c)
+texts = [t[0] for t in c.texts]
+check("240: the picker shows the ship and what it is (245: no 'n of 18', no page name)",
+      "SELECT SHIP" not in texts and not any(t.endswith("of 18") for t in texts)
+      and ("PYTHON" in texts or "BULWARK" in texts) and any(t.startswith("trader") for t in texts),
+      str(texts))
+check("240: looking doesn't change the ship flown", a.mp_ship == 0)
+bs.tick(a, fresh=["CANCEL"])
+check("240: F goes back with the ship you had", a.mode == "practice" and a.mp_ship == 0)
+bs.tick(a, fresh=["CONFIRM"])
+bs.tick(a, fresh=["JOYUP"])
+bs.tick(a, fresh=["CONFIRM"])
+check("240: C chooses it and goes back", a.mode == "practice"
+      and a.mp_ship == len(ships_.PLAY_SHIPS) - 1, str(a.mp_ship))
+
+# ---- build 243: their rear and side lasers drawn that way (the pose's view bits) ----
+from ace_commander import netplay as np_
+d0 = M.d[0]
+o = game.Obj(M.g[0].types["COBRA MK III"], "player", 0.0, 0.0, 1000.0)   # ahead, nose away
+o.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+d0._beam_at_me(o, 0)
+front = o.beam
+o.beam = 0.0
+d0._beam_at_me(o, 1)
+check("243: a ship facing away, its front laser not at us, its rear one at us",
+      front == 0 and o.beam > 0, "%s %s" % (front, o.beam))
+o2 = game.Obj(M.g[0].types["COBRA MK III"], "player", 1000.0, 0.0, 0.0)  # to our right, nose ahead
+o2.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+d0._beam_at_me(o2, 3)
+r_ = o2.beam
+d0._beam_at_me(o2, 2)
+check("243: a ship on our right, its left laser at us, its right one not", r_ == 0 and o2.beam > 0)
+M.g[1].view = 1
+M.g[1].beam = 0.2
+M.fly(4)
+check("243: the pose sends the view", (M.d[0].roster[1].flags >> np_.VIEW_SHIFT) & 3 == 1,
+      str(M.d[0].roster[1].flags))
+M.g[1].view = 0
+
+# ---- build 243: the host's SHIP for everyone and FITTED ----
+gk = game.Game(SHIPS, 1)
+ships_.fit_play(gk, "WORM", "beam", 3)
+check("243: FITTED ALL VIEWS gives even the Worm four lasers", gk.lasers == ["beam"] * 4)
+ships_.fit_play(gk, "PYTHON", "pulse", 1)
+check("243: FITTED FRONT gives the Python one", gk.lasers == ["pulse", None, None, None])
+
+
+def host_picks(h):
+    h.step_host_ship(3)         # PYTHON for everyone
+    h.step_fit(2)               # FRONT + REAR
+    h.step_laser_kind(2)        # MILITARY
+
+
+M = Match(duel.FFA, 3, seed=52, setup=host_picks, ship_is=(0, 11, 6))
+M.fly(30)
+check("243: the guests heard SHIP, FITTED and LASER in START",
+      all(d_.host_ship == 3 and d_.fit_i == 2 and d_.laser_i == 2 for d_ in M.d))
+check("243: everyone flies the host's Python, front and rear military lasers",
+      all(g_.ship_name == "PYTHON" and g_.lasers == ["military", "military", None, None] for g_ in M.g),
+      str([(g_.ship_name, g_.lasers) for g_ in M.g]))
+check("243: and sees the others as Pythons",
+      all(o.bp.name == "PYTHON" for g_ in M.g for o in g_.objs if o.kind == "player"))
+
+
+
+def side_ships(h):
+    h.step_host_ship(3)         # PYTHON for red
+    h.step_host_ship(12, 1)     # WORM for blue (build 245)
+
+
+M = Match(duel.TEAMS, 4, seed=53, setup=side_ships, ship_is=(0, 11, 6, 2))
+M.fly(30)
+check("245: the guests heard both sides' SHIPs in START",
+      all(d_.host_ship == 3 and d_.host_ship2 == 12 for d_ in M.d))
+check("245: each side flies its own host ship",
+      all(g_.ship_name == ("WORM" if M.d[k].team_of(M.d[k].slot) else "PYTHON")
+          for k, g_ in enumerate(M.g)), str([(M.d[k].team_of(M.d[k].slot), g_.ship_name)
+                                             for k, g_ in enumerate(M.g)]))
+check("245: and sees the others as their side's ship",
+      all(o.bp.name in ("PYTHON", "WORM") for g_ in M.g for o in g_.objs if o.kind == "player")
+      and any(o.bp.name == "WORM" for g_ in M.g for o in g_.objs if o.kind == "player"))
+check("245: the lines are named by side", M.d[0].host_ship_label(0) == "RED SHIP"
+      and M.d[0].host_ship_label(1) == "BLUE SHIP", M.d[0].host_ship_label(1))
+d_ = M.d[0]
+d_.set_mode(duel.FFA)
+d_.host_ship, d_.host_ship2 = 0, 12
+check("245: with no teams the second side's ship is ignored", d_.ship_of(5, 1) == 5)
 
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))
