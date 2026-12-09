@@ -514,6 +514,25 @@ class Blueprint:
                 self.face_vert[f1] = a
             if self.face_vert[f2] < 0:
                 self.face_vert[f2] = a
+        # the vertices its hiding fill goes round (cockpit._fill_hull): not an aerial's or
+        # gun's tip, nor a line hanging off the body (a vertex on one edge only, again
+        # until none is left) or a vertex on no edge, so no fill shows between them and
+        # the body (Brian, 2026-12-09)
+        deg = [0] * len(self.verts)
+        for a, b, f1, f2 in self.edges:
+            deg[a] += 1
+            deg[b] += 1
+        cut = True
+        while cut:
+            cut = False
+            for a, b, f1, f2 in self.edges:
+                if deg[a] == 1 or deg[b] == 1:
+                    if deg[a] > 0 and deg[b] > 0:
+                        deg[a] -= 1
+                        deg[b] -= 1
+                        cut = True
+        self.core = tuple([i for i in range(len(self.verts)) if deg[i] > 1]) \
+            or tuple(range(len(self.verts)))
         stats = entry[4] if len(entry) > 4 else None
         size2 = 1.0
         for x, y, z in self.verts:
