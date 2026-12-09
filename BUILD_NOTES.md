@@ -3352,3 +3352,29 @@ what is now `ace.py` (renamed in build 50).
     function, not the line; `build_mpy.py --lines` keeps them for a badge being debugged.
     The game has no asserts. Checked: a build has no .md, game.mpy 36.8 KB against 40.0 KB
     with --lines. Not yet loaded on a badge.
+- **Build 254** (2026-12-09, Brian: "set up some computer pilots, 7 max"; chose a server menu
+  option and EASY / NORMAL / HARD): `hosts/pi/bots.py`. The server's SETUP has COMPUTER PILOTS
+  (OFF, 1-7) and, with any, SKILL, in a group under HOSTING (`server_view.cpu_rows`; kept as
+  `cpu_n` / `cpu_skill` on the server's Duel). The server flies them itself:
+  - Each pilot is a player like any other: its own player id on the server's link
+    (`server.Tee.add_bot`; `send_as` sends under that id: `send_raw` with the envelope, or a
+    link's own `send_as`; `net_relay.Link` got `send_raw` and `own`, so the pilots' echoes
+    aren't relayed again), a `duel.Duel` and a `Game`, so badges, Pis and the spectator see
+    one more ship. Named "CPU ACE" ... "CPU GHOST"; a random ship when players choose. No
+    packet change.
+  - They join the server's game as far as there is room, a person first: someone asking to
+    join a full game gets a pilot's place (`Bots.room`; the pilot says LOBBY, then goes after
+    LEAVE_FOR). After a game they join the next; HOSTING OFF sends them all home.
+  - The pilot is fakes.py's (nearest enemy rolled to the top, nose pulled up to it, laser in
+    the sights, turn away from anything within BREAK_R). SKILLS: EASY looks at its controls
+    every 0.45 s, steers gently, aims up to 0.1 rad off and fires half the time, no missiles
+    or ECM; NORMAL 0.12 s, small aim error, 80%, a missile every 20 s once locked, ECM after
+    0.8 s; HARD every frame, no error, always, a missile every 8 s, ECM at once. First kill
+    in a two-pilot duel (8 seeds): EASY 13-43 s or none in 90 s, NORMAL mostly 4-6 s, HARD
+    mostly 3 s.
+  - Not done: they don't play the objectives (Capture Flag's flags, guarding the convoy or
+    station: they just fight), and don't steer round rocks.
+  - Cost: seven NORMAL pilots with the server and its spectator, 1.1 ms a frame on this Pi
+    (no field). Tests: `hosts/pi/tests/test_pi_bots.py` (setup lines, joining, flying and
+    killing, back after a game, a person first, teams two a side, HARD's missiles, EASY
+    slower than HARD, hosting off); test_pi_server's setup rows moved by one.
