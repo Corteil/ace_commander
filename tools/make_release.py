@@ -43,7 +43,17 @@ WORKTREE = os.path.join(OUT, "worktree")
 BRANCH = "release"
 LIMIT = 600 * 1024          # the badge unpacks the whole tarball in memory (tests/test_install.py)
 ELITE = build_mpy.DERIVED     # Elite-derived: ship_data, game_data, elite_sfx
-EXTRA = ("README.md", "LICENSE")    # on the release branch too, for anyone reading it on GitHub
+EXTRA = ("README.md", "LICENSE")    # in the Pi zip
+# the badge's (the release branch: the app store installs all of it) has LICENSE and this short
+# README instead of the full one (26 KB the badge never reads; build 252)
+BADGE_README = """# Ace Commander {v} (compiled for the Tildagon badge)
+
+This branch is what the badge's app store installs: the game compiled to .mpy files,
+made by tools/make_release.py from main. The source, the full README, the key guides and
+the downloads for the Pi, Tufty and CardputerZero are on main and the releases page:
+
+https://github.com/Corteil/ace_commander
+"""
 PI_README = """Ace Commander {v} for the Raspberry Pi (or any computer with Python 3 and pygame)
 
     sudo apt install python3-pygame      (or: pip install pygame)
@@ -105,10 +115,14 @@ def check_repo(v, need_clean):
 def build_badge(v):
     out = os.path.join(OUT, "badge", "ace_commander")
     args = argparse.Namespace(out=out, elite=False, elite_only=False, mpy_cross=None,
-                              any_compiler=False)
+                              any_compiler=False, lines=False)
     build_mpy.build(args)
-    for f in EXTRA:
-        shutil.copy2(os.path.join(REPO, f), out)
+    shutil.copy2(os.path.join(REPO, "LICENSE"), out)
+    with open(os.path.join(out, "README.md"), "w") as f:
+        f.write(BADGE_README.format(v=v))
+    docs = [n for n in os.listdir(out) if n.endswith(".md") and n != "README.md"]
+    if docs:
+        sys.exit("documents in the badge build: %s" % docs)
     names = sorted(os.listdir(out))
     bad = [n for n in names if n[:-4] + ".py" in ELITE or n in ELITE]
     if bad:

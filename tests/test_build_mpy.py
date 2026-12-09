@@ -32,6 +32,13 @@ for n in code:
 assert os.path.exists(os.path.join(out, "espnow_bridge", "radio.mpy")), "the radio (build 197)"
 assert os.path.exists(os.path.join(out, "espnow_bridge", "__init__.py"))
 assert not os.path.exists(os.path.join(out, "espnow_bridge", "pump.mpy")), "the badge needs only radio"
+assert not [n for n in names if n.endswith(".md")], "no documents on the badge (build 252)"
+lines = tempfile.mkdtemp(prefix="ace_mpy_lines_")
+subprocess.run([sys.executable, tool, "--any-compiler", "--lines", "--out", lines],
+               capture_output=True, text=True, check=True)
+o3 = os.path.getsize(os.path.join(out, "game.mpy"))
+kept = os.path.getsize(os.path.join(lines, "game.mpy"))
+assert o3 < kept, ("-O3 by default, no line numbers (build 252)", o3, kept)
 src = sum(os.path.getsize(os.path.join(REPO, n)) for n in code)
 built = sum(os.path.getsize(os.path.join(out, n)) for n in names if n.endswith((".mpy", ".py")))
 assert built < src * 0.5, (built, src)
