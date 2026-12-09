@@ -344,4 +344,73 @@ check("the last round: kills and deaths first", not S.final_shown())
 M.fly(int(tally.FINAL_DELAY / DT) + 2)
 check("the full results FINAL_DELAY (10 s) after the last round",
       S.final_shown() and abs(tally.FINAL_DELAY - 10.0) < 1e-9, S.results_t)
+# build 255 (Brian: "unable to see the kill table on the results, the scores run over each other"):
+# eight players with two awards each fit, kill table included, and no text runs into the next
+import results_pane                                     # noqa: E402
+
+
+class FitLine:
+    def __init__(self, i, names):
+        self.slot, self.name, self.number = i + 1, names[i], i + 1
+        self.kills, self.deaths, self.kd, self.points = 20 - i, 23 - i, "0.87", 200 - i
+        self.rank, self.nemesis, self.crashes = "MOSTLY HARMLESS", (names[(i + 1) % 8], 7), 1
+        self.victims = [9] * 8
+        self.awards = [0, 1]
+        self.rgb = (1.0, 1.0, 1.0)
+
+    def award_names(self):
+        return ["CAN'T HIT A BARN DOOR", "MISSILE MAGNET"]
+
+
+fit_names = ["CPU ACE", "CPU BLADE", "CPU COBRA", "CPU DART", "CPU EAGLE", "CPU FANG",
+             "CPU GHOST", "CPU HAWK"]
+fit_lines = [FitLine(i, fit_names) for i in range(8)]
+drawn = []
+real_text = results_pane.cockpit.text
+
+
+def rec_text(ctx, s, x, y, size, rgb, align=0):
+    drawn.append((str(s), x, y, size, align))
+    real_text(ctx, s, x, y, size, rgb, align)
+
+
+def overlaps(ctx):
+    rows = {}
+    for s, x, y, size, align in drawn:
+        wd = results_pane._width(ctx, s, size)
+        x0 = x if align < 0 else (x - wd / 2.0 if align == 0 else x - wd)
+        rows.setdefault(round(y, 1), []).append((x0, x0 + wd, s))
+    bad = []
+    for y, row in rows.items():
+        row.sort()
+        for a, b in zip(row, row[1:]):
+            if a[1] > b[0] + 0.5:
+                bad.append((a[2], b[2]))
+    return bad
+
+
+results_pane.cockpit.text = rec_text
+try:
+    for W, H in ((1280, 720), (1024, 768)):
+        fs = pygame.Surface((W, H))
+        sc = H / float(spectate_view.VIEW)
+        hw, hh = W / 2.0 / sc, spectate_view.VIEW / 2.0
+        ctx = spectate_view.hd_ctx(fs, sc)
+        del drawn[:]
+        spectate_view.draw_results_for(ctx, None, fit_lines, "GAME OVER: FINAL RESULTS",
+                                       hw * 0.94, hh * 0.96)
+        kt_rows = [d for d in drawn if d[0] == "8 CPU HAWK"]
+        check("%dx%d final results: the kill table's 8 rows drawn on the screen" % (W, H),
+              len(kt_rows) == 2 and all(abs(d[2]) <= hh for d in drawn),
+              (len(kt_rows), max(abs(d[2]) for d in drawn)))
+        check("%dx%d final results: nothing runs into the next column" % (W, H),
+              not overlaps(ctx), overlaps(ctx)[:4])
+        del drawn[:]
+        results_pane.draw_round(ctx, fit_lines, "ROUND 2 OF 3 RESULTS", hw * 0.7, hh, None,
+                                None, {l.slot: l for l in fit_lines})
+        check("%dx%d round results: nothing runs into the next column" % (W, H),
+              not overlaps(ctx) and all(abs(d[2]) <= hh for d in drawn), overlaps(ctx)[:4])
+finally:
+    results_pane.cockpit.text = real_text
+print("results fit eight players, kill table and all, with no text overlapping: ok")
 print("ALL PI TALLY TESTS PASSED")

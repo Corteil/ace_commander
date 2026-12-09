@@ -3352,3 +3352,14 @@ what is now `ace.py` (renamed in build 50).
     function, not the line; `build_mpy.py --lines` keeps them for a badge being debugged.
     The game has no asserts. Checked: a build has no .md, game.mpy 36.8 KB against 40.0 KB
     with --lines. Not yet loaded on a badge.
+- **Build 255** (2026-12-09, Brian: "unable to [see] the kill table on the results, the scores
+  run over each other on the auto screen"): the server's results fit (`hosts/pi/results_pane.py`).
+  - With eight players and their awards the final results ran off the bottom, so the kill table
+    was never seen; long names ("CPU GHOST", build 254) and ratings ("MOSTLY HARMLESS") ran into
+    the next column, worst on a 4:3 screen.
+  - Columns now come from the text's own widths (`_width`: the window's font, `_columns`), and the
+    whole panel shrinks (to `K_MIN` 0.6) to fit the screen's width and height. The round's panel
+    is laid out the same way, centred, with a gap between ROUND and GAME.
+  - Test (test_pi_tally): eight players with two awards each at 1280x720 and 1024x768: all eight
+    kill-table rows drawn on the screen, and no text overlapping another on the same row. The old
+    layout fails it.
