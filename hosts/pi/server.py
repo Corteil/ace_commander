@@ -12,6 +12,9 @@ invulnerable, never sent.
 The spectator watches the same game. One link has one reader, so `Tee` hands every packet
 heard to both, and what the server sends to the spectator too (with the server's id), so
 the spectator hears the server's STATE and NPCS like anyone else's.
+
+Computer pilots (build 254, bots.py) are more readers of the same link, each with its own
+player id: what one sends goes out under its id (send_as) and to every other reader here.
 """
 import importlib
 import os
@@ -21,7 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import envelope                     # noqa: E402
 import spectate                     # noqa: E402
+import bots                         # noqa: E402  (after spectate: build 254)
 
 duel = spectate.duel
 game = spectate.game
@@ -53,14 +58,48 @@ class _Side:
         return getattr(self.tee.link, name)
 
 
+def send_as(link, ident, msg):
+    """msg out on link as from player ident (a computer pilot's, build 254)."""
+    f = getattr(link, "send_as", None)
+    if f is not None:
+        f(ident, msg)
+    else:
+        link.send_raw(envelope.wrap(ident, msg))
+
+
 class Tee:
-    """One link, two readers (the server and the spectator). Everything heard goes to both;
-    the server's own packets go to the spectator as from the server."""
+    """One link, several readers: the server, the spectator and the computer pilots (bots).
+    Everything heard goes to all of them; what one sends goes to the others too, as from
+    its id (the server's own to the spectator as from the server)."""
 
     def __init__(self, link):
         self.link = link
         self.server = _Side(self, link.id, True)
         self.spectator = _Side(self, SPECTATOR_ID, False)
+        self.bots = []              # the computer pilots' sides
+        self.own = {bytes(link.id)}     # ids sent from here: their echoes are dropped
+
+    def add_bot(self, ident):
+        """A side for a computer pilot with player id ident."""
+        side = _Side(self, bytes(ident), True)
+        self.bots.append(side)
+        self.own.add(side.id)
+        mine = getattr(self.link, "own", None)      # (net_relay: not passed on again)
+        if mine is not None:
+            mine.add(side.id)
+        return side
+
+    def drop_bot(self, side):
+        if side in self.bots:
+            self.bots.remove(side)
+        self.own.discard(side.id)
+        mine = getattr(self.link, "own", None)
+        if mine is not None:
+            mine.discard(side.id)
+
+    def _readers(self, but=None):
+        out = [self.server, self.spectator] + self.bots
+        return [r for r in out if r is not but]
 
     def pump(self):
         while True:
@@ -68,16 +107,21 @@ class Tee:
             if msg is None:
                 return
             host, msg = bytes(host), bytes(msg)
-            if host == self.link.id:
-                continue                # our own, back from a broadcast
-            self.server.inbox.append((host, msg))
-            self.spectator.inbox.append((host, msg))
+            if host in self.own:
+                continue                # our own (or a pilot's), back from a broadcast
+            for r in self._readers():
+                r.inbox.append((host, msg))
 
     def send(self, side, msg):
         if side is self.spectator:
             return                      # the spectator never sends
-        self.link.send(msg)
-        self.spectator.inbox.append((self.link.id, bytes(msg)))
+        msg = bytes(msg)
+        if side is self.server:
+            self.link.send(msg)
+        else:
+            send_as(self.link, side.id, msg)
+        for r in self._readers(side):
+            r.inbox.append((side.id, msg))
 
     def close(self):
         close = getattr(self.link, "close", None)
@@ -100,6 +144,9 @@ class Server:
         self.notice = None          # why the last game ended (the setup screen shows it)
         self.results_sent = False   # this game's RESULTS have gone (build 221)
         self.on = True              # hosting (OFF: watching others' games only)
+        d.cpu_n = 0                 # COMPUTER PILOTS (build 254, bots.py): how many
+        d.cpu_skill = bots.NORMAL   # and how good
+        self.bots = bots.Bots(self)
         d.host()
 
     @property
@@ -140,7 +187,9 @@ class Server:
             else:
                 self.tee.pump()     # (the spectator reads its side)
                 self.tee.server.inbox.clear()
+            self.bots.step(dt)
             return
+        self.bots.step(dt)          # (the pilots fly before the server hears them)
         g = self.g
         g.step(dt, 0.0, 0.0, -1.0, False, False)
         g.speed = 0.0               # parked
@@ -175,4 +224,5 @@ class Server:
             d.host(mode)            # hosting again, as set up
 
     def close(self):
+        self.bots.close()
         self.tee.close()
