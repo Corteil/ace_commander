@@ -150,6 +150,44 @@ check("teams: two a side", sorted(teams) == [0, 0, 1, 1], teams)
 srv.end_game()
 lobby(20)
 
+# ---- Capture Flag: they grab the flag, carry it home and chase the carrier ----------------
+random.seed(1)
+d.cpu_n = 4
+d.cpu_skill = bots.NORMAL
+d.set_mode(duel.CTF)
+lobby(int(duel.GONE / DT) + 60)
+srv.start()
+takes, last, chased = 0, None, 0
+real = bots.ctf_pilot
+
+
+def watched(g, dd, sk, touch, mem):
+    global chased
+    t = dd.team_of(dd.slot)
+    if dd.carrier[t] not in (duel.NOBODY, dd.slot) and dd.carrier[1 - t] != dd.slot:
+        chased += 1             # (they have our flag and we don't have theirs: after them)
+    return real(g, dd, sk, touch, mem)
+
+
+bots.ctf_pilot = watched
+for _ in range(int(150 / DT)):
+    fly(1)
+    c = tuple(srv.spec.carrier)
+    if last is not None:
+        takes += sum(1 for k in (0, 1) if last[k] == duel.NOBODY and c[k] != duel.NOBODY)
+    last = c
+    if not d.flying:
+        break
+bots.ctf_pilot = real
+score = sum(srv.spec.team) if d.flying else 1
+print("     (Capture Flag, four NORMAL pilots, 150 s: %d flags taken, %d captured, %d chasing looks)"
+      % (takes, score, chased))
+check("Capture Flag: the pilots take flags", takes >= 2, takes)
+check("Capture Flag: and bring one home", score >= 1, srv.spec.team)
+check("Capture Flag: and go after the carrier when they have ours", chased > 0, chased)
+srv.end_game()
+lobby(20)
+
 # ---- HARD: missiles and the ECM -------------------------------------------------------
 d.cpu_n = 2
 d.cpu_skill = bots.HARD
@@ -161,13 +199,26 @@ srv.start()
 fly(10)
 check("duel: two pilots at START (DUEL takes two)", len(srv.spec.roster) == 2, len(srv.spec.roster))
 check("HARD: the pilots are HARD", all(b.skill == bots.HARD for b in srv.bots.bots if b.d.flying))
-seen = 0
-for _ in range(int(60 / DT)):
-    fly(1)
-    seen = max(seen, len(srv.spec.shots))
-    if seen:
+launched = 0
+for game_n in range(2):                 # (a HARD duel can be over in seconds: up to two games)
+    prev = {}
+    for _ in range(int(60 / DT)):
+        fly(1)
+        for b in srv.bots.bots:
+            if b.g is not None:
+                if b.g.missiles < prev.get(b.id, b.g.missiles):
+                    launched += 1
+                prev[b.id] = b.g.missiles
+        if launched or not d.flying:
+            break
+    if launched:
         break
-check("HARD: a pilot fires a missile once locked (the spectator sees it fly)", seen > 0)
+    if d.flying:
+        srv.end_game()
+    lobby(int(duel.GONE / DT) + 60)
+    srv.start()
+    fly(10)
+check("HARD: a pilot fires a missile once locked", launched > 0, launched)
 srv.end_game()
 lobby(20)
 

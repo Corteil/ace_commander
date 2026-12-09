@@ -14,6 +14,10 @@ see it as one more ship. They are named "CPU ..." so everyone can tell.
 - SKILL: EASY reacts slowly, turns gently and sprays its laser; NORMAL is fakes.py's pilot;
   HARD turns hard, reacts at once, fires its missiles once locked and its ECM at a missile.
 - After a game they go back to the lobby and join the next one.
+- Capture Flag (Brian: "make them grab and chase the flag"): carrying the enemy flag, a pilot
+  flies home through its own ring; an enemy has ours: it chases the carrier; the enemy flag
+  is free: it lines up on that ring's axis and flies through; a team-mate has it: it fights
+  (round the carrier). It fires at any enemy in its sights on the way (ctf_pilot).
 
 The pilot (as fakes.py's): the nearest enemy rolled to the top of the view, the nose pulled up
 to it, the laser fired when it is in the sights; any ship too near: turn away flat out.
@@ -54,6 +58,9 @@ BURST = 2.0                 # seconds: a burst of fire, then a pause (duty)
 TURN_SLOW = 0.7             # further off the nose than this: slow down to turn tighter
 BREAK_R = 600.0             # a ship nearer than this: turn away from it
 BREAK_END = 1500.0          # ... until it is this far off
+ROCK_CLEAR = 450.0          # a rock ahead nearer than this past its surface: turn away
+LINE_UP = 1400.0            # Capture Flag: a ring is approached from this far out on its axis
+THROUGH = 0.35              # lined up: off the axis by less than this share of the way in
 LEAVE_FOR = 0.6             # a pilot no longer wanted says LOBBY this long before it goes
 
 
@@ -70,29 +77,115 @@ def _aim(x, y, z, k):
     return pitch, roll, off
 
 
+def _enemies(g):
+    return [o for o in g.objs if not o.dead and o.kind in ("player", "ship", "npc")
+            and not getattr(o, "friend", False)]
+
+
+def _avoid(g, mem):
+    """The ship (any) within BREAK_R, or rock just ahead, to turn away from (kept till
+    BREAK_END off, or the rock is behind), or None."""
+    away = mem.get("away")
+    if away is not None:
+        r = getattr(away, "rock_r", 0)
+        d2 = away.x * away.x + away.y * away.y + away.z * away.z
+        if (away.dead or away not in g.objs
+                or (r and (away.z < 0 or d2 > (r + 2 * ROCK_CLEAR) ** 2))
+                or (not r and d2 > BREAK_END * BREAK_END)):
+            away = None
+    if away is None:
+        near, n = None, None
+        for o in g.objs:
+            if o.dead:
+                continue
+            r = getattr(o, "rock_r", 0)
+            d2 = o.x * o.x + o.y * o.y + o.z * o.z
+            if r:
+                if o.z > 0 and d2 < (r + ROCK_CLEAR) ** 2:
+                    away = o
+                    break
+            elif o.kind in ("player", "ship", "npc") and (near is None or d2 < near):
+                near, n = d2, o
+        if away is None and n is not None and near < BREAK_R * BREAK_R:
+            away = n
+    mem["away"] = away
+    return away
+
+
+def _snap_fire(g, sk, mem):
+    """An enemy in the sights now (on the way somewhere else)?"""
+    ex, ey = mem.get("err", (0.0, 0.0))
+    for o in _enemies(g):
+        if 0 < o.z < sk["range"]:
+            off = math.atan2(math.hypot(o.x + ex * o.z, o.y + ey * o.z), o.z)
+            if off < sk["cone"]:
+                return True
+    return False
+
+
+def _view_of(g, wx, wy, wz):
+    """A point of the shared world in our view (the inverse of Game.world_point)."""
+    a = g.anchor
+    m = a.m
+    return (a.x + wx * m[0] + wy * m[3] + wz * m[6],
+            a.y + wx * m[1] + wy * m[4] + wz * m[7],
+            a.z + wx * m[2] + wy * m[5] + wz * m[8])
+
+
+def ring_point(g, k):
+    """Where to fly to go through team k's ring (on the world's z axis at -RING_Z for team
+    0, +RING_Z for 1, facing along z): LINE_UP out on its axis on our side first, then (once
+    near the axis for how far in we are) through its middle and on. A point in our view."""
+    zr = -duel.RING_Z if k == 0 else duel.RING_Z
+    x, y, z = g.world_pose()[:3]
+    side = 1.0 if z >= zr else -1.0
+    along = (z - zr) * side                     # how far out on our side
+    if math.hypot(x, y) < THROUGH * max(0.0, along) + 0.5 * duel.RING_PASS:
+        return _view_of(g, 0.0, 0.0, zr - side * 600.0)     # lined up: through and on
+    return _view_of(g, 0.0, 0.0, zr + side * LINE_UP)
+
+
+def ctf_pilot(g, d, sk, touch, mem):
+    """(pitch, roll, throttle, fire) in Capture Flag (module notes); None: fight as usual."""
+    t = d.team_of(d.slot)
+    e = 1 - t
+    k = sk["steer"] * touch
+    if d.carrier[e] == d.slot:
+        goal = ("ring", t)                      # carrying: home
+    elif d.carrier[t] not in (duel.NOBODY, d.slot):
+        p = d.roster.get(d.carrier[t])          # they have ours: after the carrier
+        s = p.ship if p is not None else None
+        if s is None or s.dead:
+            return None
+        goal = ("ship", s)
+    elif d.carrier[e] == duel.NOBODY:
+        goal = ("ring", e)                      # free: go and take it
+    else:
+        return None                             # a team-mate has it: fight round it
+    away = _avoid(g, mem)
+    if away is not None and not (goal[0] == "ship" and away is goal[1]):
+        pitch, roll, off = _aim(-away.x, -away.y, -away.z, k)
+        return pitch, roll, 1.0, False
+    if goal[0] == "ship":
+        o = goal[1]
+        ex, ey = mem.get("err", (0.0, 0.0))
+        pitch, roll, off = _aim(o.x + ex * abs(o.z), o.y + ey * abs(o.z), o.z, k)
+        fire = off < sk["cone"] and 0 < o.z < sk["range"]
+        return pitch, roll, (-1.0 if off > TURN_SLOW else 1.0), fire
+    px, py, pz = ring_point(g, goal[1])
+    pitch, roll, off = _aim(px, py, pz, k)
+    return pitch, roll, (0.0 if off > TURN_SLOW else 1.0), _snap_fire(g, sk, mem)
+
+
 def pilot(g, sk, touch, mem):
     """(pitch, roll, throttle, fire) for Game g at skill sk (a SKILLS entry); touch: this
     pilot's own (how hard it turns, how fast it cruises); mem: kept between calls."""
     best, t = None, None
-    near, n = None, None
-    for o in g.objs:
-        if o.dead or o.kind not in ("player", "ship", "npc"):
-            continue
+    for o in _enemies(g):
         d = o.x * o.x + o.y * o.y + o.z * o.z
-        if near is None or d < near:
-            near, n = d, o
-        if getattr(o, "friend", False):
-            continue
         if best is None or d < best:
             best, t = d, o
-    away = mem.get("away")
-    if away is not None and (away.dead or away not in g.objs
-                             or away.x * away.x + away.y * away.y + away.z * away.z
-                             > BREAK_END * BREAK_END):
-        away = None
-    if away is None and n is not None and near < BREAK_R * BREAK_R:
-        away = n
-    mem["away"] = away
+    away = _avoid(g, mem)
     k = sk["steer"] * touch
     if away is not None:                        # too close: the opposite way, flat out
         pitch, roll, off = _aim(-away.x, -away.y, -away.z, k)
@@ -175,7 +268,10 @@ class Bot:
                 self.react_t = sk["react"]
                 w = sk["wobble"]
                 self.mem["err"] = (random.uniform(-w, w), random.uniform(-w, w))
-                self.ctl = pilot(g, sk, self.touch, self.mem)
+                ctl = None
+                if d.mode == duel.CTF and d.rings[0] is not None and g.anchor is not None:
+                    ctl = ctf_pilot(g, d, sk, self.touch, self.mem)
+                self.ctl = ctl or pilot(g, sk, self.touch, self.mem)
             pitch, roll, throttle, fire = self.ctl
             self.burst_t = (self.burst_t + dt) % BURST
             fire = fire and self.burst_t < sk["duty"] * BURST
