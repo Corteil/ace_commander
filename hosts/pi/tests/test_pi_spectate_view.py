@@ -207,6 +207,9 @@ for lay in ("STRIP", "GRID"):
           len(fol) == 8 and all(surf.get_rect().contains(r) for r in fol)
           and not any(a.colliderect(b) for i, a in enumerate(fol) for b in fol[i + 1:]),
           [tuple(r) for r in fol])
+v.layout = "GRID"
+check("8 players: GRID is the eight and SCORES, nine cells",
+      [k for k, _, _ in v.panes()] == ["follow"] * 8 + ["score"])
 v.spec = real_spec
 v.layout = sv.LAYOUTS[0]
 v.key(pygame.K_2)
@@ -337,8 +340,9 @@ shot("spectate_strip")
 v.key(pygame.K_l)
 frame(v, 3, M)
 kinds = [k for k, _, _ in v.panes()]
-check("layout: GRID: four FOLLOW panes, the map, the scores", v.layout == "GRID"
-      and kinds == ["follow"] * 4 + ["map", "score"], kinds)
+check("layout: GRID: 3 x 3: four FOLLOW panes, the map, OVERALL, the scores last", v.layout == "GRID"
+      and kinds == ["follow"] * 4 + ["map", "overall", "score"]
+      and v.panes()[-1][2].bottomright == surf.get_rect().bottomright, kinds)
 check("grid: each pane drawn", all(lit(r.x + 2, r.y + 2, r.right - 2, r.bottom - 2) > 30
                                     for _, _, r in v.panes()))
 shot("spectate_grid")

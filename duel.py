@@ -698,6 +698,8 @@ class Duel:
         self.missile_n = 0      # numbers for our missiles
         self.ghosts = {}        # number -> our missile's harmless copy, till they say GONE
         self.incoming = {}      # (slot, number) -> their missile, flown here at us
+        self.watched = {}       # (slot, number) -> a harmless copy of someone's missile at
+                                # someone else, till its target says GONE (2026-12-09, Brian)
         self.seen_missiles = []     # (sender, number) already launched here (repeats ignored)
         self.dead_here = False  # we are destroyed (counted once)
         self.kills = 0          # a duel: times we destroyed them, and they us
@@ -1647,6 +1649,10 @@ class Duel:
                 g.say("ROUND %d" % n, 2.0)
         elif kind == GONE_PKT and len(msg) >= struct.calcsize(GONE_FMT):
             _, _, n, why, whose = struct.unpack_from(GONE_FMT, msg, 0)
+            wm = self.watched.pop((whose, n), None)     # a copy we watched: gone too
+            if wm is not None and not wm.dead:
+                wm.dead = True
+                g._boom(wm.x, wm.y, wm.z, 8)
             if whose != self.slot:
                 return
             gm = self.ghosts.pop(n, None)
@@ -1696,12 +1702,18 @@ class Duel:
         if key in self.seen_missiles or g.missile_bp is None:
             return              # a repeat
         if to & NPC_BIT:
-            if not self.hosting():
-                return          # at one of the host's ships: the host flies it
+            if not self.hosting():      # at one of the host's ships: the host flies it; we
+                if not g.over:          # see a copy
+                    self._watch_missile(key, self.convoy if (to & 0x7F) == 0
+                                        else self.npcs.get(to & 0x7F), msg)
+                return
             t = self.convoy if (to & 0x7F) == 0 else self.npcs.get(to & 0x7F)
             if t is None or t.dead:
                 return
         elif to != self.slot or g.over:
+            if to != self.slot and not g.over:      # at someone else: we see a copy
+                tp = self.roster.get(to)
+                self._watch_missile(key, tp.ship if tp is not None else None, msg)
             return
         else:
             t = None
@@ -1729,6 +1741,30 @@ class Duel:
         self.incoming[key] = mo
         g.say("INCOMING MISSILE")
         g.sfx("incoming")
+
+    def _watch_missile(self, key, t, msg):
+        """A copy of another player's missile at t (another player's ship, or the host's),
+        only to be seen (Brian, 2026-12-09): it homes on t as the game's own ghosts do
+        (Obj.ghost: harmless) and goes when t's game says GONE."""
+        g = self.g
+        if t is None or t.dead or key in self.watched:
+            return
+        self.seen_missiles.append(key)
+        if len(self.seen_missiles) > 16:
+            self.seen_missiles.pop(0)
+        _, _, n, to, x, y, z, nx, ny, nz = struct.unpack_from(MISSILE_FMT, msg, 0)
+        k = 1.0 / 16384
+        m = [0.0] * 9
+        game._look(m, *game._unit(nx * k, ny * k, nz * k))
+        mo = game.Obj(g.missile_bp, "pmissile", 0.0, 0.0, 0.0)
+        g.place(mo, x * 0.25, y * 0.25, z * 0.25, m)
+        mo.target = t
+        mo.t = 8.0
+        mo.ghost = True
+        mo.silent = True                # (others' hits make no sound: Brian, 2026-12-09)
+        mo.net_id = n
+        g.objs.append(mo)
+        self.watched[key] = mo
 
     # called by the Game (g.net) ------------------------------------------------------
 
@@ -1912,12 +1948,18 @@ class Duel:
                 if o in g.objs:
                     g.objs.remove(o)
 
-    def _beam_at_me(self, s, view=0):
-        """Their laser drawn at us if the way it fires (their view: build 243) points at us."""
+    def _beam_at_me(self, s, view=0, player=False):
+        """Their laser drawn at us if the way it fires (their view: build 243) points at us;
+        a player's at anyone else is drawn going that way (s.beam_far: cockpit._far_beam;
+        Brian, 2026-12-08: "yes" to showing other players' lasers)."""
         d = (s.x * s.x + s.y * s.y + s.z * s.z) ** 0.5
         vx, vy, vz = netplay.view_dir(s.m, view)    # (its axes as we see them)
         if d > 1 and -(s.x * vx + s.y * vy + s.z * vz) / d > BEAM_CONE:
             s.beam = 0.1
+        elif player:
+            s.beam_far = 0.1
+            s.beam_way = (vx, vy, vz)
+            s.beam_view = view
 
     def _npc_hurt(self, n, damage, slot):
         """Host: a guest's laser hit our ship n (0: the convoy)."""
@@ -2564,6 +2606,7 @@ class Duel:
         self.loadout(g)
         self.ghosts = {}
         self.incoming = {}
+        self.watched = {}
         self.dead_here = False
         self.wants_launch = False
         self.respawn_t = 0.0
@@ -3043,6 +3086,9 @@ class Duel:
         for n in (list(self.ghosts) if self.ghosts else ()):    # our copies that reached them, or ran out
             if self.ghosts[n].dead:
                 del self.ghosts[n]
+        for key in (list(self.watched) if self.watched else ()):     # others' copies likewise
+            if self.watched[key].dead:
+                del self.watched[key]
         self._edge_step(g, dt)          # (before: leaving the field sends KILLED this frame)
         if g.over and not self.dead_here:
             self.dead_here = True
@@ -3316,8 +3362,8 @@ class Duel:
             x, y, z, speed = p.pose
             g.place_i(s, x, y, z, p.pose_m)
             s.speed = speed
-        if p.flags & netplay.FIRING:    # their laser: drawn at you if they are aiming at you
-            self._beam_at_me(s, (p.flags >> netplay.VIEW_SHIFT) & 3)
+        if p.flags & netplay.FIRING:    # their laser: at you, or at someone else (2026-12-08)
+            self._beam_at_me(s, (p.flags >> netplay.VIEW_SHIFT) & 3, True)
 
 
 _IDENT = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]

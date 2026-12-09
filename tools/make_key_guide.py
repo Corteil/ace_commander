@@ -2,10 +2,11 @@
 Keyboard Hexpansion), the Raspberry Pi (keyboard and game pad), the Tufty 2350
 (its five buttons and the Qw/ST Pad) and the M5 CardputerZero (its keyboard).
 
-Usage: python tools/make_key_guide.py [--platform badge|pi|tufty|all] [out.pdf]
+Usage: python tools/make_key_guide.py [--platform badge|pi|server|tufty|all] [out.pdf]
 With no file given: key_guide.pdf (the badge), key_guide_pi.pdf, key_guide_tufty.pdf
 in the repo folder (gitignored). tools/make_release.py puts the Pi's and the
-Tufty's guide in their zips as KEY_GUIDE.pdf.
+Tufty's guide in their zips as KEY_GUIDE.pdf, and the server's (the spectator and the
+director's desk, build 246) in the Pi's as SERVER_GUIDE.pdf.
 
 Needs ReportLab and the DejaVu fonts (Debian: python3-reportlab, fonts-dejavu-core).
 DejaVu is used because ReportLab's built-in Helvetica has no arrow or minus
@@ -233,7 +234,7 @@ def pi():
                   "only, unless you have bought a docking computer.", note),
         Paragraph("<b>MULTIPLAYER</b> (start with " + k("--duel") + "): the E.C.M. is by hand: " + k("R")
                   + ", " + k("F2") + " or the pad's " + k("LB") + "; Hardcore's rules don't apply. Duel destroyed: " + k("Enter")
-                  + " next round; other modes come back by themselves. " + k("Esc") + " leaves the game.", note),
+                  + " next round; other modes come back by themselves. " + k("Esc") + " twice goes back to the lobby.", note),
 
         section("SCREENS IN FLIGHT  (Elite's f4–f9)", table([
             [k("5"), "Galactic chart"], [k("6"), "Local chart"],
@@ -454,7 +455,107 @@ def tufty():
         device="the Pimoroni Tufty 2350")
 
 
+# ---- the server, the spectator and the director's desk (Pi and computers) ---------------
+
+def server():
+    H = ["Action", "Keys"]
+    A2, B2 = W * 0.50, W * 0.50
+    left = [
+        section("SERVER SETUP AND LOBBY", table([
+            ["Pick a setup line", k("↑", "↓")],
+            ["Change it", k("←", "→")],
+            ["Start (once enough have joined)", k("Enter") + " or " + k("Space")],
+            ["Watch someone else's game (hosting off)", k("W")],
+            ["Put the game's results away", "any key"],
+        ], [A2, B2], H)),
+        section("WATCHING  (ONE SCREEN)", table([
+            ["Follow a player", k("1") + "–" + k("8") + " · " + k("←", "→")],
+            ["The whole arena / as a map", k("O") + " / " + k("M")],
+            ["Layout: one view, strip, grid", k("L")],
+            ["Director on / off", k("A")],
+            ["Player views 1st / 3rd person", k("V")],
+            ["Players' names on / off (views and map)", k("N")],
+            ["Record (again: stop and save)", k("R")],
+            ["End the game (server)", k("E") + " twice"],
+            ["Full screen / window", k("F11")],
+            ["Leave", k("Esc") + " twice (in full screen: back to a window)"],
+        ], [A2, B2], H)),
+        Paragraph("Game pad: " + k("A") + " director, " + k("B") + " overall, " + k("X")
+                  + " map, " + k("Y") + " layout, d-pad " + k("←", "→") + " players, "
+                  + k("↑", "↓") + " 1st / 3rd person.", note),
+    ]
+    right = [
+        section("REPLAYS  (--replay)", table([
+            ["Pause", k("Space")],
+            ["Slower / faster", k("−") + " / " + k("=")],
+            ["Back / on 10 s", k(",") + " / " + k(".")],
+            ["From the start", k("Home")],
+            ["Save as a video (MP4)", k("E")],
+        ], [A2, B2], H)),
+    ]
+    left2 = [
+        section("THE DIRECTOR'S DESK  (--two-screens)", table([
+            ["Line a source up in the selected PREVIEW pane",
+             k("1") + "–" + k("8") + " player, " + k("A") + " auto, " + k("O") + " overall, "
+             + k("M") + " map, " + k("S") + " scores"],
+            ["STRIP's small cells: right / left / both sides", k("B")],
+            ["The same, straight onto the output", k("Shift") + " + any of those"],
+            ["Select a PREVIEW pane (back from an output pane)", k("Tab") + " · " + k("←", "→")],
+            ["PREVIEW's layout (DIR: the one-screen views)", k("L") + " · " + k("↑", "↓")],
+            ["SWAP: PREVIEW onto the output (and back)", k("Space") + " or " + k("Enter")],
+            ["Copy the output's shot to PREVIEW", k("C")],
+            ["Empty the selected pane", k("Backspace")],
+            ["Director on / off (it drives AUTO)", k("D")],
+            ["Player views 1st / 3rd person", k("V")],
+            ["Players' names on / off (views and map)", k("N")],
+            ["Record (again: stop and save)", k("R")],
+            ["Output: full screen on the next display / window", k("F10")],
+            ["The desk full screen / window", k("F11")],
+            ["End the game (server)", k("E") + " twice"],
+            ["Keys guide on the desk", k("H") + " or " + k("F1")],
+            ["Leave", k("Esc") + " twice"],
+        ], [A2, B2], H)),
+    ]
+    right2 = [
+        section("THE DESK WITH THE MOUSE", table([
+            ["Drag a source onto PREVIEW", "line it up for the next SWAP"],
+            ["Drag a source onto PROGRAM", "straight onto the output"],
+            ["Drag a pane onto another", "swap them (same monitor)"],
+            ["Click a pane / a source", "select the pane / put the source in it"],
+            ["Right click a pane", "empty it (it shows the players in order)"],
+            ["Wheel over a monitor", "its layout"],
+            ["Layout buttons", "the focused monitor's (thick frame): PROGRAM once a pane of it is picked"],
+            ["Click a PROGRAM pane", "pick it: sources and keys go straight on air"],
+            ["Double click a pane", "full screen (again: back to its layout)"],
+            ["Server menu", "click a line, then its left / right half to change it; "
+             "the wheel changes it; click START"],
+            ["Buttons", "FULL PIP 2-UP QUAD STRIP 2 + CELLS 4:3 + SCORES GRID, CELLS, SWAP, DIRECTOR, "
+             "1ST / 3RD, NAMES, REC, KEYS"],
+        ], [A2, B2], ["Mouse", "Does"])),
+        Paragraph("PROGRAM (red) is what the output shows; PREVIEW (green) is the next shot. "
+                  "A shot is a layout with a source in each pane: AUTO (the director's "
+                  "choice), a player, OVERALL, MAP or SCORES. PIP is picture in picture: drag the inset to move it. 2 + CELLS is two big cells over rows of four; "
+                  "4:3 + SCORES a full-height 4:3 view and the scoreboard; STRIP and 2 + CELLS "
+                  "have a small cell per player (a blank one for an odd number); every cell takes "
+                  "any source. An empty pane shows a default: the "
+                  "players in order, then the map and the scores. Between games the output "
+                  "shows the lobby: the match setup and each device's keys in turn on the left (the menu's "
+                  "LOBBY PAGES line sets how long each stays), who has joined on the right; and the results; the countdown goes on it too.", note),
+    ]
+    return dict(
+        heading="ACE COMMANDER · SERVER GUIDE",
+        sub="run.py --spectate (the AC: Server shortcuts). With --two-screens this window is "
+            "the director's desk and a second one the output.",
+        pages=[(left, right), (left2, right2)],
+        heading2="THE DIRECTOR'S DESK (TWO SCREENS)",
+        footer=["--two-screens: the output on the second screen if there are two, else a window; "
+                "--two-screens 1 fills display 1 (0 the first); --two-screens window a window.",
+                "Recordings and videos go in ~/Videos/Ace Commander/."],
+        device="the Raspberry Pi and computers (server)")
+
+
 PLATFORMS = {"badge": (badge, "key_guide.pdf"), "pi": (pi, "key_guide_pi.pdf"),
+             "server": (server, "key_guide_server.pdf"),
              "tufty": (tufty, "key_guide_tufty.pdf"),
              "cardputerzero": (cardputerzero, "key_guide_cardputerzero.pdf")}
 

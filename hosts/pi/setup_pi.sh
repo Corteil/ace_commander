@@ -126,6 +126,9 @@ EOF
     shortcut ace-commander-spectate "AC: Server / Watch" \
         "Host a game as the server with no ship (up to four players join), or watch one" \
         "--hd --spectate --duel"
+    shortcut ace-commander-desk "AC: Server (2 screens)" \
+        "The server with a director's desk here and the match alone on a second screen or window" \
+        "--hd --spectate --duel --two-screens"
     if [ $BRIDGE = 1 ]; then
         shortcut ace-commander-bridge "AC: Play with Badges" \
             "Play with badges (ESP-NOW Link badge on USB) and computers; one Pi a game" \

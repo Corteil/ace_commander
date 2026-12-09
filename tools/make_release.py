@@ -196,6 +196,7 @@ def build_pi(v):
     key_guide("pi", stage)
     import make_key_guide               # the CardputerZero's own keys (it runs this zip too)
     make_key_guide.make("cardputerzero", os.path.join(stage, "KEY_GUIDE_CARDPUTERZERO.pdf"))
+    make_key_guide.make("server", os.path.join(stage, "SERVER_GUIDE.pdf"))   # (build 246)
     pad_guide(stage)
     pi_smoke(stage)
     path = os.path.join(OUT, "ace_commander-pi-%s.zip" % v)

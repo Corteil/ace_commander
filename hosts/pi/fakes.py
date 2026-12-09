@@ -4,6 +4,7 @@ simple pilot, to try bigger games without that many badges or computers.
 
     python3 hosts/pi/fakes.py -n 6                 # six fakes on the network (UDP, --duel)
     python3 hosts/pi/fakes.py -n 6 --join SERVER   # join the game hosted by SERVER
+    python3 hosts/pi/fakes.py -n 7 --players 8 --device pi5   # seven, as Raspberry Pi 5s
     python3 hosts/pi/fakes.py -n 4 --host FFA      # the first fake hosts FREE FOR ALL and
                                                    # starts when 4 have joined (badges too)
     python3 hosts/pi/fakes.py -n 4 --bridge        # over the link badge, among the badges
@@ -49,7 +50,10 @@ NAMES = ("ALFA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT", "GOLF", "HOTEL"
          "INDIA", "JULIETT", "KILO", "LIMA", "MIKE", "NOVEMBER", "OSCAR", "PAPA")
 
 
-def load(players=4):
+DEVICES = {"badge": 0, "tufty": 1, "pi4": 2, "zero": 3, "pi5": 4}   # duel.DEV_*
+
+
+def load(players=4, device=0):
     """The game's modules (the badge stand-ins first, as the tests do: no firmware here),
     with config.max_players set first (the packets' sizes follow it)."""
     import importlib.util
@@ -60,7 +64,9 @@ def load(players=4):
         spec = importlib.util.find_spec(PKG)
         pkg = importlib.util.module_from_spec(spec)
         sys.modules[PKG] = pkg
-        importlib.import_module(PKG + ".config").max_players = players
+        config = importlib.import_module(PKG + ".config")
+        config.max_players = players
+        config.device_type = device     # what the fakes say they are (lobby tags, fields)
         spec.loader.exec_module(pkg)
     pkg = sys.modules[PKG]
     return (pkg, importlib.import_module(PKG + ".duel"), importlib.import_module(PKG + ".game"),
@@ -290,11 +296,13 @@ def main(argv=None):
     ap.add_argument("--players", type=int, default=4,
                     help="players a game takes (default 4, as the badges); every computer in the "
                          "game must use the same (run.py --players)")
+    ap.add_argument("--device", choices=sorted(DEVICES), default="badge",
+                    help="the device the fakes say they are (default badge; pi5: Raspberry Pi 5)")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this long (0: Ctrl-C)")
     ap.add_argument("--verbose", action="store_true",
                     help="print every hit a fake takes and every kill the host scores")
     args = ap.parse_args(argv)
-    mods = load(args.players)
+    mods = load(args.players, DEVICES[args.device])
     duel = mods[1]
     import envelope
     links, real = make_links(args, args.n, envelope)

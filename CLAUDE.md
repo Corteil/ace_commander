@@ -110,6 +110,17 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   counts fed by the spectator, match score, Elite rating, awards) and `hosts/pi/results_pane.py`
   (the table and kill table, after each round over the views and after the game in the lobby).
   Server-hosted games only; nothing sent.
+  **Build 246:** two screens (`hosts/pi/desk.py`, `run.py --spectate --two-screens [DISPLAY]`):
+  the window is the director's desk (`Desk`, a `spectate_view.View`: PROGRAM / PREVIEW shots of
+  layouts and sources (PIP with a floating inset, STRIP's cells right / left / both sides, 2 + CELLS, 4:3 + SCORES; cells
+  follow the players), SWAP, live
+  source previews, mouse drag and drop, double click for full screen, H keys guide; the server
+  menu takes the mouse; between games the output's lobby shows the setup and each device's keys
+  in turn). Each device's flight controls for these screens are `hosts/pi/key_help.py` (copied from
+  the printed guides: change both); `config.player_keys` puts the Pi's beside a party's PLAYER page) and a second
+  SDL window (`Output`, `pygame._sdl2.video`) shows PROGRAM; `View.draw_source` draws any source in
+  a pane; `spectate_view.loop` passes mouse events, closing one window and `present()`.
+  `tools/make_key_guide.py --platform server` is its printed guide (SERVER_GUIDE.pdf in the Pi zip).
   **Builds 181-182 (2026-12-01):** the lobby's link lines (the Pi: BADGES / NETWORK,
   `hosts/pi/links_pi.py`, found by ace through `platform.radio.rows()` / `toggle(i)`); TIME,
   LIVES and ROUNDS for every mode (kept per `duel.mode_kind`), the host scores a duel too, a

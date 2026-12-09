@@ -333,6 +333,33 @@ full screen, and in a window Esc twice within 2 s leaves. A game pad works too (
 B overall, X map, Y layout, d-pad players, D-pad up / down 1st or 3rd person). V switches the
 player views between behind the ship and the cockpit.
 
+**Two screens (the director's desk):** `--two-screens` (with `--spectate`; the "AC: Server (2
+screens)" shortcut) makes the window a director's desk and opens a second window, the output,
+with only the match on it: on the second screen if there are two (`--two-screens 1` picks
+display 1, `--two-screens window` keeps it a window; F10 moves it on). The desk works like a
+vision mixer: PROGRAM (red) is what the output shows, PREVIEW (green) the next shot, and
+Space (or the SWAP button) swaps them. A shot is a layout (FULL, 2-UP, QUAD, STRIP, GRID) with
+a source in each pane: AUTO (the director), a player, OVERALL, MAP or SCORES. Under the
+monitors are live previews of every source: drag one onto a PREVIEW pane to line it up, or onto
+PROGRAM to put it on the output at once; drag a pane onto another to swap them, right click to
+empty one; click a PROGRAM pane and sources and keys go straight onto it; double click a pane
+for full screen (again to go back). N (or the NAMES button) turns players' names off and on.
+The layout buttons work on the focused monitor (the thick frame: PROGRAM once one of its panes is
+picked), lit in its colour; players' views are at least a 4:3 box (a wider pane is filled). The one-screen GRID is nine cells, 3 x 3. In the game, other players' lasers
+and missiles show when they fire at someone else too. Layouts: FULL, PIP (picture in picture: a small 4:3 inset that floats over the
+shot; drag it to move it, drop a source on it to change it), 2-UP, QUAD, STRIP (a small
+cell per player, on the right, the left or both sides: CELLS or B), 2 + CELLS (two big cells over
+rows of four, a player each; an odd number of players leaves blank cells, which take a drop too), 4:3 + SCORES (a full-height 4:3 view and the scoreboard) and GRID;
+every cell takes any source. The scoreboard fills its cell, its players in two columns when there
+are more than four (one column in 4:3 + SCORES); in Capture the Flag it shows each player's flags captured. The server menu works with the mouse too (click a line, then its left or right
+half; the wheel; START). Between games the output shows the lobby: who has joined on the right,
+and on the left the match setup and each joined device's keys in turn (LOBBY PAGES sets the
+seconds each). In a party (PARTY on the HOSTING page) a Pi's PLAYER page shows its keys beside
+the player's lines. Keys do the same: 1-8, A, O, M, S into the selected PREVIEW pane (with Shift
+straight onto the output), Tab / left / right select a pane, L the layout. H shows every key on
+the desk; `SERVER_GUIDE.pdf` (`tools/make_key_guide.py --platform server`) is the printed one.
+Between games the output shows the lobby and the results.
+
 **Replays:** R in the server or spectator starts recording the match, R again saves it (about
 3 KB a second) in `~/Videos/Ace Commander/`; closing the window saves one under way.
 `python3 hosts/pi/run.py --replay` plays the newest back (or `--replay FILE`) with every view as

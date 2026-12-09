@@ -849,5 +849,54 @@ check("234: _clip_poly cuts a big triangle to the square",
       max(max(abs(x), abs(y)) for x, y in cockpit._clip_poly([(-9000, -50), (9000, -50), (0, 9000)]))
       <= cockpit.LIM)
 
+# a player behind a rock: no name under them (Brian, 2026-12-08); the spectator shows it
+g, o = rock_game(at=(0, 0, 3000))
+t = target(g, 6000)
+t.kind, t.label = "player", "ANN"
+said = []
+real_text = cockpit.text
+cockpit.text = lambda ctx, s_, *a, **k: said.append(s_)
+try:
+    ctx = Ctx() if "Ctx" in globals() else None
+    class _C:
+        def __getattr__(self, n):
+            return lambda *a, **k: self
+    c = ctx or _C()
+    cockpit._draw_obj(c, g, t)
+    hidden_said = list(said)
+    del said[:]
+    cockpit.NAMES_THROUGH_ROCKS = True
+    cockpit._draw_obj(c, g, t)
+    spect_said = list(said)
+    cockpit.NAMES_THROUGH_ROCKS = False
+    del said[:]
+    o.x = 3000.0
+    cockpit._draw_obj(c, g, t)
+    clear_said = list(said)
+finally:
+    cockpit.text = real_text
+check("names: behind a rock, no name", "ANN" not in hidden_said, hidden_said)
+check("names: the spectator's views show it anyway", "ANN" in spect_said, spect_said)
+check("names: in the clear, the name", "ANN" in clear_said, clear_said)
+
+# the convoy hides what is behind it (Brian, 2026-12-09): far to near, filled, on every device
+g, o = rock_game(at=(0, 0, 3000))
+g.field = []
+g.objs.remove(o)
+near = target(g, 2500)
+far = target(g, 6000)
+near.kind, far.kind, far.label = "convoy", "player", "ANN"
+g.objs[:] = [near, far]             # (the convoy first in the list: drawing must sort)
+seen = []
+real_ds = cockpit.draw_ship
+cockpit.draw_ship = lambda ctx, ob, rgb=None, wm=0, solid=False: (seen.append((ob.kind, solid)), True)[1]
+try:
+    cockpit.SOLID_SHIPS = False     # (as on the badge)
+    cockpit._draw_world(c, g)
+finally:
+    cockpit.draw_ship = real_ds
+check("convoy: drawn after the ship behind it, filled (badge too)",
+      seen[-2:] == [("player", False), ("convoy", True)], seen)
+
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)

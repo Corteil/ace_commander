@@ -129,6 +129,8 @@ def load_game(d, debug=False):
         config.wire_min = WIRE_MIN
         config.rock_wire = 0        # every rock a wireframe, up to 3 filled (build 233)
         config.rock_fills = 3
+        import key_help
+        config.player_keys = key_help.PI_KEYS   # a party's PLAYER page: keys beside it
         for k, v in CONFIG.items():
             setattr(config, k, v)
         spec.loader.exec_module(pkg)
@@ -552,6 +554,10 @@ def main(argv=None):
     ap.add_argument("--spectate", action="store_true",
                     help="the server and spectator: host a game with no ship (setup and lobby, then "
                          "the views), or watch others' games; with --duel and/or --bridge")
+    ap.add_argument("--two-screens", metavar="DISPLAY", nargs="?", const="auto", default=None,
+                    help="with --spectate: the director's desk in this window and the match alone in "
+                         "a second (build 246): DISPLAY the screen it fills (0 the first), 'window', "
+                         "or none: the second screen if there are two, else a window")
     ap.add_argument("--replay", metavar="FILE", nargs="?", const="", default=None,
                     help="play a recorded match (R records in the server or spectator); the newest "
                          "in ~/Videos/Ace Commander without FILE")
@@ -593,7 +599,10 @@ def main(argv=None):
             print("spectator: no badge link (%s): network only" % e, flush=True)
             radio.toggle(0)
             link = radio()
-        server_view.run(link, ace, full=bool(args.full), frames=args.frames)
+        if args.two_screens not in (None, "auto", "window") and not args.two_screens.isdigit():
+            ap.error("--two-screens: a display number, 'window' or nothing")
+        server_view.run(link, ace, full=bool(args.full), frames=args.frames,
+                        two=args.two_screens)
         return
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,
