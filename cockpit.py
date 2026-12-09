@@ -1420,6 +1420,8 @@ def _world(ctx, g):
 SHOW_NAMES = True   # Options > NAMES (build 164): HIDDEN leaves only a flag carrier's *FLAG*
 NAMES_THROUGH_ROCKS = False     # a player behind a field rock: no name (Capture Flag; Brian,
                     # 2026-12-08); the Pi's spectator and server show them anyway (True there)
+NAME_SINK = None    # a list: players' names go there as (label, x, y, rgb), not drawn (the
+                    # Pi's spectator places them clear of other text: build 258)
 SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one hides a farther
                         # one (the objects are drawn far to near); off on the badge (it costs
                         # a fill a ship), on for the Pi's spectator and server (build 188)
@@ -1439,8 +1441,12 @@ def _draw_obj(ctx, g, o):
         label = None                # hidden by a rock: no name to give them away
     if drawn and label and o.z > INEAR and not g.over:      # another player: their name
         z = int(o.z)
-        text(ctx, label, int(o.x) * IFOCAL // z,
-             -(int(o.y) * IFOCAL // z) + o.bp.isize * IFOCAL // z + 8, 10, o.rgb or WHITE)
+        x = int(o.x) * IFOCAL // z
+        y = -(int(o.y) * IFOCAL // z) + o.bp.isize * IFOCAL // z + 8
+        if NAME_SINK is not None:   # (the Pi's spectator places them itself: build 258)
+            NAME_SINK.append((label, x, y, o.rgb or WHITE))
+        else:
+            text(ctx, label, x, y, 10, o.rgb or WHITE)
     if o.beam > 0:
         _enemy_beam(ctx, o)
     elif o.beam_far > 0 and o.beam_way is not None:

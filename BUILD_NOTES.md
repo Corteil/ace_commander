@@ -3374,3 +3374,13 @@ what is now `ace.py` (renamed in build 50).
   two-screen output (and the desk's monitors, `out_style`) the feed starts at `FEED_OUT_TOP` (52,
   under the caption's DIRECTOR line), at size 8 (was 10) every 11, and a line wider than the right
   half shrinks to fit. The spectator's own window is unchanged. Test in test_pi_spectate_view.
+- **Build 258** (2026-12-09, Brian: "the scores text should justify to the left, on the double
+  rows on the auto screen, players names should be small and not clip over other text"):
+  - The players along the bottom, in two rows: in columns, each name from its column's left.
+  - Players' names under their ships on the Pi's spectator / server / desk: `NAME_SIZE` 7 (was
+    10), placed last: `cockpit.NAME_SINK` (None on the badge: drawn there as before) collects
+    them, the views note where their own text went (`_rec_text`, `names_placed` round each
+    pane), and `place_names` puts each name, nearest first, under its ship or moved down / up
+    (`NAME_TRIES`) to clear that text and the other names, or leaves it out if nowhere is clear.
+  - Tests in test_pi_spectate_view (columns from the left; names small, clear, left out).
+    cockpit.py compiled with the badge's mpy-cross; no change on the badge.

@@ -513,7 +513,7 @@ class _BS:
 
 _drawn = []
 _real_text = sv.cockpit.text
-sv.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: _drawn.append((t, x, y, size))
+sv.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: _drawn.append((t, x, y, size, align))
 try:
     for _n, _w, _h in ((8, 1280, 720), (8, 1024, 768), (4, 1280, 720)):
         _v = sv.View.__new__(sv.View)
@@ -523,9 +523,14 @@ try:
         del _drawn[:]
         _v._draw_players(_ctx, _w / 2.0 / _sc, sv.VIEW / 2.0)
         _rows = {}
-        for _t, _x, _y, _size in _drawn:
+        for _t, _x, _y, _size, _al in _drawn:
             _wd = _rp._width(_ctx, _t, _size)
-            _rows.setdefault(round(_y, 1), []).append((_x - _wd / 2.0, _x + _wd / 2.0))
+            _x0 = _x if _al < 0 else _x - _wd / 2.0
+            _rows.setdefault(round(_y, 1), []).append((_x0, _x0 + _wd))
+        if _n > 4:                      # build 258: two rows in columns, from the left
+            _xs = sorted(round(d[1], 1) for d in _drawn if d[4] < 0)
+            check("%d players at %dx%d: both rows from the left, in the same columns"
+                  % (_n, _w, _h), len(_xs) == _n and len(set(_xs)) == (_n + 1) // 2, _xs)
         _bad = [1 for _r in _rows.values() for _a, _b in zip(sorted(_r), sorted(_r)[1:])
                 if _a[1] > _b[0]]
         _edge = all(_a >= -_w / 2.0 / _sc and _b <= _w / 2.0 / _sc
@@ -575,6 +580,32 @@ try:
               and all(d[3] <= sv.FEED_OUT_SIZE for d in _drawn2), (_top, _cap_low, _left))
 finally:
     sv.cockpit.text = _real_text
+
+# build 258 (Brian: "players names should be small and not clip over other text"): names are
+# NAME_SIZE, moved off the pane's text and off each other, left out if nowhere is clear
+_placed = []
+_keep_real = sv._real_text
+sv._real_text = lambda ctx, t, x, y, size, rgb, align=0: _placed.append((t, x, y, size))
+try:
+    _ctx = sv.hd_ctx(pygame.Surface((1280, 720)), 3.0)
+    _hud = [(_ctx, -40, 20, 40, 30)]            # some text where the first name would go
+    _nm = [("CPU DART", 0, 25, (1, 1, 1)), ("CPU BLADE", 0, 25, (1, 1, 1))]   # far, near
+    sv.place_names(_ctx, _nm, 213, 120, _hud)
+    _bx = []
+    for _t, _x, _y, _size in _placed:
+        _wd = _rp._width(_ctx, _t, _size)
+        _bx.append((_x - _wd / 2, _y - _size * 0.6, _x + _wd / 2, _y + _size * 0.6))
+    _hit = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    check("names small, clear of the text and of each other (nearest placed first)",
+          len(_placed) == 2 and all(d[3] == sv.NAME_SIZE < 10 for d in _placed)
+          and not any(_hit(b, (-40, 20, 40, 30)) for b in _bx) and not _hit(_bx[0], _bx[1])
+          and _placed[0][0] == "CPU BLADE", _placed)
+    del _placed[:]
+    _wall = [(_ctx, -300, -200, 300, 200)]      # text everywhere: the name is left out
+    sv.place_names(_ctx, [("CPU ACE", 0, 0, (1, 1, 1))], 213, 120, _wall)
+    check("a name with nowhere clear is left out", not _placed, _placed)
+finally:
+    sv._real_text = _keep_real
 
 if fails:
     print("FAILED: %d" % len(fails))
