@@ -2816,6 +2816,11 @@ class Duel:
         return (("DESTROYED", 24, ck.RED), (who, 13, self._rgb(by) if by < MAX_SLOTS else ck.WHITE),
                 when, last)
 
+    def f_leaves(self):
+        """True while the screen says "F: leave game" with the ship still flying (a round's
+        result, or disqualified): F (cancel) then leaves for the lobby (build 251)."""
+        return bool(self.flying and ((self.result and self.result_t > 0) or self.slot in self.dq))
+
     def _result_lines(self, ck):
         """A round's end screen, said as it happens ("WIN", "WINS"; build 215), with our own
         tallies and nemesis (build 217). After the last round: GAME OVER; a one-round game just

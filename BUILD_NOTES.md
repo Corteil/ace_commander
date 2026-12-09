@@ -3336,3 +3336,9 @@ what is now `ace.py` (renamed in build 50).
   Every view with AUTO uses it: the one-screen spectator and server, and the desk's AUTO.
   Tests: test_pi_spectate_view.py (a fight 8000 off, a quiet game tours, a missile; they fail
   on the old director).
+- **Build 251** (2026-12-09, Brian: "in between rounds F not returning to lobby"): a round's
+  result screen says "F: leave game", but the ship is still flying (held), where F is speed up,
+  so nothing happened; and destroyed, F went to the title. Now `Duel.f_leaves()` (a round's
+  result showing, or disqualified) lets F (cancel; Esc on a keyboard) leave for the lobby
+  (`ace._to_lobby`, END to the others), and destroyed in a multiplayer game F goes to the lobby
+  too. In a round F is still speed up. Tests: test_duel.py (both fail on the old code).
