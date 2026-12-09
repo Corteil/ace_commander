@@ -23,13 +23,19 @@ def _drop_stale_source():
     since 0.4.0 is compiled, and the app store's update writes the new files
     over the old folder without deleting anything: 0.3.2's game.py etc. would
     stay, and MicroPython imports x.py before x.mpy, so the old code would run.
-    This file and __init__.py stay source and are never compiled."""
+    This file and __init__.py stay source and are never compiled. PROTOCOL.md (in
+    releases up to 1.0.0) goes too: the badge never reads it (build 252)."""
     import os
     here = __file__.rsplit("/", 1)[0] if "/" in __file__ else "."
     try:
         names = os.listdir(here)
     except OSError:
         return
+    if "PROTOCOL.md" in names:
+        try:
+            os.remove(here + "/PROTOCOL.md")
+        except OSError:
+            pass
     for n in names:
         if n.endswith(".mpy") and n[:-4] + ".py" in names:
             try:

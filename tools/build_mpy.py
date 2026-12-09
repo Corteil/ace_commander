@@ -23,7 +23,11 @@ doesn't touch the repo's files.
   Options > DATA then isn't offered, and content.py falls back to Elite's if
   options.json still asks for the game's own.
 - Only what a release holds goes in (git ls-files less .gitattributes'
-  export-ignore), less README.md and LICENSE. Elite's files only with --elite, and never in a release.
+  export-ignore), less LICENSE and the .md documents (README.md, PROTOCOL.md: 47 KB
+  the badge never reads; build 252).
+- Compiled with -O3 (build 252): no line numbers in the .mpy files, about 6% smaller
+  (307 to 288 KB for 1.0.0). A crash then names the function but not the line; --lines
+  keeps them, for a badge being debugged. The game has no asserts, so it runs the same. Elite's files only with --elite, and never in a release.
 - MicroPython imports x.py before x.mpy when both are there, so --copy also
   removes from the badge the .py of every module it copies as .mpy. To go
   back to source, copy the .py files again (deploy.bat) and the .mpy ones are
@@ -94,7 +98,7 @@ def build(args):
     out = os.path.abspath(args.out)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    files = release_files()
+    files = [f for f in release_files() if not f.endswith(".md")]     # (build 252)
     if args.elite_only:
         args.elite = True
         files = [f for f in files if f not in OWN_CONTENT]
@@ -114,7 +118,8 @@ def build(args):
             os.makedirs(os.path.join(out, os.path.dirname(f)), exist_ok=True)
         if f.endswith(".py") and os.path.basename(f) not in KEEP_SOURCE:
             target = os.path.join(out, f[:-3] + ".mpy")
-            r = subprocess.run(cmd + ["-march=xtensawin", "-o", target, path],
+            opt = [] if getattr(args, "lines", False) else ["-O3"]  # (no line numbers: build 252)
+            r = subprocess.run(cmd + ["-march=xtensawin"] + opt + ["-o", target, path],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 sys.exit("compiling %s failed:\n%s%s" % (f, r.stdout, r.stderr))
@@ -168,6 +173,8 @@ def main():
     p.add_argument("--elite-only", action="store_true",
                    help="Elite's files and not the game's own content (implies --elite)")
     p.add_argument("--mpy-cross", help="the badge's mpy-cross")
+    p.add_argument("--lines", action="store_true",
+                   help="keep line numbers (no -O3): a crash names its line, about 6%% bigger")
     p.add_argument("--any-compiler", action="store_true",
                    help="allow an mpy-cross that isn't the badge's version (size check only)")
     p.add_argument("--copy", metavar="PORT",

@@ -3342,3 +3342,13 @@ what is now `ace.py` (renamed in build 50).
   result showing, or disqualified) lets F (cancel; Esc on a keyboard) leave for the lobby
   (`ace._to_lobby`, END to the others), and destroyed in a multiplayer game F goes to the lobby
   too. In a round F is still speed up. Tests: test_duel.py (both fail on the old code).
+- **Build 252** (2026-12-09, Brian: "is there any way for the smaller payload", "do 1 and 2"):
+  the badge app 366 KB -> 300 KB, its store tarball 400 KB -> 330 KB (1.0.0's files).
+  - No documents on the badge: `build_mpy` leaves out every .md (PROTOCOL.md, 20 KB) as well
+    as README.md; `make_release` puts LICENSE and a short README (pointing to main) on the
+    release branch instead of the full one (26 KB). The Pi zip keeps both. `app.py` deletes an
+    old PROTOCOL.md (the store's update writes over the folder without deleting).
+  - `-O3`: no line numbers in the .mpy files (307 -> 288 KB of code). A crash names the
+    function, not the line; `build_mpy.py --lines` keeps them for a badge being debugged.
+    The game has no asserts. Checked: a build has no .md, game.mpy 36.8 KB against 40.0 KB
+    with --lines. Not yet loaded on a badge.
