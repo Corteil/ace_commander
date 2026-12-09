@@ -374,6 +374,26 @@ for _ in range(int(spectate_panes.DIR_MAX / DT) + 2):
     d.step(M.s, DT)
 check("director: never more than DIR_MAX on one player, then OVERALL", d.target == "overall"
       and 0 in d.rest)
+# build 250 (Brian, 2026-12-09: a duel, shooting, "focus was not changing"): a fight at laser
+# range counts, a missile after someone is followed, and a quiet game tours the players
+d = spectate_panes.Director()
+d.held = 99
+ben.dpos = (0.0, 0.0, 8000.0)
+check("director: firing at someone 8000 off (a duel's range): the shooter",
+      d.step(M.s, DT) == 0 and d.why == "FIGHT", (d.target, d.why))
+M.s.roster[0].flags &= ~netplay.FIRING
+d = spectate_panes.Director()
+seen = set()
+for _ in range(int(spectate_panes.DIR_MAX * 9 / DT)):
+    seen.add(d.step(M.s, DT))
+check("director: a quiet game tours the players, OVERALL between",
+      "overall" in seen and len(seen - {"overall"}) >= 3, seen)
+d = spectate_panes.Director()
+d.held = 99
+M.s.shots[(0, 1)] = spectate.Shot(0, 1, ("p", 2), (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+check("director: a missile after CAT: follow CAT", d.step(M.s, DT) == 2 and d.why == "MISSILE",
+      (d.target, d.why))
+M.s.shots.clear()
 M.s.roster[0].flags &= ~netplay.FIRING
 v.key(pygame.K_2)
 check("keys: 2 follows BEN and turns the director off", not v.director.on and v.main == "follow"

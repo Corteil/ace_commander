@@ -3325,3 +3325,14 @@ what is now `ace.py` (renamed in build 50).
   `draw_ship` fills round those. The lines are still drawn. Every device (the convoy's fill on
   the badges too). Tests: test_pi_fill.py (every ship's fill corners on two body edges; a Krait
   from above fills only its body).
+- **Build 250** (2026-12-09, Brian, a duel on the server, shooting at each other: "auto on the
+  server is not working, focus was not changing"): the director only counted a fight within
+  3000 (`FIGHT_NEAR`), but lasers reach `game.LASER_RANGE` (14000), so a duel's shooting never
+  counted and AUTO stayed on OVERALL. Now (`spectate_panes.Director`):
+  - `FIGHT_NEAR = game.LASER_RANGE`: firing at someone a laser reaches is a FIGHT.
+  - A missile after a player (`spec.shots`): follow that player (MISSILE).
+  - Nothing happening: after DIR_MAX of OVERALL, the next live player in turn for DIR_MAX, then
+    OVERALL again (TOUR), so AUTO never sits on one view.
+  Every view with AUTO uses it: the one-screen spectator and server, and the desk's AUTO.
+  Tests: test_pi_spectate_view.py (a fight 8000 off, a quiet game tours, a missile; they fail
+  on the old director).

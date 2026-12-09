@@ -31,7 +31,8 @@ ARROW = 7.0                 # a ship's arrow, game pixels
 DIR_MIN = 3.0               # a shot is held at least this long (no flicker)
 DIR_MAX = 10.0              # and a player at most this long
 KILL_HOLD = 3.0             # a kill: follow the victim this long
-FIGHT_NEAR = 3000.0         # firing at someone this close: worth watching
+FIGHT_NEAR = spectate.game.LASER_RANGE    # firing at someone a laser reaches: worth watching (build 250:
+                                # 3000 missed most duels' shooting, so AUTO stayed on OVERALL)
 ATTACK_HOLD = 3.0           # the convoy or station hurt within this: worth watching
 REST_AFTER = 5.0            # a player shown DIR_MAX isn't picked again for this long
 SCORE_CHAR_W = 0.62          # a capital's width in DejaVu Sans, times its size (fitting the board)
@@ -371,9 +372,11 @@ class Director:
     """Picks what the main view shows (Brian: automatic, a key turns it off):
     - a kill: FOLLOW the victim for KILL_HOLD;
     - a flag carrier;
-    - whoever is firing at someone near;
+    - a player with a missile after them (build 250);
+    - whoever is firing at someone a laser reaches;
     - the convoy or station under attack: OVERALL;
-    - otherwise OVERALL.
+    - otherwise OVERALL, and after DIR_MAX of it the next player in turn (TOUR, build 250:
+      Brian, 2026-12-09, "focus was not changing").
     A shot is held DIR_MIN at least, a player DIR_MAX at most (then OVERALL, and that
     player rests REST_AFTER)."""
 
@@ -387,6 +390,8 @@ class Director:
         self.hp = None
         self.hurt_t = 99.0          # seconds since the convoy or station was last hurt
         self.rest = {}              # slot -> seconds it rests
+        self.tour = None            # the player shown while nothing happens (TOUR)
+        self.toured = -1            # the last one toured: the next is after it
 
     def step(self, spec, dt):
         self.held += dt
@@ -418,8 +423,22 @@ class Director:
                 self._cut(want, why)
         elif want != OVERALL and self.held >= DIR_MAX:
             self.rest[want] = REST_AFTER
+            self.tour = None
             self._cut(OVERALL, "ENOUGH OF " + spec._name(want))
+        elif want == OVERALL and not why and self.held >= DIR_MAX:
+            nxt = self.next_tour(spec)          # quiet: someone else for a while
+            if nxt is not None:
+                self.tour = self.toured = nxt
+                self._cut(nxt, "TOUR")
         return self.target
+
+    def next_tour(self, spec):
+        """The next live player after the last one toured (round the slots), or None."""
+        slots = sorted(p.slot for p in _live(spec) if p.slot in spec.roster)
+        if not slots:
+            return None
+        later = [s for s in slots if s > self.toured]
+        return (later or slots)[0]
 
     def _cut(self, target, why):
         self.target = target
@@ -434,11 +453,18 @@ class Director:
             for s in spec.carrier:
                 if s in spec.roster and s not in self.rest:
                     return s, "FLAG"
+        for sh in getattr(spec, "shots", {}).values():     # a missile after a player
+            k, slot = sh.target
+            if k == "p" and slot in spec.roster and slot not in self.rest:
+                return slot, "MISSILE"
         shooter = self.fighter(spec)
         if shooter is not None:
             return shooter, "FIGHT"
         if duel.GUARDED[spec.mode] and self.hurt_t < ATTACK_HOLD:
             return OVERALL, "UNDER ATTACK"
+        if self.tour is not None and self.tour in spec.roster and self.tour not in self.rest:
+            return self.tour, "TOUR"
+        self.tour = None
         return OVERALL, ""
 
     def fighter(self, spec):
