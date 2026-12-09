@@ -106,6 +106,7 @@ GUIDE = (
     ("D", "the director on / off (it drives AUTO)"),
     ("V", "every player view: 1st person / 3rd person"),
     ("N", "players' names on / off (views and map)"),
+    ("T", "ship fill: black / dim (the ship's own colour)"),
     ("B", "STRIP's small cells: right / left / both sides"),
     ("R", "record the match (again: stop and save)"),
     ("F10", "the output: full screen on the next display / a window"),
@@ -541,7 +542,7 @@ class Desk(sv.View):
             super().key(pygame.K_a)         # (the one-screen view's A: the director)
         elif k == pygame.K_F10:
             self.out.next_display()
-        elif k in (pygame.K_v, pygame.K_r, pygame.K_n):
+        elif k in (pygame.K_v, pygame.K_r, pygame.K_n, pygame.K_t):
             super().key(k)
         return True
 

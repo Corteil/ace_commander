@@ -3282,3 +3282,22 @@ what is now `ace.py` (renamed in build 50).
      first (the inset), and a shot's later panes are filled before drawing, so the inset is
      solid.
 
+
+- **Build 247** (2026-12-09, Brian: "a lighter shade of the wireframe line to be filled in ... for
+  all modes on the pi builds including the servers", "make it a switchable option"):
+  **SHIP FILL: BLACK / DIM** on the Pi.
+  - `cockpit.FILL_TINT` (0: the hiding fill is black, as on every device before; else the share of
+    the ship's own colour, `FILL_DIM` 0.25). `_fill_hull` / `_fill_pts` / `_draw_cut` and
+    `draw_ship` pass the ship's colour; `_fill_rgb` picks the fill's. The same polygon, drawn
+    once, in another colour: no alpha (the Pi's Ctx draws alpha on a full-screen layer, slow). The
+    badges and the Tufty never set it, so they are unchanged. A hit ship's fill is dim red.
+  - `hosts/pi/fill_pref.py`: kept in pi.json (merged, so the layout / full screen / HD
+    settings stay). The game: OPTIONS > DISPLAY > SHIP FILL (`Host.toggle_fill`); the server,
+    spectator, desk and replays read it when they start and **T** switches it (keys guide on the
+    desk); `run.py --fill black|dim` sets it from a shortcut (kept too).
+  - It colours the fills each mode already makes: the spectator, server and desk have
+    `SOLID_SHIPS` on, so every ship and big rock; the game flying keeps its own rules (a ship's
+    hidden parts, the convoy, up to 3 rocks), so DIM shows there only where something is filled.
+  - Cost: a 24-ship solid frame drawn with the Pi's pygame Ctx at 1280 x 720: 1.4 - 1.5 ms black,
+    1.3 - 1.5 ms dim (noise) on this computer, not a Pi. Not tried on a Pi 5 by eye, nor with
+    the real second monitor. Tests: `test_pi_fill.py`; `test_pi_elite.py` expects "fill" in pi.json.

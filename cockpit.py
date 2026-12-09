@@ -415,7 +415,7 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
             # blacking out costs about 2 ms: only a part nearer than the middle
             # can hide another, and some only when seen side-on
             if d < z and (hides == 1 or (hides == 2 and side_on)):
-                _fill_hull(ctx, vs)
+                _fill_hull(ctx, vs, col)
             ctx.rgb(*col)
             ctx.begin_path()
             for e in es:
@@ -432,7 +432,7 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         _draw_cut(ctx, bp, col, solid)
         return True
     if solid:
-        _fill_hull(ctx, range(len(bp.verts)))
+        _fill_hull(ctx, range(len(bp.verts)), col)
     ctx.rgb(*col)
     ctx.begin_path()
     if careful:
@@ -539,7 +539,7 @@ def _draw_cut(ctx, bp, col, solid):
                 else:
                     _cut(b, a)
                 pts.append((_CX[0], _CY[0]))
-        _fill_pts(ctx, pts)
+        _fill_pts(ctx, pts, col)
     ctx.rgb(*col)
     ctx.begin_path()
     for a, b, f1, f2 in edges:
@@ -557,9 +557,21 @@ def _draw_cut(ctx, bp, col, solid):
     ctx.stroke()
 
 
-def _fill_hull(ctx, idx):
-    """Fill black the outline round the projected vertices numbered in idx
-    (the smallest convex shape holding them all), if none is behind the viewer."""
+FILL_TINT = 0.0     # what a ship's hiding fill is: 0 black (the badges, and the Pi's BLACK), else the
+                    # share of the ship's own colour (the Pi's DIM: OPTIONS > DISPLAY > SHIP FILL, 0.25)
+FILL_DIM = 0.25
+
+
+def _fill_rgb(col):
+    t = FILL_TINT
+    if t <= 0 or col is None:
+        return 0, 0, 0
+    return col[0] * t, col[1] * t, col[2] * t
+
+
+def _fill_hull(ctx, idx, col=None):
+    """Fill the outline (black, or FILL_TINT of col) round the projected vertices numbered in
+    idx (the smallest convex shape holding them all), if none is behind the viewer."""
     px = _PX
     py = _PY
     pts = []
@@ -567,12 +579,12 @@ def _fill_hull(ctx, idx):
         if not _OK[i]:
             return
         pts.append((px[i], py[i]))
-    _fill_pts(ctx, pts)
+    _fill_pts(ctx, pts, col)
 
 
-def _fill_pts(ctx, pts):
-    """Fill black the smallest convex shape round the screen points pts (a list, sorted
-    here); nothing if fewer than three (a rock cut to almost nothing, build 230)."""
+def _fill_pts(ctx, pts, col=None):
+    """Fill (black, or FILL_TINT of col) the smallest convex shape round the screen points pts
+    (a list, sorted here); nothing if fewer than three (a rock cut to almost nothing, build 230)."""
     if len(pts) < 3:
         return
     pts.sort()
@@ -597,7 +609,7 @@ def _fill_pts(ctx, pts):
             if len(hull) < 3:
                 return
             break
-    ctx.rgb(0, 0, 0)
+    ctx.rgb(*_fill_rgb(col))
     ctx.begin_path()
     ctx.move_to(*hull[-1])
     for p in hull:

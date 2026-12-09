@@ -43,6 +43,7 @@ from controls_pi import Feed        # noqa: E402
 from keys_pi import Keys            # noqa: E402
 from pad_pi import Pads             # noqa: E402
 import dash_pi                      # noqa: E402
+import fill_pref                    # noqa: E402
 from layout_pi import PiLayout      # noqa: E402
 
 BACKGROUND = (24, 24, 30)           # round the screen, like the badge's case
@@ -155,7 +156,7 @@ class Host:
     screen. The window can be any size: everything scales to fit."""
 
     def __init__(self, scale=2, full=None, save_dir=None, debug=False, log_keys=False, layout=None,
-                 sound=False, duel=None, wide=False, pad="auto", bridge=None, hd=False):
+                 sound=False, duel=None, wide=False, pad="auto", bridge=None, hd=False, fill_dim=None):
         pygame.init()
         # --wide: in the Elite layout the badge's whole-frame screens (docked, the title,
         # the in-flight screens) are fitted to the window (fit_pygame): its width used,
@@ -177,6 +178,7 @@ class Host:
         # HD (build 202: OPTIONS > DISPLAY > HD, kept in pi.json); --hd turns it on for one run
         self.hd_pref = bool(prefs.get("hd", False))
         self.hd = hd or self.hd_pref
+        fill_pref.apply(self.ck, fill_dim if fill_dim is not None else prefs.get("fill") == "dim")
         self.full = prefs.get("full", False) if full is None else full
         self.layout = layout or prefs.get("layout") or ("elite" if self.full else "badge")
         self.win_scale = scale
@@ -228,7 +230,8 @@ class Host:
     def _save_prefs(self):
         try:
             with open(os.path.join(self.data, "pi.json"), "w") as f:
-                json.dump({"layout": self.layout, "full": self.full, "hd": self.hd_pref}, f)
+                json.dump({"layout": self.layout, "full": self.full, "hd": self.hd_pref,
+                           "fill": "dim" if fill_pref.is_on(self.ck) else "black"}, f)
         except OSError:
             pass
 
@@ -304,13 +307,19 @@ class Host:
         self._save_prefs()
         self._fit()
 
+    def toggle_fill(self):
+        """OPTIONS > DISPLAY > SHIP FILL (build 247): ships hide what is behind them with a
+        black or a dim fill of their own colour."""
+        fill_pref.toggle(self.ck, self.data)
+
     def option_lines(self):
         """This host's own OPTIONS lines, on its DISPLAY page (the game asks through
         platform_pi.Platform.settings): (label, change) pairs. F10 and F11 do the
         same as the first two."""
         return (("LAYOUT: " + ("ELITE" if self.layout == "elite" else "BADGE"), self.toggle_layout),
                 ("FULL SCREEN: " + ("ON" if self.full else "OFF"), self.toggle_full),
-                ("HD: " + ("ON" if self.hd else "OFF"), self.toggle_hd))
+                ("HD: " + ("ON" if self.hd else "OFF"), self.toggle_hd),
+                (fill_pref.label(self.ck), self.toggle_fill))
 
     @staticmethod
     def _round_mask(size):
@@ -548,6 +557,9 @@ def main(argv=None):
     ap.add_argument("--hd", action="store_true",
                     help="HD drawing: thin anti-aliased lines and fine dots at the screen's own "
                          "pixels (the game, the server and the spectator)")
+    ap.add_argument("--fill", choices=("black", "dim"), default=None,
+                    help="what ships hide what is behind them with: black, or a dim fill of their "
+                         "own colour (kept; also OPTIONS > DISPLAY > SHIP FILL and T in the views)")
     ap.add_argument("--players", type=int, default=None, metavar="N",
                     help="players a multiplayer game takes (default 8, as the badges); for tests "
                          "with fakes.py: every computer in the game must use the same N")
@@ -565,6 +577,8 @@ def main(argv=None):
                     help="with --replay: make a video of it (OUT, default the replay's name .mp4), "
                          "with no window; needs ffmpeg")
     args = ap.parse_args(argv)
+    if args.fill:
+        fill_pref.update(fill=args.fill)
     if args.players:
         CONFIG["max_players"] = args.players    # (set before the game is imported)
     if args.replay is not None:     # build 207: a recorded match
@@ -572,6 +586,7 @@ def main(argv=None):
         import replay
         import spectate_view
         spectate_view.HD = args.hd
+        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.is_dim())
         path = args.replay or replay.newest()
         if not path:
             ap.error("no replays yet: R records one in the server or spectator")
@@ -591,6 +606,7 @@ def main(argv=None):
         import server_view          # build 184: the spectator hosts (setup + lobby first)
         import spectate_view
         spectate_view.HD = args.hd
+        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.is_dim())
         try:
             link = radio()
         except Exception as e:      # no link badge plugged in: the network only, if it was on
@@ -606,7 +622,8 @@ def main(argv=None):
         return
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,
-         pad=args.pad, bridge=args.bridge, hd=args.hd).run(args.frames)
+         pad=args.pad, bridge=args.bridge, hd=args.hd,
+         fill_dim=True if args.fill == "dim" else (False if args.fill == "black" else None)).run(args.frames)
 
 
 if __name__ == "__main__":
