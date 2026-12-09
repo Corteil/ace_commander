@@ -108,6 +108,34 @@ assert fit_core.is_banner_op(("text", "FLYING", (0, -100), 12, "center", "middle
 assert not fit_core.is_banner_op(("text", "X", (0, -100), 12, "center", "middle", (255, 255, 255), 255))
 a.mode = "menu"
 print("a banner over the top, the layout the same without it: ok")
+# a party's PLAYER page: the keys left, the player's lines right (Brian, 2026-12-08)
+
+
+class PartyDuel:
+    party_on, party_game = True, True
+
+    def host_party(self):
+        return False
+
+
+assert cfg.player_keys and cfg.player_keys[0][0] == "KEYBOARD"
+keep_duel, a.duel, a.mode = a.duel, PartyDuel(), "player"
+W, H = h.window.get_size()
+
+
+def lit_cols():
+    h._paint(a.draw)
+    return [x for x in range(0, W, 4)
+            if any(h.window.get_at((x, y))[:3] != (0, 0, 0) for y in range(60, H - 80, 3))]
+
+
+cols = lit_cols()
+assert min(cols) < W * 0.1 and max(cols) > W * 0.8, ("two columns in a party", min(cols), max(cols))
+PartyDuel.party_on = PartyDuel.party_game = False
+cols = lit_cols()
+assert min(cols) > W * 0.2, ("no party: the lines in the middle, no keys", min(cols))
+a.duel, a.mode = keep_duel, "menu"
+print("a party's PLAYER page: keys left, player right; not in a party: as before: ok")
 # F10: the badge layout, the game's wide pages off
 key(h, pygame.K_F10)
 assert h.layout == "badge" and cfg.wide == 0

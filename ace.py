@@ -346,6 +346,9 @@ def _level_axes(z, across=0, psign=1.0, rsign=1.0):
     return e1, e2
 
 
+ESC_LOBBY = "ESC AGAIN: LOBBY"  # multiplayer in flight: a second Esc while this shows leaves
+ESC_AGAIN = 2.0                 # seconds it shows
+
 class AceCommander(PLATFORM.App):
     def __init__(self, host=None):
         """host: the app object the badge's scheduler knows, when this one is
@@ -1287,10 +1290,20 @@ class AceCommander(PLATFORM.App):
     def _mp_named(self, name):
         self.mp_name = name
 
+    def _party(self):
+        """A party game: ours (hosting with PARTY) or the host's we are joining."""
+        d = self.duel
+        return d is not None and bool(d.party_on or d.party_game or d.host_party())
+
     def _draw_player(self, ctx):
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
         text = cockpit.text
-        text(ctx, "PLAYER", 0, -80, 17, cockpit.WHITE)
+        keys = config.player_keys if config.wide and self._party() else None
+        cx = 0                      # the player's lines' middle
+        if keys:                    # a party on a wide host (the Pi; Brian, 2026-12-08): the
+            cx = 58                 # keys left, the player's lines right
+            self._draw_player_keys(ctx, keys)
+        text(ctx, "PLAYER", cx, -80, 17, cockpit.WHITE)
         name, colour, laser = self._mp_details()
         vals = (name, self._mp_ship_title(),
                 cockpit.SHIP_COLOURS[colour][0] if colour < len(cockpit.SHIP_COLOURS) else "?",
@@ -1303,12 +1316,30 @@ class AceCommander(PLATFORM.App):
             s = v if label in ("NAME", "DONE") else "%s: %s" % (label, v)
             if label == "NAME":
                 s = "NAME: " + v
-            text(ctx, ("< %s >" if on else "%s") % s, 0, y, 14 if on else 12,
+            text(ctx, ("< %s >" if on else "%s") % s, cx, y, 14 if on else 12,
                  rgbs[i] if label != "NAME" or on else cockpit.GREY)
             y += 23
-        ctx.rgb(*cockpit.ship_rgb(colour)).rectangle(-40, 62, 30, 4).fill()    # the paint
-        ctx.rgb(*(cockpit.laser_rgb(laser) or cockpit.RED)).rectangle(10, 62, 30, 4).fill()
-        text(ctx, "C: select  F: done", 0, 82, 11, cockpit.GREY)
+        ctx.rgb(*cockpit.ship_rgb(colour)).rectangle(cx - 40, 62, 30, 4).fill()  # the paint
+        ctx.rgb(*(cockpit.laser_rgb(laser) or cockpit.RED)).rectangle(cx + 10, 62, 30, 4).fill()
+        text(ctx, "C: select  F: done", cx, 82, 11, cockpit.GREY)
+
+    def _draw_player_keys(self, ctx, keys):
+        """The left column of a party's PLAYER page: the flight keys, a column for each way
+        to play (config.player_keys)."""
+        text = cockpit.text
+        text(ctx, "KEYS", -62, -80, 17, cockpit.CYAN)
+        acts = [a for a, _ in keys[0][1]]
+        x = -110
+        cols = [("", acts)] + [(h, [k_ for _, k_ in rows]) for h, rows in keys]
+        widths = (32, 50, 36)       # (240-canvas units; the wide host spreads them)
+        for j, (head, lines) in enumerate(cols):
+            y = -54
+            text(ctx, head, x, y, 9, cockpit.WHITE, -1)
+            y += 18
+            for t in lines:
+                text(ctx, t, x, y, 8, cockpit.GREY if j == 0 else cockpit.YELLOW, -1)
+                y += 15
+            x += widths[j] if j < len(widths) else 40
 
     def _link_rows(self):
         """The links a host lets the lobby switch (the Pi: BADGES, NETWORK), as
@@ -2452,6 +2483,18 @@ class AceCommander(PLATFORM.App):
             if rank and not g.over:
                 g.say("RANK: " + rank, 3.0)
 
+    def _to_lobby(self):
+        """Leave the multiplayer game (END to the others) for the lobby: RETURN TO LOBBY, or
+        Esc twice in flight."""
+        self.duel.stop(self.game)
+        self.duel.leave()
+        self.dueling = False
+        self.paused = False
+        self.fsub = None
+        self.d_sel = 0
+        self.d_info = False
+        self.mode = "duel"
+
     def _to_title(self):
         """To the title screen. Nothing is saved: a flight left part-way
         carries on with CONTINUE until the app is closed."""
@@ -2693,7 +2736,13 @@ class AceCommander(PLATFORM.App):
                     and self.cmdr is not None):
                 self._extra(self.cmdr, "bomb", False)     # used up
             if hit("k_ESCAPE"):
-                g.eject()           # Elite's ESCAPE: the escape pod (Esc is still back on menus)
+                if g.net is not None and self.dueling:  # multiplayer: Esc twice, the lobby
+                    if g.msg == ESC_LOBBY and g.msg_t > 0:  # (Brian, 2026-12-09: "the esc to
+                        self._to_lobby()                    # exit to lobby does not work")
+                        return False
+                    g.say(ESC_LOBBY, ESC_AGAIN)
+                else:
+                    g.eject()       # Elite's ESCAPE: the escape pod (Esc is still back on menus)
             for n in range(4):      # the views, on a keyboard (both modes)
                 if hit("k_view%d" % n):
                     g.set_view(n)
@@ -4027,14 +4076,7 @@ class AceCommander(PLATFORM.App):
             self.game.say("GALACTIC HYPERSPACE", 1.5)
             self._resume()
         elif item == "RETURN TO LOBBY":     # leave the game (END to the others), stay in MULTIPLAYER
-            self.duel.stop(self.game)
-            self.duel.leave()
-            self.dueling = False
-            self.paused = False
-            self.fsub = None
-            self.d_sel = 0
-            self.d_info = False
-            self.mode = "duel"
+            self._to_lobby()
         elif item == "QUIT TO TITLE":
             self._to_title()
         elif item == "DEBUG":

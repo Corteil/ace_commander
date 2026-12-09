@@ -3076,3 +3076,209 @@ what is now `ace.py` (renamed in build 50).
      RAID): the lines are named by side (RED SHIP / BLUE SHIP, DEFEND SHIP / RAID SHIP);
      HELLO grows a byte (offset 99, team 1's; 100 bytes; still envelope 0xA5, unreleased).
      The server's lobby shows each player's side's ship; spectators draw them.
+   **Build 246** (2026-12-08, Brian: "add a 2 screen/window mode, also need keys guide and
+   mouse control to drag and drop players on the output screen, line up views to transfer to
+   the output screen, the director's screen previews"):
+   - `run.py --spectate --two-screens [DISPLAY]` (`hosts/pi/desk.py`): the server's window is
+     the director's DESK and a second window the OUTPUT (the match only, no hints). DISPLAY: the
+     screen it fills; none: the second screen if there are two, else a window; `window`. F10
+     moves it to the next display, then back to a window; closing it leaves the desk running.
+     A new shortcut, "AC: Server (2 screens)" (setup_pi.sh); the old one is unchanged.
+   - The desk as a vision mixer: PROGRAM (red, a small copy of the output) and PREVIEW (green,
+     the next shot); SWAP (Space / Enter / the button) swaps them. A shot (`Shot`) is a layout
+     (FULL, 2-UP, QUAD, STRIP, GRID) with a source a pane: AUTO (the director's main view),
+     FOLLOW a player, OVERALL, MAP, SCORES; an empty pane shows the players in order, then map,
+     scores (STRIP: AUTO in the big pane). A row of buttons (layouts, SWAP, DIRECTOR, 1ST / 3RD,
+     REC, KEYS) and live previews of every source (two redrawn a frame, in turn).
+   - Mouse: drag a source onto a PREVIEW pane (lined up) or a PROGRAM pane (straight on air);
+     a pane onto another of the same monitor swaps them; right click empties; click selects a
+     pane, a click on a source fills it; the wheel over PREVIEW changes its layout.
+   - Keys: 1-8 / A / O / M / S into the selected PREVIEW pane (Shift: onto the output), Tab /
+     left / right select, L / up / down layout, C copies PROGRAM to PREVIEW, Backspace empties,
+     D director (A is AUTO here), V, R, F10, F11, E twice (server), H / F1 the keys guide drawn
+     on the desk. The one-screen server and spectator are unchanged.
+   - The server on two screens: the lobby (who has joined) and the final results on the output
+     between games, the countdown on the output, E's prompt on the desk.
+   - `View.draw_source(surf, src, whole)` draws any source into a pane; `_draw_results(surf)`;
+     `spectate_view.loop` hands mouse events to `view.mouse`, WINDOWCLOSE to `window_closed`, and
+     calls `present()` after `draw()`.
+   - `tools/make_key_guide.py --platform server`: the server, watching, replays and the desk
+     (two pages); `make_release.py` puts it in the Pi zip as SERVER_GUIDE.pdf.
+   - Measured on the Pi 5 (desk 1280 x 720 + output 1280 x 720 window, 4 players, HD): 31 frames
+     a second with FULL on air, 20 with GRID (nine 3D panes; the one-screen GRID costs about
+     the same). Tests: `hosts/pi/tests/test_pi_desk.py` (layouts, keys, mouse, SWAP, the server on
+     two screens, a real second window). Not tried with a second monitor: whether SDL on the
+     Pi's Wayland desktop puts the full-screen output on the chosen display is unknown.
+   - Then (Brian: "take should be rename swap", "the text on score on the small tile is
+     too large and is not scaled"): TAKE is SWAP (button, keys guide, `Desk.swap`). SCORES:
+     `spectate_panes.draw_score` scales its text and spacing to fit the pane (`SCORE_CHAR_W`, the
+     feed's width counted too): the text grew by `text_k` on a small tile but the spacing didn't,
+     so the lines overlapped and ran off.
+   - Then (Brian: "mouse should work on the menu and should be an option to show the match
+     setup. also the director view with the two action cells and the below should be an option
+     for the output screen. plus an option to display the controls for the systems connected.
+     the click select should only be on the output cell on the desk not the 2nd screen"; asked:
+     all three one-screen layouts; the setup on the output between games):
+     - A click on a PROGRAM pane on the desk picks it (`Desk.live_sel`): sources and keys go
+       straight onto that output pane until a PREVIEW pane is picked (Tab, arrows, a click,
+       SWAP). The output window takes no mouse (a version that did was tried and dropped).
+     - The server menu with the mouse (`ServerApp.menu_mouse`, one screen and two): a click
+       picks a line, on the picked line a click on its left half steps it back, on its right
+       half on; the wheel over a line changes it; a click on the START line starts; any click
+       puts the final results away. Lines' rects are kept as drawn (`hits`, `start_hit`).
+     - Two screens: a last SETUP line, OUTPUT BETWEEN GAMES: LOBBY / LOBBY + SETUP
+       (`show_setup`): the match setup (`_draw_setup_list`) left of the lobby on the output.
+     - Layouts DIR MAIN, DIR STRIP, DIR GRID (`desk.DIR_LAYOUTS`): the one-screen server's own
+       views drawn whole (`Desk.draw_director`, View.panes with the window and layout swapped;
+       no keys hints: `View.hints`).
+     - CONTROLS (K, a source): each connected kind of device's multiplayer flight controls
+       (`desk.CONTROLS`, from the printed key guides: change both together), the devices from
+       the server's `duel.devices()` (`Desk.devices`; all kinds when unknown); a thumbnail shows
+       only the device names (`CTRL_MIN_PX`). Sources are now 7 x 2.
+   - Then (Brian: "the score view does not need to list the players at the bottom, double
+     click make that cell full screen. output between games = lobby. the key guides should be
+     displayed when the lobby is on, shown in the left column, swapping between game setup,
+     with adjustable delay. also when party mode is selected on the raspberry pi players the
+     player setup screen is two column, left side keys, right side player setup"):
+     - SCORES whole (FULL) no longer has the players' line and feed under it
+       (`View.draw_source`).
+     - A double click on a PREVIEW or PROGRAM pane (`DOUBLE_CLICK` 0.4 s, `Desk.full_toggle`):
+       that shot goes FULL on the pane's source; a double click on it again goes back to the
+       layout and sources it had (`Shot.back`; a layout change forgets it).
+     - The output between games is always the lobby: who has joined on the right; on the left,
+       in turn, the match setup and a page of keys for each kind of device joined (every kind
+       while nobody has), `ServerApp.lobby_pages` / `lobby_page` (from the clock), drawn by
+       `_draw_keys_page` with "n / m". The OUTPUT line became LOBBY PAGES (OUTPUT): EVERY
+       5 / 8 / 10 / 15 / 20 / 30 / 60 S (`LOBBY_EVERY`, default 10).
+     - `hosts/pi/key_help.py`: the controls tables (moved out of desk.py) for CONTROLS, the
+       lobby pages and the Pi's PLAYER page (`PI_KEYS`).
+     - A party's PLAYER page on a wide host with `config.player_keys` (run.py sets the Pi's):
+       KEYS (keyboard and game pad columns) on the left, the player's lines on the right
+       (`ace._party`, `_draw_player_keys`). Otherwise unchanged (the badge, no party).
+     - `fakes.py --device badge|tufty|pi4|zero|pi5`: what the fakes say they are (Brian:
+       "set the computer pilots as rp and only 7": now 7 as Pi 5s).
+   - Then (Brian: "the x/2 should be in the bottom right corner of the column, option to turn
+     off names, and when in capture the flag, the players name should be hidden when behind a
+     rock when a player is hidden by the rock from the view of another player", then
+     "spectator can display the name"):
+     - The lobby pages' "n / m" in the bottom right of the left column (the setup's lines leave
+       room for it).
+     - N (server, spectator, desk; a NAMES button on the desk): names under the ships and on
+       the map off / on (`View.set_names`, `cockpit.SHOW_NAMES`; a flag carrier's *FLAG* stays).
+     - In the game, a player behind a field rock has no name under them (`cockpit._draw_obj`,
+       `Game.hidden`, the missile lock's test: a line to their middle through a rock's
+       sphere); `cockpit.NAMES_THROUGH_ROCKS`, set by the spectator, keeps them on the
+       server's and spectator's views. No rocks on the badge or Tufty (build 235), so this is
+       the Pi, the CardputerZero and computers. tests/test_field.py checks it.
+     - The output's MATCH SETUP leaves out PARTY (Brian: "party mode should not be displayed
+       on the output screen").
+   - Then (Brian: "yes" to other players' lasers on players' screens; "on the director's
+     screen the button should follow the screen with focus, also the button names should fit
+     the buttons, player views should always be a 4:3 screen"):
+     - The game: another player firing at someone else (not at you) is drawn too: from their
+       gun (or the side they fire from) to the ship it is aimed at within FAR_BEAM_CONE, else
+       FAR_BEAM_LEN on, in their colour, cut at NEAR (`duel._beam_at_me(..., player=True)` sets
+       `Obj.beam_far` / `beam_way` / `beam_view`; `cockpit._far_beam`). Players only, not the
+       host's pirates. Every device needs this build to show it; no packet change.
+     - The desk: `Desk.focus()` (PROGRAM while one of its panes is picked, else PREVIEW): the
+       layout buttons, L and up / down change that monitor's layout; the lit layout is its
+       own, in its colour, and its frame is thicker. The wheel over either monitor changes it.
+     - Button labels sized to fit (`desk.fit_size`, `BUTTON_CHAR_W`).
+     - A player's view is 4:3 in any pane, the output included (`spectate_view.fit43`, black
+       bars), in `View.draw_source` and `_draw_pane` (the one-screen layouts too).
+   - Then (Brian: "yes" to other players' missiles on players' screens): a missile at
+     someone else (another player, or a guest's at the host's ships) is shown as a harmless
+     copy (`duel._watch_missile`: Obj.ghost, homing on the target's ship as the game's own
+     ghosts do, `Duel.watched`), removed with a burst when the target's game says GONE (the
+     GONE packet already went to everyone). No packet change; every device needs this build.
+     tests/test_multiplayer.py: C sees A's missile at B, it goes on GONE, C unharmed.
+   - Then (Brian: "make other players hits silent. add the 9 cell layout, there should
+     always be 4:3 box as a minimum, if the box is larger fill it. on small strip boxes the star
+     field should scale and not overwhelm the box"; asked: the one-screen GRID 3 x 3):
+     - Others' missile copies explode silently (`Obj.silent`, set by `_watch_missile`; their
+       lasers made no sound already).
+     - `fit43`: a pane taller than 4:3 gets the 4:3 middle; a wider one is filled.
+     - Stars and stardust thinned by the pane's height (`STAR_FULL_H` 480 px: every one at or
+       above, every n-th below), so small boxes aren't all stars.
+     - The one-screen GRID (and the desk's DIR GRID) is nine cells, 3 x 3: the players, then MAP
+       and OVERALL while there is room, SCORES always the last cell (`View.panes`; GRID_W gone;
+       `_draw_pane` draws OVERALL).
+   - Then (Brian: "I should be able to drag objects on all cells and screens"): the DIR
+     layouts have real cells (`dir_n`, `layout_rects`, `Shot.source`: the one-screen views'
+     shapes and defaults, following the number of players, `desk.players_n` set in
+     `Desk.step`), so every cell on either monitor takes a drop, swaps, empties, double
+     clicks. DIR STRIP's big cell keeps the scores over its right side (`_strip_scores`).
+     `draw_director` is gone. The output window still takes no mouse (Brian's earlier rule).
+   - Then (Brian: "option to choose where the small cells are located, 4 cells main middle 4
+     cells", "two main cells, two rows of four below. the number of displayed cells change with
+     the number of players", "left side full 4:3 and right players kills and flag captures",
+     "drop the controls(k) from the desktop"):
+     - STRIP has a small cell per player (`layout_n`, `players_n`), placed by `Shot.side`
+       (SIDES: RIGHT, LEFT, BOTH SIDES: half each side, the main in the middle; `_strip`), for
+       DIR STRIP too; the CELLS button and B step the focused shot's.
+     - 2 + CELLS: two big cells (AUTO, OVERALL by default) over rows of four small ones, a
+       player each (one row for up to four players); rows ROW_H of the height. MAX_PANES 10.
+     - 4:3 + SCORES: a full-height 4:3 cell (AUTO) and SCORES in the rest.
+     - The scoreboard in Capture the Flag: FLAGS n on each player's line (this round's
+       captures, from the spectator's tally).
+     - CONTROLS left the desk (source, K, its drawing); `key_help.py` stays for the lobby's key
+       pages and the Pi's party PLAYER page.
+     - The buttons in two rows (the layouts and CELLS, then the rest), so the names stay
+       readable.
+   - Then (Brian: "when there is an odd number of players, add a blank cell, in quads, 2 +
+     cells, grid all cells. the swap button to the center of the row"): STRIP and DIR STRIP
+     round the small cells up to even (`even`: as many each side on BOTH SIDES), 2 + CELLS
+     to whole rows of four, DIR GRID always all nine cells; the spare ones are BLANK cells
+     (`desk.BLANK`, drawn empty, take a drop like any cell). SWAP sits in the middle of the
+     second button row, the other buttons either side.
+   - Then (Brian: "the cell text is clipping the edge of the cells, smaller text"): small
+     cells' labels go through `spectate_view.corner` (fitted to the cell's width, kept 3-5
+     canvas units off its edges, whatever `text_k`), TEXT_MIN 1.1 -> 0.9, and the big
+     caption (FOLLOWING / OVERALL with the mode line) only on a cell that needs no text_k.
+   - Then (Brian: "the score table two columns for more than 4 players and have the text fill
+     the space available, remove the dir views"): `draw_score` takes `score_lines(spec,
+     parts=True)` (head, players, rest), puts the players in two columns over
+     SCORE_COLS_OVER (4), and scales the board to fill its cell (up to SCORE_K_MAX times;
+     feed lines shrink on their own so a long one doesn't hold the board down). This is the
+     one-screen server's scores pane too. DIR MAIN / STRIP / GRID are gone from the desk
+     (`dir_n`, `DIR_LAYOUTS`, the STRIP scores overlay); the one-screen server keeps its own
+     MAIN / STRIP / GRID.
+     4:3 + SCORES keeps its scoreboard in one column (Brian: "the 4:3 + scores is single
+     column"; `draw_score(cols=1)` through `Desk.score_cols`).
+   - Then (Brian: "the convoy ship should block the view of ships, objects behind it"): the
+     convoy (kind "convoy") is drawn solid (filled black under its lines) on every device, the
+     badges included, and when there is one the objects are drawn far to near
+     (`cockpit._draw_world`, sorted by `_far`), so it hides ships, names, lasers and marks
+     behind it; also in the spectator and server views. Costs on the badge: one sort of
+     the objects and the convoy's fill a frame, convoy modes only; not measured.
+   - Then (Brian: "the count down text should be large across all screens, the esc to exit to
+     lobby does not work"):
+     - COUNT_SIZE 72 -> 140, GO_SIZE 52 -> 100 (badge, Tufty, Pi, CardputerZero), and the
+       server's output draws its countdown at COUNT_SIZE too (was 48), with a shadow.
+     - Esc in a multiplayer flight was the escape pod, which multiplayer turns off (build 232),
+       so it did nothing though the Pi's guide said it leaves. Now the first Esc says ESC
+       AGAIN: LOBBY (2 s, `ace.ESC_LOBBY` / `ESC_AGAIN`), a second leaves for the lobby as the
+       menu's RETURN TO LOBBY (`AceCommander._to_lobby`). Not on a screen (Esc is back there).
+       Not tried on the badge.
+   - Then (Brian: "on the second window/screen remove the game type and place the game timer
+     in the top right hand corner and should stop at the game end. the follow text should be
+     central at the top"): the desk's views have `View.out_style` (True in `Desk`):
+     FOLLOWING / COCKPIT / OVERALL centred at the top, DIRECTOR under it, no game type (nor
+     the feed's WATCHING ...: MODE line; the feed starts under the clock). The output gets the
+     round's clock top right, once whatever the layout (`View.clock_text`: time left with a
+     limit, HOLD for the convoy and station, else the time so far; held at its value once
+     the round is over). The one-screen server and spectator are unchanged.
+   - Then (Brian: "destroyed text only needs to be on screen for 1 second"): the spectator's
+     and server's views (output, desk, one screen) show DESTROYED for DESTROYED_SHOW (1 s)
+     after a player dies (`spectate.Seen.dead_t`, counted in `Spectator.step`;
+     `spectate_view.destroyed`); OUT (no lives left) stays. The players' own screens and
+     the kill messages are unchanged.
+   - Then (Brian: "add picture in picture", "it should be floating"): layout PIP (after FULL):
+     the whole shot (AUTO) and a 4:3 inset (the first player) PIP_W (0.3) of its width,
+     where `Shot.pip` says (shares of the shot; PIP_AT at first; copied with the shot, so
+     SWAP takes it on air). Dragging the inset on its own monitor moves it (`Desk._float`,
+     live as the mouse moves; clamped inside); let go off the monitor it goes back; onto the
+     other monitor its source goes there as any pane's. Clicks and drops find the top pane
+     first (the inset), and a shot's later panes are filled before drawing, so the inset is
+     solid.
+

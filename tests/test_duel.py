@@ -412,10 +412,16 @@ check("multiplayer: E speeds up", a.game.speed > v, "%.1f -> %.1f" % (v, a.game.
 items = a._fitems_top()
 check("pause menu: RETURN TO LOBBY, before QUIT TO TITLE",
       "RETURN TO LOBBY" in items and items.index("RETURN TO LOBBY") < items.index("QUIT TO TITLE"), str(items))
-a.paused = True
-a._fpick("RETURN TO LOBBY")
-bs.tick(a)
-check("RETURN TO LOBBY: in the lobby, not flying, not paused",
+# Esc in flight (Brian, 2026-12-09: "the esc to exit to lobby does not work"): once asks,
+# twice leaves for the lobby
+bs.tick(a, fresh=["KEY_ESCAPE"])
+check("multiplayer: one Esc asks (ESC AGAIN: LOBBY), still flying",
+      a.dueling and a.game.msg == ace_commander.ace.ESC_LOBBY and not a.paused,
+      "%s %s" % (a.game.msg, a.paused))
+check("multiplayer: no escape pod on Esc", not a.game.over)
+bs.tick(a, fresh=["KEY_ESCAPE"])     # (the second: the same as the menu's RETURN TO LOBBY,
+bs.tick(a)                          # ace._to_lobby)
+check("Esc twice: in the lobby, not flying, not paused",
       a.mode == "duel" and not a.dueling and not a.paused and a.duel.role == duel.LOBBY)
 for _ in range(5):
     od.flight_step(og, DT)

@@ -605,6 +605,7 @@ class Obj:
                                 # (whole numbers): solid, stops lasers and missiles, blocks lock
         self.rock_fill = False  # and big enough to fill (hide what is behind it: cockpit.py)
         self.ghost = False      # a missile at another player: shown only, their game decides
+        self.silent = False     # its explosion makes no sound (someone else's missile: duel.py)
         self.net_id = 0         # a missile to or from another player: its number (duel.py)
         self.ecmed = False      # an enemy missile destroyed by your ECM
         self.rocked = False     # a missile that flew into a field rock (build 224)
@@ -627,6 +628,9 @@ class Obj:
         self.missiles = bp.missiles
         self.ecm = False    # an enemy ECM (the Constrictor's): destroys your missiles
         self.beam = 0.0     # > 0 while this ship's laser is drawn
+        self.beam_far = 0.0     # > 0 while another player's laser at someone else is drawn
+        self.beam_way = None    # (duel.py: the way it fires, in our frame) and from which view
+        self.beam_view = 0
         self.hit = 0.0      # > 0 while flashing from a hit
         self.dead = False
         # ships work out their steering every THINK_EVERY frames, not all on
@@ -2085,6 +2089,8 @@ class Game:
             o.hit -= dt
         if o.beam > 0:
             o.beam -= dt
+        if o.beam_far > 0:
+            o.beam_far -= dt
         if o.shot > 0:
             o.shot -= dt
         kind = o.kind
@@ -2294,7 +2300,8 @@ class Game:
                     return
                 if dd < t.bp.radius + 90:
                     self._boom(o.x, o.y, o.z, 8)
-                    self.sfx("crash")   # a missile exploding: Elite's EXNO3 (TA34)
+                    if not o.silent:
+                        self.sfx("crash")   # a missile exploding: Elite's EXNO3 (TA34)
                     o.dead = True
                     if o.ghost:         # at another player: their game says what it did
                         return

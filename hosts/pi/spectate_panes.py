@@ -34,6 +34,7 @@ KILL_HOLD = 3.0             # a kill: follow the victim this long
 FIGHT_NEAR = 3000.0         # firing at someone this close: worth watching
 ATTACK_HOLD = 3.0           # the convoy or station hurt within this: worth watching
 REST_AFTER = 5.0            # a player shown DIR_MAX isn't picked again for this long
+SCORE_CHAR_W = 0.62          # a capital's width in DejaVu Sans, times its size (fitting the board)
 OVERALL = "overall"
 
 
@@ -213,7 +214,11 @@ class Map:
             rgb = spec.rgb_of(p)
             self._arrow(ctx, xy, m, rgb, ARROW)
             carrying = spec.mode == duel.CTF and p.slot in spec.carrier
-            cockpit.text(ctx, p.name + (" *FLAG*" if carrying else ""), xy[0], xy[1] + 11, 9, rgb)
+            label = p.name if cockpit.SHOW_NAMES else ""    # (N: names off; *FLAG* stays)
+            if carrying:
+                label = (label + " *FLAG*").strip()
+            if label:
+                cockpit.text(ctx, label, xy[0], xy[1] + 11, 9, rgb)
 
     @staticmethod
     def _arrow(ctx, xy, m, rgb, size):
@@ -245,7 +250,7 @@ def lives_left(spec, p):
     return max(0, spec.lives - spec.lives_lost[p.slot])
 
 
-def score_lines(spec):
+def score_lines(spec, parts=False):
     """The scoreboard as (text, rgb, size) lines: mode and match, time, each player (score,
     lives, matches won, flag, DESTROYED / OUT), team scores, the convoy or station."""
     m = spec.mode
@@ -268,6 +273,7 @@ def score_lines(spec):
         out.append(("%s %d - %d %s" % (duel.TEAM_NAMES[0], spec.team[0], spec.team[1],
                                        duel.TEAM_NAMES[1]), cockpit.WHITE, 12))
     by_slot = m in (duel.DUEL, duel.FFA)
+    first = len(out)
     for p in spec.players_in():
         rgb = spec.rgb_of(p)
         line = "%s  %d" % (p.name[:10], spec.kills_of(p))
@@ -276,12 +282,16 @@ def score_lines(spec):
             line += "  " + ("OUT" if left == 0 else "LIVES %d" % left)
         if by_slot and p.slot is not None and p.slot < duel.MAX_SLOTS and spec.wins[p.slot]:
             line += "  ROUNDS %d" % spec.wins[p.slot]      # rounds won (build 215: was WON)
+        if m == duel.CTF:               # flags captured this round (Brian, 2026-12-09)
+            st = spec.tally.stats.get(p.slot) if getattr(spec, "tally", None) else None
+            line += "  FLAGS %d" % (st.captures if st is not None else 0)
         if m == duel.CTF and p.slot in spec.carrier:
             line += "  *FLAG*"
         if p.dead or not p.live():
             line += "  DOWN" if p.dead else "  LOST"
             rgb = tuple(c * 0.6 for c in rgb)
         out.append((line, rgb, 11))
+    last = len(out)
     if not by_slot and any(spec.wins[:2]):
         if duel.GUARDED[m] and not duel.TEAMED[m]:
             names = ("DEFENDERS", "PIRATES")
@@ -298,24 +308,61 @@ def score_lines(spec):
                         cockpit.RED if spec.docked >= duel.DOCK_LIMIT else cockpit.CYAN, 10))
     if spec.result:
         out.append(("GAME OVER" if spec.final else "ROUND OVER", cockpit.YELLOW, 12))
+    if parts:                       # (the head, the players' lines, the rest)
+        return out[:first], out[first:last], out[last:]
     return out
 
 
-def draw_score(ctx, spec, hw, hh, feed=True, hint=None):
-    """The scoreboard in a pane hw x hh (game pixels round its middle), the feed under it."""
-    y = -hh + 12
-    for text, rgb, size in score_lines(spec):
-        cockpit.text(ctx, text, -hw + 8, y, size, rgb, -1)
-        y += size + 5
-    if feed:
-        y += 6
-        for line, t in spec.feed[-6:]:
-            if y > hh - 24:
-                break
-            cockpit.text(ctx, line, -hw + 8, y, 9, cockpit.WHITE if t < 4 else cockpit.GREY, -1)
-            y += 13
-    if hint:
-        cockpit.text(ctx, hint, -hw + 8, hh - 10, 8, cockpit.GREY, -1)
+SCORE_COLS_OVER = 4          # more players than this: their lines in two columns (Brian, 2026-12-09)
+SCORE_K_MAX = 4.0           # the board's text at most this many times its size
+
+
+def draw_score(ctx, spec, hw, hh, feed=True, hint=None, cols=None):
+    """The scoreboard in a pane hw x hh (game pixels round its middle), the feed under it.
+    The text is scaled to fill the pane, its spacing with it (Brian, 2026-12-09: "have the
+    text fill the space available"; a small tile: smaller, not spilling over); more than
+    SCORE_COLS_OVER players: their lines in two columns (cols: that many, whatever the count;
+    the desk's 4:3 + SCORES: one, Brian 2026-12-09)."""
+    head, players, tail = score_lines(spec, parts=True)
+    feed_lines = list(spec.feed[-6:]) if feed else []
+    keep_k = getattr(ctx, "text_k", 1.0)
+    if cols is None:
+        cols = 2 if len(players) > SCORE_COLS_OVER else 1
+    rows = (len(players) + cols - 1) // cols
+    gap = 14
+    pw = max([len(t) * size * SCORE_CHAR_W for t, _, size in players] or [0])
+    tall = (sum(size + 5 for _, _, size in head + tail) + rows * (11 + 5) + 12
+            + (6 + 13 * len(feed_lines) if feed_lines else 0) + (12 if hint else 0))
+    wide = max([len(t) * size * SCORE_CHAR_W for t, _, size in head + tail]
+               + [cols * pw + (cols - 1) * gap]) + 16
+    k = min(2.0 * hh / tall, 2.0 * hw / wide, SCORE_K_MAX * keep_k)
+    k = max(k, 0.2)
+    ctx.text_k = k
+    try:
+        x = -hw + 8 * k
+        y = -hh + 12 * k
+        for text, rgb, size in head:
+            cockpit.text(ctx, text, x, y, size, rgb, -1)
+            y += (size + 5) * k
+        for i, (text, rgb, size) in enumerate(players):
+            c, r = i // rows, i % rows
+            cockpit.text(ctx, text, x + c * (pw + gap) * k, y + r * (size + 5) * k, size, rgb, -1)
+        y += rows * (11 + 5) * k
+        for text, rgb, size in tail:
+            cockpit.text(ctx, text, x, y, size, rgb, -1)
+            y += (size + 5) * k
+        if feed_lines:
+            y += 6 * k
+            for line, t in feed_lines:
+                if y > hh - 6 * k:
+                    break
+                fs = min(9.0, (2 * hw / k - 16) / (max(1, len(line)) * SCORE_CHAR_W))
+                cockpit.text(ctx, line, x, y, fs, cockpit.WHITE if t < 4 else cockpit.GREY, -1)
+                y += 13 * k
+        if hint:
+            cockpit.text(ctx, hint, x, hh - 10 * k, 8, cockpit.GREY, -1)
+    finally:
+        ctx.text_k = keep_k
 
 
 # ---- the director -----------------------------------------------------------------------

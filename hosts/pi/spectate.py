@@ -126,6 +126,7 @@ class Seen:
         self.lives = 0
         self.defend_colour = duel.DEFEND_COLOUR
         self.t = 0.0                # seconds since last heard (any packet)
+        self.dead_t = 0.0           # seconds dead (0 while flying): DESTROYED shows a second
         self.slot = None            # in the watched game
         self.pos = None             # world (x, y, z), carried on between poses
         self.m = [0.0] * 9          # side, roof, nose
@@ -389,6 +390,7 @@ class Spectator:
                     self._drop(p, "LOST")
             self.mtime += dt
             for p in self.roster.values():
+                p.dead_t = p.dead_t + dt if p.dead else 0.0
                 if p.live() and not p.dead:
                     _turn(p.m, p.turn, dt)
                     self._move(p.pos, p.m, p.speed * game.SPEED_K * dt, p)

@@ -38,6 +38,8 @@ wide = 0                # a screen wider than tall (the CardputerZero): how many
                         # charts' line under the name and RANGE are side by side, the Shipyard
                         # and Hangar put the ship left and the rest right, the ship drawn that
                         # much narrower so it keeps its shape
+player_keys = None      # a wide host's keys for a party's PLAYER page, beside the player's
+                        # lines: [(column heading, [(action, keys)])] (the Pi: Brian, 2026-12-08)
 menu_k = 1             # list menus' lines this many times further apart, fewer of them shown
                         # (they scroll): a small screen with bigger text (the CardputerZero)
 wire_min = 8.0          # ships that look smaller than this (pixels) are drawn as a marker

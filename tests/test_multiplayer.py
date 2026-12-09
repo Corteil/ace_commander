@@ -1636,6 +1636,80 @@ d_.set_mode(duel.FFA)
 d_.host_ship, d_.host_ship2 = 0, 12
 check("245: with no teams the second side's ship is ignored", d_.ship_of(5, 1) == 5)
 
+# other players' lasers at someone else: drawn on your screen too (Brian, 2026-12-08)
+g = game.Game(SHIPS)
+bp = g.types["COBRA MK III"]
+shooter = game.Obj(bp, "player", 0.0, 0.0, 2000.0)
+shooter.beam_rgb = (0.0, 1.0, 0.0)
+prey = game.Obj(bp, "player", 1500.0, 0.0, 2000.0)
+g.objs = [shooter, prey]
+shooter.m = [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0]   # nose along +x: at prey
+D = duel.Duel(Link(Air(), bytes([2, 0, 0, 0, 7, 1])), "ME", 0)
+D._beam_at_me(shooter, 0, True)
+check("far beam: aimed at another player, not at me: drawn their way",
+      shooter.beam == 0 and shooter.beam_far > 0 and shooter.beam_way[0] > 0.99)
+
+
+class LineCtx:
+    def __init__(self):
+        self.lines = []
+        self.line_width = 1.0
+
+    def __getattr__(self, n):
+        return lambda *a, **k: self
+
+    def move_to(self, x, y):
+        self.at = (x, y)
+        return self
+
+    def line_to(self, x, y):
+        self.lines.append((self.at, (x, y)))
+        return self
+
+
+c = LineCtx()
+cockpit._far_beam(c, g, shooter)
+(ax, ay), (bx, by) = c.lines[-1]
+px = 1500.0 * cockpit.FOCAL / 2000.0
+check("far beam: from the shooter to the player it is aimed at", c.lines and abs(bx - px) < 2,
+      str(c.lines))
+shooter.m = [-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0]  # nose at me
+shooter.beam = shooter.beam_far = 0.0
+D._beam_at_me(shooter, 0, True)
+check("far beam: aimed at me: the old beam into my cockpit instead", shooter.beam > 0
+      and shooter.beam_far == 0)
+npc = game.Obj(bp, "npc", 0.0, 0.0, 2000.0)
+npc.m = [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0]
+D._beam_at_me(npc)
+check("far beam: a pirate's at someone else: not drawn (players only)", npc.beam_far == 0)
+
+# other players' missiles at someone else: a harmless copy on your screen (Brian, 2026-12-09)
+M = Match(duel.FFA, 3, seed=6)
+M.fly(30)
+a_, b_, c_ = M.d
+ga, gb, gc = M.g
+tb = a_.roster[b_.slot].ship            # B's ship as A sees it
+mo = game.Obj(ga.missile_bp, "pmissile", 0.0, -40.0, 80.0)
+mo.target = tb
+mo.t = 8.0
+mo.ghost = True
+ga.objs.append(mo)
+a_.missile_fired(mo, tb)
+M.fly(2)
+copies = [o for o in gc.objs if o.kind == "pmissile" and not o.dead]
+check("missiles: C sees a copy of A's missile at B, homing on B's ship, harmless",
+      len(copies) == 1 and copies[0].ghost and copies[0].target is c_.roster[b_.slot].ship
+      and len(c_.watched) == 1)
+check("missiles: B has it incoming (as before)", len(b_.incoming) == 1)
+e0 = gc.shield
+for _ in range(int(14 / DT)):
+    M.fly(1)
+    if not b_.incoming and not c_.watched:
+        break
+check("missiles: when B's game says GONE, C's copy goes too", not c_.watched
+      and not [o for o in gc.objs if o.kind == "pmissile" and not o.dead])
+check("missiles: C took no harm from it", gc.shield >= e0)
+
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))
     sys.exit(1)

@@ -258,8 +258,10 @@ def dev_tag(ctx, tag, x, y, size=9):
     return w
 
 
-COUNT_SIZE = 72         # a match's countdown: 3, 2, 1 in the middle of the view (build 205, Brian)
-GO_SIZE = 52            # and GO!
+COUNT_SIZE = 140        # a match's countdown: 3, 2, 1 in the middle of the view (build 205, Brian;
+                        # 72 until 2026-12-09: "the count down text should be large across all
+                        # screens"; the server's output too)
+GO_SIZE = 100           # and GO!
 
 
 def draw_countdown(ctx, g, y=0):
@@ -1389,6 +1391,8 @@ def _world(ctx, g):
 
 
 SHOW_NAMES = True   # Options > NAMES (build 164): HIDDEN leaves only a flag carrier's *FLAG*
+NAMES_THROUGH_ROCKS = False     # a player behind a field rock: no name (Capture Flag; Brian,
+                    # 2026-12-08); the Pi's spectator and server show them anyway (True there)
 SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one hides a farther
                         # one (the objects are drawn far to near); off on the badge (it costs
                         # a fill a ship), on for the Pi's spectator and server (build 188)
@@ -1397,16 +1401,67 @@ SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one 
 def _draw_obj(ctx, g, o):
     """One object, with another player's name under it and its laser if firing."""
     drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN,
-                      SOLID_SHIPS and o.bp.name != "RING")    # a ring is a hoop: seen through (227)
+                      (SOLID_SHIPS or o.kind == "convoy")     # (the convoy hides what is behind
+                      and o.bp.name != "RING")    # it, on every device: Brian, 2026-12-09; a ring
+                                                  # is a hoop: seen through, 227)
     label = o.label
     if label and not SHOW_NAMES:    # names hidden: only who has a flag
         label = "*FLAG*" if label.endswith("*FLAG*") else None
+    if label and g.field and not NAMES_THROUGH_ROCKS and g.hidden(o):
+        label = None                # hidden by a rock: no name to give them away
     if drawn and label and o.z > INEAR and not g.over:      # another player: their name
         z = int(o.z)
         text(ctx, label, int(o.x) * IFOCAL // z,
              -(int(o.y) * IFOCAL // z) + o.bp.isize * IFOCAL // z + 8, 10, o.rgb or WHITE)
     if o.beam > 0:
         _enemy_beam(ctx, o)
+    elif o.beam_far > 0 and o.beam_way is not None:
+        _far_beam(ctx, g, o)
+
+
+FAR_BEAM_LEN = 3000.0   # another player's laser at nobody: drawn this far (the spectator's)
+FAR_BEAM_CONE = 0.98    # aimed at a ship this close to its line: drawn to it (duel.BEAM_CONE)
+
+
+def _far_beam(ctx, g, o):
+    """Another player's laser at someone else (Brian, 2026-12-08): from its gun (or the side
+    of the ship it fires from) to the ship it is aimed at, or FAR_BEAM_LEN on, in their
+    colour; cut at NEAR. (The spectator's Scene._draw_beams, the same rule.)"""
+    wx, wy, wz = o.beam_way
+    bp = o.bp
+    if o.beam_view == 0 and bp.gun < len(bp.verts):
+        m = o.m
+        vx, vy, vz = bp.verts[bp.gun]
+        ax = o.x + vx * m[0] + vy * m[3] + vz * m[6]
+        ay = o.y + vx * m[1] + vy * m[4] + vz * m[7]
+        az = o.z + vx * m[2] + vy * m[5] + vz * m[8]
+    else:
+        r = bp.radius
+        ax, ay, az = o.x + wx * r, o.y + wy * r, o.z + wz * r
+    best = FAR_BEAM_LEN
+    for t in g.objs:
+        if t is o or t.dead or not (t.kind == "player" or t.kind == "npc" or t.kind == "convoy"):
+            continue
+        dx, dy, dz = t.x - o.x, t.y - o.y, t.z - o.z
+        d = (dx * dx + dy * dy + dz * dz) ** 0.5
+        if 1 < d < best and (dx * wx + dy * wy + dz * wz) / d > FAR_BEAM_CONE:
+            best = d
+    bx, by, bz = o.x + wx * best, o.y + wy * best, o.z + wz * best
+    if az < NEAR and bz < NEAR:
+        return
+    if az < NEAR or bz < NEAR:          # cut where it crosses NEAR
+        f = (NEAR - az) / (bz - az)
+        cx, cy = ax + (bx - ax) * f, ay + (by - ay) * f
+        if az < NEAR:
+            ax, ay, az = cx, cy, NEAR
+        else:
+            bx, by, bz = cx, cy, NEAR
+    ctx.line_width = 2.5
+    ctx.rgb(*(o.beam_rgb or ORANGE))
+    ctx.begin_path()
+    _line(ctx, ax * FOCAL / az, -ay * FOCAL / az, bx * FOCAL / bz, -by * FOCAL / bz)
+    ctx.stroke()
+    ctx.line_width = 1.5
 
 
 FILLS_MAX = config.rock_fills  # rocks filled a frame at most, the nearest (build 224; build 233:
@@ -1674,7 +1729,12 @@ def _draw_world(ctx, g, station_wire=WIRE_MIN):
     if field:               # Capture Flag's rocks (build 224): far to near, rocks hiding
         _draw_field(ctx, g)
     else:
-        for o in g.objs:
+        objs = g.objs
+        for o in objs:      # far to near when there is a convoy, so it hides what is behind
+            if o.kind == "convoy":      # it (Brian, 2026-12-09)
+                objs = sorted(objs, key=_far)
+                break
+        for o in objs:
             if st is not None and st.z > NEAR and o.z > st.z:
                 continue            # beyond the station: drawn before it (_draw_space)
             _draw_obj(ctx, g, o)

@@ -12,11 +12,16 @@ down for the start of the game across their screens").
   scores), the countdown over them, E twice ends the game and takes everyone back to the
   lobby.
 - Esc twice leaves (in full screen, Esc goes back to a window), F11 full screen.
+- Two screens (build 246, run.py --two-screens): in a game the window is the director's desk
+  (desk.py) and a second window shows the output; between games the output shows the
+  lobby (who has joined) and the game's results.
 """
 import importlib
 
 import pygame
 
+import desk
+import key_help
 import server
 import spectate
 import spectate_view
@@ -28,6 +33,8 @@ ace_mod = importlib.import_module(spectate.PKG + ".ace")
 
 VIEW = spectate_view.VIEW
 END_AGAIN = server.END_AGAIN
+LOBBY_EVERY = (5, 8, 10, 15, 20, 30, 60)    # the output lobby's pages: seconds each
+LOBBY_EVERY_DEFAULT = 10
 HINT = ("UP / DOWN: PICK   LEFT / RIGHT: CHANGE", "ENTER: START   W: WATCH ANOTHER GAME")
 GAME_HINT = "E TWICE: END GAME   " + spectate_view.HINT
 
@@ -154,14 +161,26 @@ def change(srv, row, step):
 class ServerApp:
     """The server and its spectator in one window (see the module's notes)."""
 
-    def __init__(self, link, ships, window, clock=None):
+    def __init__(self, link, ships, window, clock=None, out=None):
         self.srv = server.Server(link, ships)
         kw = {} if clock is None else {"clock": clock}
-        self.view = spectate_view.View(self.srv.spec, ships, window, **kw)
+        if out is None:
+            self.view = spectate_view.View(self.srv.spec, ships, window, **kw)
+        else:                               # two screens (build 246): the desk and out
+            self.view = desk.Desk(self.srv.spec, ships, window, out=out, **kw)
+            self.view.hint = "E TWICE: END GAME   " + desk.HINT
+            self.view.on_idle = self._draw_output_idle
+            self.view.on_output = lambda surf: self._draw_over(surf, prompt=False)
+        self.two = out is not None
         self.srv.spec.want = link.id        # the spectator watches our game (W: another)
         self.sel = 0
         self.end_at = None                  # when E was pressed (E twice ends the game)
         self.seen_final = None              # the game results put away (any key, build 208)
+        self.lobby_every = LOBBY_EVERY_DEFAULT  # two screens: the output's lobby, its left
+                                            # column's pages (the setup, each device's keys)
+                                            # this many seconds each (Brian, 2026-12-08)
+        self.hits = []                      # the menu as last drawn: [(row index, Rect)]
+        self.start_hit = None               # the START line's Rect
 
     # the loop's view interface: .window, .full, key, step, draw
     @property
@@ -179,6 +198,37 @@ class ServerApp:
     @full.setter
     def full(self, v):
         self.view.full = v
+
+    def rows(self):
+        """The SETUP lines (with OUTPUT on two screens) and the indexes that start a group."""
+        srv = self.srv
+        rows = setup_rows(srv.duel, srv.on)
+        breaks = setup_breaks(srv.duel, srv.on)
+        if self.two:
+            breaks = set(breaks) | {len(rows)}
+            rows = rows + ["lobby"]
+        return rows, breaks
+
+    def change(self, row, step):
+        """Left / right (or the mouse) on a SETUP line."""
+        srv = self.srv
+        if row == "lobby":
+            i = LOBBY_EVERY.index(self.lobby_every) if self.lobby_every in LOBBY_EVERY else 0
+            self.lobby_every = LOBBY_EVERY[(i + step) % len(LOBBY_EVERY)]
+            return
+        change(srv, row, step)
+        if row == "hosting":
+            srv.spec.want = srv.tee.link.id if srv.on else None
+
+    def enter(self):
+        """Enter: START (or hosting on, from HOSTING: OFF)."""
+        srv = self.srv
+        rows = self.rows()[0]
+        if rows[self.sel % len(rows)] == "hosting" and not srv.on:
+            change(srv, "hosting", 1)
+            srv.spec.want = srv.tee.link.id
+        else:
+            srv.start()
 
     def watching(self):
         """The views are up: our game, or another we chose to watch."""
@@ -209,22 +259,16 @@ class ServerApp:
             return self.view.key(k)
         self.view.esc_at = None
         srv = self.srv
-        rows = setup_rows(srv.duel, srv.on)
+        rows = self.rows()[0]
         self.sel %= len(rows)
         if k == pygame.K_UP:
             self.sel = (self.sel - 1) % len(rows)
         elif k == pygame.K_DOWN:
             self.sel = (self.sel + 1) % len(rows)
         elif k in (pygame.K_LEFT, pygame.K_RIGHT):
-            change(srv, rows[self.sel], -1 if k == pygame.K_LEFT else 1)
-            if rows[self.sel] == "hosting":
-                srv.spec.want = srv.tee.link.id if srv.on else None
+            self.change(rows[self.sel], -1 if k == pygame.K_LEFT else 1)
         elif k in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-            if rows[self.sel] == "hosting" and not srv.on:
-                change(srv, "hosting", 1)
-                srv.spec.want = srv.tee.link.id
-            else:
-                srv.start()
+            self.enter()
         elif k == pygame.K_w:               # watch another game: hosting off
             others = [g for g in srv.spec.games() if g[0] != srv.tee.link.id and g[4]]
             if others:
@@ -234,6 +278,59 @@ class ServerApp:
 
     def finish(self):
         self.view.finish()                  # a recording under way is saved
+
+    # two screens (build 246): the loop finds these; they do nothing on one screen
+    def mouse(self, e):
+        if self.watching():
+            if self.two:
+                self.view.mouse(e)
+            return
+        if self.two and self.view.out.mine(e):
+            return                          # (the output takes no mouse)
+        self.menu_mouse(e)
+
+    def menu_mouse(self, e):
+        """The mouse on the SETUP menu (Brian, 2026-12-08: "mouse should work on the
+        menu"): a click picks a line; on the picked line a click on its left half steps it
+        back, on its right half on (as left / right); the wheel over a line changes it; a
+        click on the START line starts. Any click puts the final results away."""
+        if e.type not in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
+            return
+        if self.final_up():
+            if e.type == pygame.MOUSEBUTTONDOWN:
+                self.seen_final = self.srv.spec.game_results
+            return
+        self.view.esc_at = None
+        pos = getattr(e, "pos", None)
+        if pos is None:
+            pos = pygame.mouse.get_pos()
+        rows = self.rows()[0]
+        hit = None
+        for i, rc in self.hits:
+            if rc.collidepoint(pos) and i < len(rows):
+                hit = (i, rc)
+        if e.type == pygame.MOUSEWHEEL:
+            if hit is not None and e.y:
+                self.sel = hit[0]
+                self.change(rows[hit[0]], 1 if e.y > 0 else -1)
+            return
+        if e.button != 1:
+            return
+        if hit is not None:
+            i, rc = hit
+            if i != self.sel:
+                self.sel = i
+            else:
+                self.change(rows[i], -1 if pos[0] < rc.centerx else 1)
+        elif self.start_hit is not None and self.start_hit.collidepoint(pos):
+            self.enter()
+
+    def window_closed(self, e):
+        return self.two and self.view.window_closed(e)
+
+    def present(self):
+        if self.two:
+            self.view.present()
 
     def step(self, dt):
         self.srv.step(dt)
@@ -246,8 +343,10 @@ class ServerApp:
     def draw(self):
         if self.watching():
             self.view.draw()
-            self._draw_over()
+            self._draw_over(count=not self.two)
             return
+        if self.two:
+            self.view.render_output()       # (the lobby or the results, on_idle)
         surf = self.view.window
         surf.fill(spectate_view.BG)
         w, h = surf.get_size()
@@ -264,6 +363,7 @@ class ServerApp:
             scale = h / float(VIEW)
             ctx = spectate_view.hd_ctx(sub, scale)
             ctx.text_k = max(1.0, spectate_view.TEXT_MIN / scale)
+            self._geo = (x0, scale, sub.get_width() / 2.0 / scale, h / 2.0 / scale)
             fn(ctx, sub.get_width() / 2.0 / scale, h / 2.0 / scale)
         pygame.draw.line(surf, spectate_view.EDGE, (half, 8), (half, h - 8))
         if self.view.esc_waiting():
@@ -276,22 +376,30 @@ class ServerApp:
         bp = self.view.g.types.get(name) if getattr(self.view, "g", None) is not None else None
         return bp.title if bp is not None else name
 
+    def _px(self, x, y):
+        """Game units in the pane being drawn to window pixels."""
+        x0, scale, hw, hh = self._geo
+        return int(x0 + (x + hw) * scale), int((y + hh) * scale)
+
     def _draw_setup(self, ctx, hw, hh):
         srv = self.srv
         d = srv.duel
         text = cockpit.text
         text(ctx, "SERVER SETUP", 0, -hh + 16, 16, cockpit.CYAN)
-        rows = setup_rows(d, srv.on)
-        breaks = setup_breaks(d, srv.on)
+        rows, breaks = self.rows()
         self.sel %= len(rows)
+        self.hits = []
         y = -hh + 42
         step = min(16, (2 * hh - 90) / max(1, len(rows) + 0.4 * len(breaks)))
         for i, row in enumerate(rows):
             if i in breaks:
                 y += step * 0.4         # a gap between groups
             on = i == self.sel
-            t = row_text(d, row, srv.on)
+            t = self.row_text(row)
             rgb = cockpit.GREEN if on else cockpit.GREY
+            if hasattr(self, "_geo"):
+                (ax, ay), (bx, by) = self._px(-hw, y - step / 2.0), self._px(hw, y + step / 2.0)
+                self.hits.append((i, pygame.Rect(ax, ay, bx - ax, max(1, by - ay))))
             if row == "colour":
                 rgb = duel.TEAM_RGB[d.defend_colour]
             big = min(12, int(step + 0.5))      # (build 243: smaller when there are many lines)
@@ -299,12 +407,81 @@ class ServerApp:
             text(ctx, ("< %s >" if on else "%s") % t, x0 if on else x0 + big, y,
                  big if on else big - 1, rgb, -1)
             y += step
+        self.start_hit = None
         if srv.on:
             ok, why = srv.can_start()
             text(ctx, "ENTER: START" if ok else "WAITING: " + why.upper(), 0, hh - 44, 12,
                  cockpit.GREEN if ok else cockpit.YELLOW)
+            if hasattr(self, "_geo"):
+                (ax, ay), (bx, by) = self._px(-hw * 0.6, hh - 52), self._px(hw * 0.6, hh - 36)
+                self.start_hit = pygame.Rect(ax, ay, bx - ax, by - ay)
         text(ctx, HINT[0], 0, hh - 24, 8, cockpit.GREY)
         text(ctx, HINT[1], 0, hh - 12, 8, cockpit.GREY)
+
+    def row_text(self, row):
+        if row == "lobby":
+            return "LOBBY PAGES (OUTPUT): EVERY %d S" % self.lobby_every
+        return row_text(self.srv.duel, row, self.srv.on)
+
+    def lobby_pages(self):
+        """The output lobby's left column, in turn: the match setup, then each kind of
+        device's keys (those joined; every kind while nobody has)."""
+        try:
+            devs = self.srv.duel.devices()
+        except Exception:
+            devs = None
+        return [None] + key_help.pages(devs)
+
+    def lobby_page(self):
+        """(index, page) on show now (None: the setup)."""
+        pages = self.lobby_pages()
+        i = int(self.view.clock() / max(1, self.lobby_every)) % len(pages)
+        return i, pages[i]
+
+    def _draw_keys_page(self, ctx, hw, hh, page, n, of):
+        """A device's keys: an action a row, a column for each way to play (keyboard, pad),
+        the text scaled to fit the column."""
+        title, cols = page
+        text = cockpit.text
+        text(ctx, "KEYS: " + title, 0, -hh + 16, 16, cockpit.CYAN)
+        table = [[""] + list(key_help.ACTIONS)]
+        table += [[head] + list(lines) for head, lines in cols]
+        size, gap = 12, 12
+        widths = [max(len(t) for t in col) * size * 0.62 for col in table]
+        wide = sum(widths) + gap * (len(table) - 1) + 24
+        tall = (len(key_help.ACTIONS) + 1.5) * (size + 8)
+        keep = ctx.text_k
+        k = max(0.3, min(keep, 2.0 * hw / wide, (2.0 * hh - 60) / tall))
+        ctx.text_k = k
+        try:
+            x = -hw + 12
+            for j, col in enumerate(table):
+                y = -hh + 46
+                for r, t in enumerate(col):
+                    if r == 0:
+                        rgb = cockpit.WHITE
+                    else:
+                        rgb = cockpit.GREY if j == 0 else cockpit.YELLOW
+                    text(ctx, t, x, y, size, rgb, -1)
+                    y += (size + 8) * k * (1.5 if r == 0 else 1)
+                x += (widths[j] + gap) * k
+        finally:
+            ctx.text_k = keep
+
+    def _draw_setup_list(self, ctx, hw, hh):
+        """The match setup, to read (the output between games, two screens)."""
+        d = self.srv.duel
+        text = cockpit.text
+        text(ctx, "MATCH SETUP", 0, -hh + 16, 16, cockpit.CYAN)
+        rows = [r for r in setup_rows(d, True) if r not in ("hosting", "party")]  # (PARTY: not
+                                                                # for the audience: Brian)
+        step = min(16, (2 * hh - 72) / max(1, len(rows)))   # (room for the page count)
+        size = min(12, int(step + 0.5))
+        y = -hh + 42
+        for row in rows:
+            rgb = duel.TEAM_RGB[d.defend_colour] if row == "colour" else cockpit.WHITE
+            text(ctx, row_text(d, row), -hw + 12, y, size, rgb, -1)
+            y += step
 
     def _draw_lobby(self, ctx, hw, hh):
         srv = self.srv
@@ -383,22 +560,81 @@ class ServerApp:
                      cockpit.GREY, -1)
                 y += 13
 
-    def _draw_over(self):
-        """Over the views: the countdown, the E prompt, the hint."""
-        surf = self.view.window
+    def _draw_over(self, surf=None, count=True, prompt=True):
+        """Over the views (surf: the window if None; on two screens the countdown goes on
+        the output): the countdown, the E prompt."""
+        surf = self.view.window if surf is None else surf
         w, h = surf.get_size()
         ctx = spectate_view.hd_ctx(surf, h / float(VIEW))
         d = self.srv.duel
-        if self.srv.flying and d.count_t > 0:
-            cockpit.text(ctx, str(int(d.count_t + 0.999)), 0, -10, 48, cockpit.YELLOW)
-        if self.end_at is not None and self.view.clock() - self.end_at <= END_AGAIN:
+        if count and self.srv.flying and d.count_t > 0:
+            n = str(int(d.count_t + 0.999))     # (as large as on the players' screens)
+            cockpit.text(ctx, n, 2, 2, cockpit.COUNT_SIZE, (0, 0, 0))
+            cockpit.text(ctx, n, 0, 0, cockpit.COUNT_SIZE, cockpit.YELLOW)
+        if prompt and self.end_at is not None and self.view.clock() - self.end_at <= END_AGAIN:
             cockpit.text(ctx, "PRESS E AGAIN TO END THE GAME", 0, 40, 14, cockpit.YELLOW)
 
 
-def run(link, ace, full=False, frames=None, size=(960, 540)):
-    """The server's window (run.py --spectate): setup and lobby, then the game's views."""
+    def _draw_output_idle(self, surf):
+        """The output between games (two screens, build 246): the game's results while the
+        desk shows them, else the lobby: who has joined."""
+        w, h = surf.get_size()
+        scale = h / float(VIEW)
+        ctx = spectate_view.hd_ctx(surf, scale)
+        hw, hh = w / 2.0 / scale, VIEW / 2.0
+        if self.final_up():
+            spectate_view.draw_results_for(ctx, self.srv.spec, self.srv.spec.game_results,
+                                           "GAME OVER: FINAL RESULTS", hw, hh)
+            return
+        if not self.srv.on:
+            cockpit.text(ctx, "ACE COMMANDER", 0, -20, 24, cockpit.CYAN)
+            return
+        cockpit.text(ctx, "ACE COMMANDER", 0, -hh + 14, 14, cockpit.CYAN)
+        # the lobby: the setup and each device's keys in turn on the left, who is in right
+        top = int(18 * scale)
+        i, page = self.lobby_page()
+        n = len(self.lobby_pages())
+        for x0 in (0, w // 2):
+            sub = surf.subsurface(pygame.Rect(x0, top, w // 2, h - top))
+            sctx = spectate_view.hd_ctx(sub, scale)
+            shw, shh = sub.get_width() / 2.0 / scale, sub.get_height() / 2.0 / scale
+            if x0:
+                self._draw_lobby(sctx, shw, shh)
+            else:
+                if page is None:
+                    self._draw_setup_list(sctx, shw, shh)
+                else:
+                    self._draw_keys_page(sctx, shw, shh, page, i + 1, n)
+                cockpit.text(sctx, "%d / %d" % (i + 1, n), shw - 10, shh - 10, 10,
+                             cockpit.GREY, 1)       # (bottom right of the column: Brian)
+        pygame.draw.line(surf, spectate_view.EDGE, (w // 2, top + 8), (w // 2, h - 8))
+
+
+def run(link, ace, full=False, frames=None, size=(960, 540), two=None):
+    """The server's window (run.py --spectate): setup and lobby, then the game's views.
+    two (build 246, --two-screens): the output's display, or "window" / "auto"; None: one
+    screen."""
+    out = None
+    if two is not None:
+        size = (max(size[0], 1280), max(size[1], 720))  # (the desk wants room)
     window = spectate_view.open_window(full, size)
     pygame.display.set_caption("Ace Commander: server")
-    app = ServerApp(link, ace.SHIPS, window)
+    if two is not None:
+        pygame.display.set_caption("Ace Commander: server (director's desk)")
+        out = desk.Output(output_display(two))
+    app = ServerApp(link, ace.SHIPS, window, out=out)
     app.full = full
     spectate_view.loop(app, link, full, frames, size)
+
+
+def output_display(two):
+    """--two-screens' value as Output's display: "auto" the second display if there is one
+    (else a window), "window" a window, a number that display (0 the first)."""
+    if two == "window":
+        return None
+    if two == "auto":
+        try:
+            return 1 if pygame.display.get_num_displays() > 1 else None
+        except Exception:
+            return None
+    return int(two)

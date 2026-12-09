@@ -41,6 +41,7 @@ netplay = spectate.netplay
 game = spectate.game
 cockpit = spectate.importlib.import_module(spectate.PKG + ".cockpit")
 cockpit.SOLID_SHIPS = True  # (build 188: ships hide each other, Brian: "visible through each other")
+cockpit.NAMES_THROUGH_ROCKS = True  # (the spectator shows names behind rocks: Brian, 2026-12-08)
 
 FOLLOW_BACK = 900.0         # the follow camera: this far behind the ship
 FOLLOW_UP = 40.0            # and this far above: nearly level (Brian), so a laser fired straight
@@ -49,6 +50,9 @@ FOLLOW_UP = 40.0            # and this far above: nearly level (Brian), so a las
 EASE = 6.0                  # the camera catches up at this rate (1/s): smooth at 15 poses a second
 STARS_N = 1500              # distant stars all round (directions only): every view has a sky
                             # (build 189, Brian: "the star fields should cover the whole of their view")
+STAR_FULL_H = 480           # a pane this many pixels high or more has every star and speck; a
+                            # smaller one fewer, in proportion (Brian, 2026-12-09: small strip
+                            # boxes were all stars)
 STAR_FAR = 50000            # drawn as stardust this far off (only their direction matters)
 DUST_N = 80                 # stardust round the camera, fixed in the world, so motion is seen
 DUST_R = 1600.0
@@ -249,7 +253,9 @@ class Scene:
         objs.sort(key=lambda o: -o.z)       # far ones first
         g.objs = objs
         g.field = [o for _, o in self.rocks]    # (cockpit._draw_field: rocks hide what's behind)
-        g.dust = (self._dust(cam) if dust else []) + self._stars(cam, hw, hh)
+        ph = 2.0 * hh * getattr(ctx, "s", 1.0)  # (the pane's height in pixels)
+        every = max(1, int(round(STAR_FULL_H / max(1.0, ph))))
+        g.dust = ((self._dust(cam) if dust else []) + self._stars(cam, hw, hh))[::every]
         cockpit.VIEW_HW, cockpit.VIEW_HH = int(hw), int(hh)
         if first and cam_p is not None:     # their lasers as on their own screen
             g.beam = 1 if (cam_p.firing and cam_p.live() and not cam_p.dead) else 0
@@ -465,13 +471,51 @@ MAX_PANES = 8               # player panes in STRIP and GRID (build 206: up to 8
 STRIP_ASPECT = 4.0 / 3.0    # the strip's player views: 4:3, like an old TV (Brian, build 189),
                             # four down the right; the scores over the main view's right side
 SCORE_W = 0.36              # (that share of the main view)
-GRID_W = 0.74               # the grid's share of the width, the map and scores beside it
-TEXT_MIN = 1.1              # small panes: text no smaller than at this scale
+TEXT_MIN = 0.9              # small panes: text no smaller than at this scale (was 1.1: too
+                            # big in small cells, Brian 2026-12-09)
+LABEL_CHAR_W = 0.62         # a capital's width, times its size (fitting a cell's label)
+
+
+DESTROYED_SHOW = 1.0        # seconds DESTROYED shows on a view (Brian, 2026-12-09)
+
+
+def destroyed(p):
+    """p has just been destroyed: DESTROYED shows for DESTROYED_SHOW seconds."""
+    return p.dead and getattr(p, "dead_t", 0.0) < DESTROYED_SHOW
+
+
+def corner(ctx, label, hw, hh, size, rgb, align=-1):
+    """A cell's label in its top left (align 1: top right) corner, inside the cell: as small
+    as it must be to fit its width, and kept off the edges (Brian, 2026-12-09: "the cell text
+    is clipping the edge of the cells")."""
+    k = getattr(ctx, "text_k", 1.0)
+    room = 2 * hw - 10
+    size = min(size, room / (max(1, len(label)) * LABEL_CHAR_W * k))
+    eff = size * k                  # (its height in canvas units)
+    y = -hh + eff * 0.6 + 3
+    x = -hw + 5 if align < 0 else hw - 5
+    cockpit.text(ctx, label, x, y, size, rgb, align)
 HD_LINE_K = 0.3             # HD (build 192, Brian: "the server screens can use HD gfxs"): lines this
                             # many screen pixels per canvas point (1 px at 540p, 2 px at 1080p)
 
 
 HD = False                  # run.py --hd turns it on (a flag in the shortcut, not a default)
+
+
+PLAYER_ASPECT = 4.0 / 3.0   # a player's view is always 4:3 (Brian, 2026-12-08), boxed in its pane
+
+
+def fit43(surf):
+    """A player's view in surf: at least a 4:3 box (Brian, 2026-12-09: "always 4:3 box as a
+    minimum, if the box is larger fill it"): a pane taller than 4:3 gets the 4:3 middle,
+    bars above and below; a wider one is filled."""
+    w, h = surf.get_size()
+    if h < 2 or w < 2:
+        return surf
+    if h > w / PLAYER_ASPECT + 1:
+        nh = int(w / PLAYER_ASPECT)
+        return surf.subsurface(pygame.Rect(0, (h - nh) // 2, w, nh))
+    return surf
 
 
 def hd_ctx(surf, scale):
@@ -489,7 +533,7 @@ def draw_results_for(ctx, spec, lines, title, hw, hh, foot=None):
                               lambda s: getattr(by.get(s), "number", s + 1), foot)
 
 
-HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  R RECORD"
+HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  N NAMES  R RECORD"
 EDGE = (60, 60, 70)
 
 
@@ -507,6 +551,8 @@ class View:
         self.spec = spec
         self.clock = clock          # seconds, for the Esc-twice guard (tests pass their own)
         self.esc_at = None          # when Esc was last pressed in a window
+        self.out_style = False      # the two-screen output's captions (desk.Desk sets it)
+        self._clock_held = None     # the clock as the round ended (clock_text)
         self.scene = Scene(spec, ships)
         self.cam = Camera()         # the main view's FOLLOW camera
         self.cams = {}              # slot -> Camera, the small FOLLOW panes'
@@ -518,6 +564,7 @@ class View:
         self.main = spectate_panes.OVERALL  # OVERALL or "follow"
         self.use_map = False        # OVERALL as the map (M) instead of 3D
         self.layout = LAYOUTS[0]
+        self.hints = True           # keys hints in the panes (off on the desk's output)
         self.full = False
         self.first = False          # V: the follow views from the cockpit (1st person, build 206)
 
@@ -566,7 +613,14 @@ class View:
         elif k == pygame.K_a:
             self.director.on = not self.director.on
             self.director.held = spectate_panes.DIR_MIN     # free to cut at once
+        elif k == pygame.K_n:
+            self.set_names(not cockpit.SHOW_NAMES)
         return True
+
+    def set_names(self, on):
+        """N: players' names under their ships and on the map, on or off (Brian, 2026-12-08;
+        a flag carrier's *FLAG* stays)."""
+        cockpit.SHOW_NAMES = bool(on)
 
     def pick(self, slot):
         """FOLLOW slot in the main view."""
@@ -641,13 +695,18 @@ class View:
             for i, s in enumerate(slots):
                 out.append(("follow", s, R(w - pw, i * ph, pw, ph)))
             return out
-        gw = int(w * GRID_W)            # GRID: 2 x 2 for four; 4 x 2 for up to eight
-        cols = 2 if len(slots) <= 4 else 4
+        # GRID: nine cells, 3 x 3 (Brian, 2026-12-09): the players in order, then the map
+        # and OVERALL while there is room, SCORES always the last cell
+        kinds = [("follow", sl) for sl in slots[:8]]
+        for extra in (("map", None), (spectate_panes.OVERALL, None)):
+            if len(kinds) < 8:
+                kinds.append(extra)
         out = []
-        for i, s in enumerate(slots):
-            out.append(("follow", s, R((i % cols) * (gw // cols), (i // cols) * (h // 2), gw // cols, h // 2)))
-        out.append(("map", None, R(gw, 0, w - gw, h // 2)))
-        out.append(("score", None, R(gw, h // 2, w - gw, h - h // 2)))
+        for i, (kind, arg) in enumerate(kinds):
+            c, r = i % 3, i // 3
+            out.append((kind, arg, R(w * c // 3, h * r // 3, w * (c + 1) // 3 - w * c // 3,
+                                     h * (r + 1) // 3 - h * r // 3)))
+        out.append(("score", None, R(w * 2 // 3, h * 2 // 3, w - w * 2 // 3, h - h * 2 // 3)))
         return out
 
     def draw(self):
@@ -668,14 +727,16 @@ class View:
                          cockpit.YELLOW)
         self._draw_rec()
 
-    def _draw_results(self):
+    def _draw_results(self, surf=None):
         """A round over: its results over the views till the next starts (the game's
-        after the last round). Build 208."""
+        after the last round). Build 208. surf: where (the window if None; build 246: the
+        output screen)."""
         s = self.spec
         if not (s.flying and s.result) or s.round_results is None:
             return
-        w, h = self.window.get_size()
-        ctx = hd_ctx(self.window, h / float(VIEW))
+        surf = self.window if surf is None else surf
+        w, h = surf.get_size()
+        ctx = hd_ctx(surf, h / float(VIEW))
         hw, hh = w / 2.0 / (h / float(VIEW)), VIEW / 2.0
         if s.final_shown():         # the game's full results, FINAL_DELAY after the end
             ctx.rgba(0, 0, 0, 0.9).rectangle(-hw, -hh, 2 * hw, 2 * hh).fill()  # the whole window
@@ -719,16 +780,18 @@ class View:
         return ctx, w / 2.0 / scale, h / 2.0 / scale
 
     def _draw_pane(self, surf, kind, arg):
+        if kind == "follow":
+            surf = fit43(surf)              # (a player's view: 4:3)
         ctx, hw, hh = self._ctx(surf)
         s = self.spec
         if not s.flying:
             self._draw_waiting(ctx, hh)
             return
         if kind == "score":
-            spectate_panes.draw_score(ctx, s, hw, hh, hint=HINT if hw > 120 else None)
+            spectate_panes.draw_score(ctx, s, hw, hh, hint=HINT if hw > 120 and self.hints else None)
         elif kind == "map":
             self.map.draw(ctx, s, hw, hh)
-            cockpit.text(ctx, "MAP", -hw + 6, -hh + 8, 9, cockpit.GREY, -1)
+            corner(ctx, "MAP", hw, hh, 9, cockpit.GREY, -1)
         elif kind == "follow":
             p = s.roster.get(arg)
             cam = self.cams.get(arg)
@@ -736,6 +799,8 @@ class View:
                 self.scene.draw(ctx, cam, hw, hh, p, first=self.first)
             if p is not None:
                 self._draw_tag(ctx, p, hw, hh)
+        elif kind == spectate_panes.OVERALL:    # (GRID's spare cells: build 246)
+            self.draw_source(surf, ("overall", None), False)
         else:
             self._draw_main(ctx, hw, hh)
             if self.layout == "STRIP":      # the scores over the main view's right side
@@ -743,7 +808,65 @@ class View:
                 sw = int(w * SCORE_W)
                 sub = surf.subsurface(pygame.Rect(w - sw, 0, sw, h))
                 sctx, shw, shh = self._ctx(sub)
-                spectate_panes.draw_score(sctx, s, shw, shh, hint=HINT if shw > 120 else None)
+                spectate_panes.draw_score(sctx, s, shw, shh,
+                                          hint=HINT if shw > 120 and self.hints else None)
+
+    def draw_source(self, surf, src, whole=False):
+        """One source in surf (build 246, the director's desk): ("auto", None) the main
+        view as the director (or a key) chose it, ("follow", slot), ("overall", None),
+        ("map", None) or ("score", None). whole: surf is the whole screen, so the main
+        view's captions, the players along the bottom and the feed go on it."""
+        if src[0] == "follow":
+            surf = fit43(surf)              # (a player's view: 4:3, Brian 2026-12-08)
+        ctx, hw, hh = self._ctx(surf)
+        s = self.spec
+        kind, arg = src
+        if not s.flying:
+            return
+        if kind == "score":
+            spectate_panes.draw_score(ctx, s, hw, hh)
+        elif kind == "map":
+            self.map.draw(ctx, s, hw, hh)
+            corner(ctx, "MAP", hw, hh, 9, cockpit.GREY, -1)
+        elif kind == "overall":
+            if self.orbit.pos is not None:
+                self.orbit.hh = hh
+                self.scene.draw(ctx, self.orbit, hw, hh, None, dust=False)
+            if whole:
+                self._draw_caption(ctx, None, hw, hh, "OVERALL")
+            else:
+                corner(ctx, "OVERALL", hw, hh, 9, cockpit.GREY, -1)
+        elif kind == "follow":
+            p = s.roster.get(arg)
+            cam = self.cams.get(arg)
+            if p is not None and cam is not None and cam.pos is not None:
+                self.scene.draw(ctx, cam, hw, hh, p, first=self.first)
+            if p is None:
+                cockpit.text(ctx, "NO PLAYER", 0, 0, 12, cockpit.GREY)
+            elif whole:
+                self._draw_caption(ctx, p, hw, hh, director=False)
+                if p.dead or not p.live():
+                    self._draw_tag(ctx, p, hw, hh, line=False)
+            else:
+                self._draw_tag(ctx, p, hw, hh)
+        else:                               # "auto": the main view
+            p = self.followed()
+            if p is not None and self.cam.pos is not None:
+                self.scene.draw(ctx, self.cam, hw, hh, p, first=self.first)
+            elif self.use_map and p is None:
+                self.map.draw(ctx, s, hw, hh)
+            elif p is None and self.orbit.pos is not None:
+                self.orbit.hh = hh
+                self.scene.draw(ctx, self.orbit, hw, hh, None, dust=False)
+            if whole or (hw > 150 and ctx.text_k <= 1.0):     # (a big cell only)
+                self._draw_caption(ctx, p, hw, hh)
+            else:
+                name = p.name if p is not None else ("MAP" if self.use_map else "OVERALL")
+                corner(ctx, "AUTO: " + name, hw, hh, 9,
+                             s.rgb_of(p) if p is not None else cockpit.GREY, -1)
+        if whole and kind != "score":       # (SCORES lists them already: Brian, 2026-12-08)
+            self._draw_players(ctx, hw, hh)
+            self._draw_feed(ctx, hw, hh)
 
     def _draw_main(self, ctx, hw, hh):
         s = self.spec
@@ -779,43 +902,60 @@ class View:
         text(ctx, HINT, 0, hh - 28, 9, cockpit.GREY)
         text(ctx, "F11 FULL SCREEN   ESC TWICE: leave", 0, hh - 14, 10, cockpit.GREY)
 
-    def _draw_caption(self, ctx, p, hw, hh):
+    def _draw_caption(self, ctx, p, hw, hh, title=None, director=True):
         """Top left: what the main view shows (and whether the director chose it)."""
         s = self.spec
         text = cockpit.text
         top = -hh + 12
         d = self.director
+        if self.out_style:          # the two-screen output (Brian, 2026-12-09): no game type,
+            label = (("COCKPIT: " if self.first else "FOLLOWING ") + p.name if p is not None
+                     else title or ("OVERALL: MAP" if self.use_map else "OVERALL"))
+            text(ctx, label, 0, top, 13, s.rgb_of(p) if p is not None else cockpit.WHITE)
+            if d.on and director:   # (the follow text in the middle at the top)
+                text(ctx, "DIRECTOR" + ((": " + d.why) if d.why else ""), 0, top + 16, 10,
+                     cockpit.GREY)
+            if p is not None and destroyed(p):
+                text(ctx, "DESTROYED", 0, -20, 18, cockpit.RED)
+            if s.result:
+                text(ctx, "GAME OVER" if s.final else "ROUND OVER", 0, -hh + 50, 16, cockpit.YELLOW)
+            return
         if p is not None:
             text(ctx, ("COCKPIT: " if self.first else "FOLLOWING ") + p.name, -hw + 8, top, 13,
                  s.rgb_of(p), -1)
         else:
-            text(ctx, "OVERALL: MAP" if self.use_map else "OVERALL", -hw + 8, top, 13, cockpit.WHITE, -1)
+            text(ctx, title or ("OVERALL: MAP" if self.use_map else "OVERALL"), -hw + 8, top, 13,
+                 cockpit.WHITE, -1)
         mode = duel.MODE_NAMES[s.mode] if 0 <= s.mode < len(duel.MODE_NAMES) else "?"
         t = int(s.mtime)
         sub = "%s  %d:%02d" % (mode, t // 60, t % 60)
-        if d.on:
+        if d.on and director:
             sub += "   DIRECTOR" + ((": " + d.why) if d.why else "")
         text(ctx, sub, -hw + 8, top + 16, 10, cockpit.GREY, -1)
-        if p is not None and p.dead:
+        if p is not None and destroyed(p):
             text(ctx, "DESTROYED", 0, -20, 18, cockpit.RED)
         if s.result:
             text(ctx, "GAME OVER" if s.final else "ROUND OVER", 0, -hh + 50, 16, cockpit.YELLOW)
 
-    def _draw_tag(self, ctx, p, hw, hh):
-        """A small pane's caption: key, name, score, lives; DESTROYED or OUT."""
+    def _draw_tag(self, ctx, p, hw, hh, line=True):
+        """A small pane's caption: key, name, score, lives; DESTROYED or OUT (line False:
+        only those)."""
         s = self.spec
         rgb = s.rgb_of(p)
-        line = "%d %s %d" % (s.number(p), p.name, s.kills_of(p))
         left = spectate_panes.lives_left(s, p)
-        if left is not None:
-            line += "  LIVES %d" % left
-        cockpit.text(ctx, line, -hw + 6, -hh + 9, 10, rgb, -1)
-        if p.dead:
-            cockpit.text(ctx, "OUT" if left == 0 else "DESTROYED", 0, 0, 14, cockpit.RED)
+        if line:
+            text = "%d %s %d" % (s.number(p), p.name, s.kills_of(p))
+            if left is not None:
+                text += "  LIVES %d" % left
+            corner(ctx, text, hw, hh, 10, rgb, -1)
+        if p.dead and left == 0:
+            cockpit.text(ctx, "OUT", 0, 0, 14, cockpit.RED)
+        elif destroyed(p):
+            cockpit.text(ctx, "DESTROYED", 0, 0, 14, cockpit.RED)
         elif not p.live():
             cockpit.text(ctx, "NO SIGNAL", 0, 0, 12, cockpit.GREY)
-        if self.main == "follow" and p.slot == self.slot:
-            cockpit.text(ctx, "MAIN", hw - 6, -hh + 9, 9, cockpit.GREEN, 1)
+        if line and self.main == "follow" and p.slot == self.slot:
+            corner(ctx, "MAIN", hw, hh, 9, cockpit.GREEN, 1)
 
     def _draw_players(self, ctx, hw, hh):
         """Along the bottom: each player's number key, name and score, the followed one lit."""
@@ -832,9 +972,37 @@ class View:
                          s.rgb_of(p) if on or p.live() else cockpit.GREY)
             x += cell
 
+    def clock_text(self):
+        """The round's clock: the time left if it has a limit (HOLD for the convoy and station),
+        else the time so far; held where it was once the round is over (Brian, 2026-12-09:
+        "should stop at the game end")."""
+        s = self.spec
+        if s.result:
+            if self._clock_held is None:
+                self._clock_held = self._clock_now()
+            return self._clock_held
+        self._clock_held = None
+        return self._clock_now()
+
+    def _clock_now(self):
+        s = self.spec
+        m = s.mode
+        if duel.GUARDED[m]:
+            t = max(0, int((s.time_limit or duel.CONVOY_TIME) - s.mtime))
+            return "HOLD %d:%02d" % (t // 60, t % 60)
+        if s.time_limit:
+            t = max(0, int(s.time_limit - s.mtime + 0.999))
+        else:
+            t = int(s.mtime)
+        return "%d:%02d" % (t // 60, t % 60)
+
     def _draw_feed(self, ctx, hw, hh):
         y = -hh + 12
-        for line, t in self.spec.feed[-5:]:
+        lines = self.spec.feed[-5:]
+        if self.out_style:          # (under the timer; no WATCHING ...: MODE line)
+            y += 20
+            lines = [(l, t) for l, t in self.spec.feed if not l.startswith("WATCHING ")][-5:]
+        for line, t in lines:
             rgb = cockpit.WHITE if t < 4 else cockpit.GREY
             cockpit.text(ctx, line, hw - 8, y, 10, rgb, 1)
             y += 14
@@ -857,7 +1025,12 @@ def open_window(full, size):
 
 def loop(view, link, full=False, frames=None, size=(960, 540)):
     """The window's loop for view (anything with key(k), step(dt), draw(), .full and
-    .window): keys and pads in, step, draw, until it leaves (or frames frames)."""
+    .window): keys and pads in, step, draw, until it leaves (or frames frames). Build 246,
+    for the director's desk (desk.py), if view has them: mouse(e) for the mouse,
+    window_closed(e) (True: one of its own windows, carry on) and present() after draw()."""
+    mouse = getattr(view, "mouse", None)
+    closed = getattr(view, "window_closed", None)
+    present = getattr(view, "present", None)
     clock = pygame.time.Clock()
     pads = {}
     if sdl_controller is not None:
@@ -877,6 +1050,15 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
                 why = "the window was closed"
             elif e.type == pygame.KEYDOWN:
                 key = e.key
+                if mouse is not None:
+                    view.mods = e.mod       # (Shift: straight to the output)
+            elif e.type == pygame.WINDOWCLOSE and closed is not None:
+                if not closed(e):           # the desk itself: leave
+                    running = False
+                    why = "the window was closed"
+            elif mouse is not None and e.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,
+                                                  pygame.MOUSEMOTION, pygame.MOUSEWHEEL):
+                mouse(e)
             elif sdl_controller is not None and e.type == pygame.CONTROLLERDEVICEADDED:
                 try:
                     if sdl_controller.is_controller(e.device_index):
@@ -899,6 +1081,8 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
                 view.window = pygame.display.get_surface()
         view.step(min(dt, 0.1))
         view.draw()
+        if present is not None:
+            present()               # (the output screen)
         pygame.display.flip()
         n += 1
         if frames is not None and n >= frames:
