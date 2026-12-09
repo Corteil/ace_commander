@@ -617,7 +617,7 @@ class View:
         elif k == pygame.K_n:
             self.set_names(not cockpit.SHOW_NAMES)
         elif k == pygame.K_t:
-            fill_pref.toggle(cockpit)       # SHIP FILL: black / dim (build 247), kept
+            fill_pref.toggle(cockpit)       # SHIP FILL: black / dim / off, kept
         return True
 
     def set_names(self, on):

@@ -106,7 +106,7 @@ GUIDE = (
     ("D", "the director on / off (it drives AUTO)"),
     ("V", "every player view: 1st person / 3rd person"),
     ("N", "players' names on / off (views and map)"),
-    ("T", "ship fill: black / dim (the ship's own colour)"),
+    ("T", "ship fill: black / dim (its own colour) / off"),
     ("B", "STRIP's small cells: right / left / both sides"),
     ("R", "record the match (again: stop and save)"),
     ("F10", "the output: full screen on the next display / a window"),

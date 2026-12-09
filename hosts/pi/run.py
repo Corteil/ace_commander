@@ -156,7 +156,7 @@ class Host:
     screen. The window can be any size: everything scales to fit."""
 
     def __init__(self, scale=2, full=None, save_dir=None, debug=False, log_keys=False, layout=None,
-                 sound=False, duel=None, wide=False, pad="auto", bridge=None, hd=False, fill_dim=None):
+                 sound=False, duel=None, wide=False, pad="auto", bridge=None, hd=False, fill_mode=None):
         pygame.init()
         # --wide: in the Elite layout the badge's whole-frame screens (docked, the title,
         # the in-flight screens) are fitted to the window (fit_pygame): its width used,
@@ -178,7 +178,7 @@ class Host:
         # HD (build 202: OPTIONS > DISPLAY > HD, kept in pi.json); --hd turns it on for one run
         self.hd_pref = bool(prefs.get("hd", False))
         self.hd = hd or self.hd_pref
-        fill_pref.apply(self.ck, fill_dim if fill_dim is not None else prefs.get("fill") == "dim")
+        fill_pref.apply(self.ck, fill_mode or fill_pref.mode_in(prefs))
         self.full = prefs.get("full", False) if full is None else full
         self.layout = layout or prefs.get("layout") or ("elite" if self.full else "badge")
         self.win_scale = scale
@@ -231,7 +231,7 @@ class Host:
         try:
             with open(os.path.join(self.data, "pi.json"), "w") as f:
                 json.dump({"layout": self.layout, "full": self.full, "hd": self.hd_pref,
-                           "fill": "dim" if fill_pref.is_on(self.ck) else "black"}, f)
+                           "fill": fill_pref.mode(self.ck)}, f)
         except OSError:
             pass
 
@@ -557,9 +557,10 @@ def main(argv=None):
     ap.add_argument("--hd", action="store_true",
                     help="HD drawing: thin anti-aliased lines and fine dots at the screen's own "
                          "pixels (the game, the server and the spectator)")
-    ap.add_argument("--fill", choices=("black", "dim"), default=None,
-                    help="what ships hide what is behind them with: black, or a dim fill of their "
-                         "own colour (kept; also OPTIONS > DISPLAY > SHIP FILL and T in the views)")
+    ap.add_argument("--fill", choices=fill_pref.MODES, default=None,
+                    help="what hides what is behind it: black (every ship, rock, station and ring "
+                         "filled), dim (the same, in a dim copy of its own colour) or off (the badges' "
+                         "rules); kept; also OPTIONS > DISPLAY > SHIP FILL and T in the views")
     ap.add_argument("--players", type=int, default=None, metavar="N",
                     help="players a multiplayer game takes (default 8, as the badges); for tests "
                          "with fakes.py: every computer in the game must use the same N")
@@ -586,7 +587,7 @@ def main(argv=None):
         import replay
         import spectate_view
         spectate_view.HD = args.hd
-        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.is_dim())
+        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.read_mode())
         path = args.replay or replay.newest()
         if not path:
             ap.error("no replays yet: R records one in the server or spectator")
@@ -606,7 +607,7 @@ def main(argv=None):
         import server_view          # build 184: the spectator hosts (setup + lobby first)
         import spectate_view
         spectate_view.HD = args.hd
-        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.is_dim())
+        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.read_mode())
         try:
             link = radio()
         except Exception as e:      # no link badge plugged in: the network only, if it was on
@@ -623,7 +624,7 @@ def main(argv=None):
     Host(args.scale, args.full, debug=args.debug, log_keys=args.log_keys,
          layout=args.layout, sound=args.sound, duel=args.duel, wide=args.wide,
          pad=args.pad, bridge=args.bridge, hd=args.hd,
-         fill_dim=True if args.fill == "dim" else (False if args.fill == "black" else None)).run(args.frames)
+         fill_mode=args.fill).run(args.frames)
 
 
 if __name__ == "__main__":

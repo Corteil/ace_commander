@@ -3301,3 +3301,19 @@ what is now `ace.py` (renamed in build 50).
   - Cost: a 24-ship solid frame drawn with the Pi's pygame Ctx at 1280 x 720: 1.4 - 1.5 ms black,
     1.3 - 1.5 ms dim (noise) on this computer, not a Pi. Not tried on a Pi 5 by eye, nor with
     the real second monitor. Tests: `test_pi_fill.py`; `test_pi_elite.py` expects "fill" in pi.json.
+
+- **Build 248** (2026-12-09, Brian: "add a fill per ship, rocks too, the rings as well plus the
+  space stations"): SHIP FILL is now **BLACK / DIM / OFF** and fills everything, in every Pi mode
+  (the game flying, the server, spectator, desk, replays); BLACK is the default.
+  - `fill_pref.apply(ck, mode)` sets `cockpit.SOLID_SHIPS`, `FILL_RINGS`, `FILL_SMALL_ROCKS` and
+    `FILL_TINT`; OFF is the badges' rules (a fill only where something is covered). Cycle:
+    OPTIONS > DISPLAY > SHIP FILL, T in the views, `--fill black|dim|off`; kept in pi.json
+    (an old "black" is now this).
+  - Ships and stations: every one filled (the station's fill no longer waits for a disc or a ship
+    behind it: `_draw_space`). Rocks: the field's small ones too once they are drawn as lines
+    (`vpr >= WIRE_MIN`; a far one stays a batched dot). Rings: a band, twelve four-cornered
+    pieces between the outer and inner outlines (`_fill_band`), so the hole stays see-through
+    (it was never filled, 227: a hoop). The convoy is as before, solid on every device.
+  - Scene of seven objects, Pi's pygame Ctx at 1280 x 720, this computer, not a Pi: 0.8 - 1.0 ms
+    OFF, 1.3 - 1.4 ms BLACK or DIM (the cost is the fills, not the colour). Tests: test_pi_fill.py
+    (modes, ring band holds not the middle, station, small rocks, the line, kept).

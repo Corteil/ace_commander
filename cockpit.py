@@ -432,7 +432,10 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         _draw_cut(ctx, bp, col, solid)
         return True
     if solid:
-        _fill_hull(ctx, range(len(bp.verts)), col)
+        if bp.name == "RING":
+            _fill_band(ctx, bp, col)
+        else:
+            _fill_hull(ctx, range(len(bp.verts)), col)
     ctx.rgb(*col)
     ctx.begin_path()
     if careful:
@@ -560,6 +563,9 @@ def _draw_cut(ctx, bp, col, solid):
 FILL_TINT = 0.0     # what a ship's hiding fill is: 0 black (the badges, and the Pi's BLACK), else the
                     # share of the ship's own colour (the Pi's DIM: OPTIONS > DISPLAY > SHIP FILL, 0.25)
 FILL_DIM = 0.25
+FILL_RINGS = False          # with SOLID_SHIPS, a ring is filled too, as a band between its two
+                            # outlines (the hole stays see-through); the Pi's SHIP FILL (build 248)
+FILL_SMALL_ROCKS = False    # and the field's small rocks, once big enough to be drawn as lines
 
 
 def _fill_rgb(col):
@@ -567,6 +573,15 @@ def _fill_rgb(col):
     if t <= 0 or col is None:
         return 0, 0, 0
     return col[0] * t, col[1] * t, col[2] * t
+
+
+def _fill_band(ctx, bp, col):
+    """A ring (two same-sided rings of vertices, the outer first): the band between them, a
+    four-cornered piece at a time, so what is seen through the hole is not hidden."""
+    n = len(bp.verts) // 2
+    for k in range(n):
+        j = (k + 1) % n
+        _fill_hull(ctx, (k, j, n + j, n + k), col)
 
 
 def _fill_hull(ctx, idx, col=None):
@@ -1412,10 +1427,11 @@ SOLID_SHIPS = False     # ships filled black under their lines, so a nearer one 
 
 def _draw_obj(ctx, g, o):
     """One object, with another player's name under it and its laser if firing."""
+    ring = o.bp.name == "RING"      # a hoop, seen through (227): filled only as a band (FILL_RINGS)
     drawn = draw_ship(ctx, o, UPGRADE_RGB if o.upgrade else o.rgb, WIRE_MIN,
-                      (SOLID_SHIPS or o.kind == "convoy")     # (the convoy hides what is behind
-                      and o.bp.name != "RING")    # it, on every device: Brian, 2026-12-09; a ring
-                                                  # is a hoop: seen through, 227)
+                      (SOLID_SHIPS and (FILL_RINGS or not ring))
+                      or (o.kind == "convoy" and not ring))   # (the convoy hides what is behind
+                                                  # it, on every device: Brian, 2026-12-09)
     label = o.label
     if label and not SHOW_NAMES:    # names hidden: only who has a flag
         label = "*FLAG*" if label.endswith("*FLAG*") else None
@@ -1659,7 +1675,8 @@ def _draw_field(ctx, g):
         o = vis[j]
         vis[j] = None       # (holds nothing past the frame)
         if o.rock_r:
-            solid = (SOLID_SHIPS and o.rock_fill) or (fills is not None and o in fills)
+            solid = ((SOLID_SHIPS and (o.rock_fill or (FILL_SMALL_ROCKS and vpr[j] >= WIRE_MIN)))
+                     or (fills is not None and o in fills))
             if vpr[j] < rw and not solid:
                 if nq + 3 > len(q):
                     _marks(ctx, q, nq, mrgb)
@@ -2231,7 +2248,7 @@ def _draw_space(ctx, sp, wire=WIRE_MIN, g=None):
                     solid = True    # hide what of it is behind the station
         # wire 0 (the docking computer's view): a wireframe at its true size
         # however far off, never a dot or marker
-        draw_ship(ctx, st, station_colour(sp.gov), wire, solid)
+        draw_ship(ctx, st, station_colour(sp.gov), wire, solid or SOLID_SHIPS)
 
 
 # the compass, right of the radar: a ring with a dot that points to the planet,
