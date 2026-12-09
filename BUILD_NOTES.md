@@ -3369,3 +3369,8 @@ what is now `ace.py` (renamed in build 50).
   when one row can't hold them all they go in two rows (each centred), and the text shrinks if a
   row still won't fit. Eight "CPU ..." names: two rows of four at 16:9 and 4:3; four stay on one
   row. Test in test_pi_spectate_view (no overlaps, inside the view). Needs build 255's `_width`.
+- **Build 257** (2026-12-09, Brian, photo of the output screen: "the director messages and game
+  messages can clip each other, make the game messages smaller and start lower down"): on the
+  two-screen output (and the desk's monitors, `out_style`) the feed starts at `FEED_OUT_TOP` (52,
+  under the caption's DIRECTOR line), at size 8 (was 10) every 11, and a line wider than the right
+  half shrinks to fit. The spectator's own window is unchanged. Test in test_pi_spectate_view.

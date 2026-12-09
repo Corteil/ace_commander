@@ -536,6 +536,8 @@ def draw_results_for(ctx, spec, lines, title, hw, hh, foot=None):
 
 HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  N NAMES  R RECORD"
 EDGE = (60, 60, 70)
+FEED_OUT_TOP = 52           # the output's feed: under the caption and its DIRECTOR line
+FEED_OUT_SIZE, FEED_OUT_STEP = 8, 11
 PLAYERS_GAP = 10            # between the names along the bottom (game pixels)
 
 
@@ -1014,13 +1016,20 @@ class View:
     def _draw_feed(self, ctx, hw, hh):
         y = -hh + 12
         lines = self.spec.feed[-5:]
+        size, step = 10, 14
         if self.out_style:          # (under the timer; no WATCHING ...: MODE line)
-            y += 20
+            y = -hh + FEED_OUT_TOP  # build 257 (Brian: the director's and the game's messages
+            size, step = FEED_OUT_SIZE, FEED_OUT_STEP   # clipped each other): smaller, lower
             lines = [(l, t) for l, t in self.spec.feed if not l.startswith("WATCHING ")][-5:]
         for line, t in lines:
             rgb = cockpit.WHITE if t < 4 else cockpit.GREY
-            cockpit.text(ctx, line, hw - 8, y, 10, rgb, 1)
-            y += 14
+            fs = size
+            if self.out_style:      # no wider than the right half: clear of the caption
+                wd = results_pane._width(ctx, line, size)
+                if wd > hw - 8:
+                    fs = size * (hw - 8) / wd
+            cockpit.text(ctx, line, hw - 8, y, fs, rgb, 1)
+            y += step
 
 
 def run(link, ace, full=False, frames=None, size=(960, 540)):

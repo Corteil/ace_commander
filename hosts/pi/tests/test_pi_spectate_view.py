@@ -537,6 +537,45 @@ try:
 finally:
     sv.cockpit.text = _real_text
 
+# build 257 (Brian: "the director messages and game messages can clip each other, make the game
+# messages smaller and start lower down"): on the output the feed starts under the caption's
+# DIRECTOR line, smaller, and no line reaches past the middle
+
+
+class _Dir:
+    on, why = True, "CPU BLADE FIRING AT CPU EAGLE"
+
+
+class _FS(_BS):
+    feed = [("CPU BLADE > CPU EAGLE: MISSILE", 0.5), ("CPU HAWK > CPU EAGLE: MISSILE", 1.0),
+            ("CPU HAWK > CPU EAGLE: ECM", 1.5), ("CPU BLADE > CPU EAGLE: ECM", 2.0),
+            ("CPU HAWK > CPU EAGLE", 2.5)]
+    result = False
+
+
+_drawn2 = []
+sv.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: _drawn2.append((t, x, y, size, align))
+try:
+    for _w, _h in ((1280, 720), (1024, 768)):
+        _v = sv.View.__new__(sv.View)
+        _v.spec, _v.director, _v.out_style, _v.first, _v.use_map = _FS(8), _Dir(), True, False, False
+        _sc = _h / float(sv.VIEW)
+        _hw, _hh = _w / 2.0 / _sc, sv.VIEW / 2.0
+        _ctx = sv.hd_ctx(pygame.Surface((_w, _h)), _sc)
+        del _drawn2[:]
+        _v._draw_caption(_ctx, None, _hw, _hh)
+        _cap = [d for d in _drawn2]
+        del _drawn2[:]
+        _v._draw_feed(_ctx, _hw, _hh)
+        _cap_low = max(d[2] + d[3] / 2.0 for d in _cap)
+        _top = min(d[2] - d[3] / 2.0 for d in _drawn2)
+        _left = min(d[1] - _rp._width(_ctx, d[0], d[3]) for d in _drawn2)
+        check("%dx%d output: the feed under the DIRECTOR line, smaller, right half only" % (_w, _h),
+              len(_drawn2) == 5 and _top > _cap_low + 4 and _left >= -0.5
+              and all(d[3] <= sv.FEED_OUT_SIZE for d in _drawn2), (_top, _cap_low, _left))
+finally:
+    sv.cockpit.text = _real_text
+
 if fails:
     print("FAILED: %d" % len(fails))
     raise SystemExit(1)
