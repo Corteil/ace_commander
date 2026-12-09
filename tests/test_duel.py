@@ -702,6 +702,49 @@ for _ in range(8):
 check("party: asked once, then waiting; the host sees YAN", g6.mode == "duel"
       and any(p.name == "YAN" for p in f.duel.guests))
 
+# ---- between rounds F leaves for the lobby, as the result screen's hint says (build 251,
+# Brian: "in between rounds f not returning to lobby"; F was speed up there, and destroyed
+# it went to the title)
+def joined(seed):
+    air = Air()
+    mine, host = Link(air, ID(2)), Link(air, ID(8))
+    app = ace_commander.AceCommander()
+    app.platform.radio = lambda: mine
+    bs.choose(app, "MULTIPLAYER")
+    h = duel.Duel(host, "HAL", 1)
+    h.host()
+    for _ in range(10):
+        h.lobby_step(DT)
+        bs.tick(app)
+    bs.tick(app, fresh=["JOYDOWN"])
+    bs.tick(app, fresh=["CONFIRM"])
+    for _ in range(10):
+        h.lobby_step(DT)
+        bs.tick(app)
+    h.start_game()
+    for _ in range(3):
+        bs.tick(app)
+    return app, h
+
+
+app, h = joined(8)
+check("between rounds: flying a duel", app.mode == "flight" and app.dueling)
+bs.tick(app, fresh=["F"])
+check("... in a round F doesn't leave (it is speed up)", app.dueling and app.mode == "flight")
+app.duel.result, app.duel.result_t = 11, duel.RESULT_FOR
+check("... the round's result says F: leave game", "F: leave game" in
+      [t[0] for t in app.duel._result_lines(ace_commander.cockpit)] and app.duel.f_leaves())
+bs.tick(app, fresh=["F"])
+bs.tick(app)
+check("... F there: in the lobby", app.mode == "duel" and not app.dueling
+      and app.duel.role == duel.LOBBY, "%s %s" % (app.mode, app.dueling))
+app, h = joined(9)
+app.game.over = True
+bs.tick(app, fresh=["F"])
+bs.tick(app)
+check("destroyed, F (F: leave game): the lobby, not the title", app.mode == "duel"
+      and not app.dueling and app.duel.role == duel.LOBBY, app.mode)
+
 print()
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))

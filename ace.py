@@ -2626,10 +2626,17 @@ class AceCommander(PLATFORM.App):
                 self.saved_over = False
                 self.zero = None
             elif cancel:
-                self._to_title()
+                if self.dueling:    # "F: leave game": the lobby (build 251; was the title)
+                    self._to_lobby()
+                else:
+                    self._to_title()
             else:
                 g.step(dt, 0.0, 0.0, 0.0, False, False)   # let the wreckage drift
             return False
+        if cancel and self.dueling and not self.paused and self.duel.f_leaves():
+            self._to_lobby()        # between rounds, or out: F leaves, as its hint says
+            return False            # (build 251, Brian: "in between rounds F not returning
+                                    # to lobby"; in flight F is otherwise speed up)
         if self.paused:
             if not self._screen_keys():
                 self._update_fmenu(menu, cancel, confirm)
