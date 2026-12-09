@@ -215,5 +215,31 @@ h3 = run.Host(2, False, save_dir=sd, fill_mode="off")
 check("--fill off beats the kept setting for the run", not cockpit.SOLID_SHIPS)
 fill_pref.apply(cockpit, "off")
 
+# ---- build 249: a ship's fill goes round its body, not its aerials, guns or prongs
+from ace_commander import ship_data, original_ships     # noqa: E402
+for e in tuple(ship_data.SHIPS) + tuple(original_ships.SHIPS):
+    bp = game.Blueprint(e)
+    deg = [0] * len(bp.verts)
+    for a, b, f1, f2 in bp.edges:
+        if a in bp.core and b in bp.core:
+            deg[a] += 1
+            deg[b] += 1
+    check(bp.name + ": every fill corner is on two body edges",
+          all(deg[i] >= 2 for i in bp.core), [i for i in bp.core if deg[i] < 2])
+krait = game.Blueprint([e for e in ship_data.SHIPS if e[0] == "KRAIT"][0])
+check("the Krait's prong tips are not filled round", 5 not in krait.core and 6 not in krait.core)
+cobra = game.Blueprint([e for e in ship_data.SHIPS if e[0] == "COBRA MK III"][0])
+check("nor the Cobra's gun", 20 not in cobra.core and 21 not in cobra.core)
+check("the Cobra's body is", len(cobra.core) >= 11)
+o = game.Obj(krait, "ship", 0, 0, 600)
+o.m = [1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0]    # seen from above, nose up the screen
+r = Rec()
+cockpit.draw_ship(r, o, (0, 255, 0), 3, True)
+body = set((cockpit._PX[i], cockpit._PY[i]) for i in krait.core)
+corners = [p for poly in r.polys for p in poly]
+check("a Krait from above: every fill corner one of its body's, not a prong's",
+      corners and all(p in body for p in corners)
+      and (cockpit._PX[5], cockpit._PY[5]) not in corners, corners)
+
 print("ALL PI FILL TESTS PASSED" if not fails else "FAILED: " + ", ".join(fails))
 sys.exit(1 if fails else 0)

@@ -435,7 +435,7 @@ def draw_ship(ctx, o, rgb=None, wire_min=WIRE_MIN, solid=False):
         if bp.name == "RING":
             _fill_band(ctx, bp, col)
         else:
-            _fill_hull(ctx, range(len(bp.verts)), col)
+            _fill_hull(ctx, bp.core, col)     # (not its aerials: Blueprint.core)
     ctx.rgb(*col)
     ctx.begin_path()
     if careful:

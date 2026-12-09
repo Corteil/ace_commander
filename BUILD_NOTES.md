@@ -3317,3 +3317,11 @@ what is now `ace.py` (renamed in build 50).
   - Scene of seven objects, Pi's pygame Ctx at 1280 x 720, this computer, not a Pi: 0.8 - 1.0 ms
     OFF, 1.3 - 1.4 ms BLACK or DIM (the cost is the fills, not the colour). Tests: test_pi_fill.py
     (modes, ring band holds not the middle, station, small rocks, the line, kept).
+- **Build 249** (2026-12-09, Brian: "there are fills between aerials and the body"): a ship's
+  fill went round every vertex, so a gun or aerial tip (Cobra Mk I and III, Asp), the Krait's
+  prongs, the Gecko's and Moray's front lines, the Missile's fins and the Constrictor's unused
+  vertex pulled a black wedge out from the body. `Blueprint.core`: the vertices left once every
+  line hanging off the body (a vertex on one edge only, again until none is left) is taken off;
+  `draw_ship` fills round those. The lines are still drawn. Every device (the convoy's fill on
+  the badges too). Tests: test_pi_fill.py (every ship's fill corners on two body edges; a Krait
+  from above fills only its body).
