@@ -1,4 +1,4 @@
-"""Computer pilots (build 254, bots.py): the server's COMPUTER PILOTS 0-7 join its game and fly
+"""Computer pilots (build 254, bots.py): the server's COMPUTER PILOTS 0-8 join its game and fly
 it (EASY / NORMAL / HARD), a person joining comes first, after the game they join the next,
 hosting off sends them home. Real Duels and Games on a pretend radio.
 
@@ -38,9 +38,9 @@ rows = server_view.setup_rows(d)
 check("setup: COMPUTER PILOTS right after HOSTING, OFF", rows[:2] == ["hosting", "cpu"]
       and "cskill" not in rows and server_view.row_text(d, "cpu") == "COMPUTER PILOTS: OFF", rows[:3])
 server_view.change(srv, "cpu", -1)
-check("setup: left from OFF: 7 (the most)", d.cpu_n == bots.MAX == 7, d.cpu_n)
+check("setup: left from OFF: 8 (the most: every place)", d.cpu_n == bots.MAX == 8, d.cpu_n)
 server_view.change(srv, "cpu", 1)
-check("setup: right from 7: OFF again", d.cpu_n == 0)
+check("setup: right from 8: OFF again", d.cpu_n == 0)
 for _ in range(3):
     server_view.change(srv, "cpu", 1)
 rows = server_view.setup_rows(d)
@@ -82,25 +82,27 @@ lobby(40)
 check("after: back in the lobby, joined again", sorted(p.name for p in d.guests) == names,
       [p.name for p in d.guests])
 
-# ---- seven pilots: what they cost a frame ------------------------------------------------
-d.cpu_n = 7
+# ---- eight pilots: the last takes the open place at START; what they cost a frame ---------
+d.cpu_n = 8
 lobby(int(duel.GONE / DT) + 60)
-srv.start()
+check("eight pilots: seven in the lobby", len(d.guests) == 7, len(d.guests))
+check("START", srv.start())
 fly(10)
+check("eight pilots: all eight in the game", len(srv.spec.roster) == 8, len(srv.spec.roster))
 t0 = time.perf_counter()
 fly(int(20 / DT))
 ms = (time.perf_counter() - t0) * 1000 / int(20 / DT)
-print("     (seven NORMAL pilots, the server and its spectator: %.1f ms a frame)" % ms)
-check("seven pilots: all flying, under 8 ms a frame", sum(1 for b in srv.bots.bots if b.d.flying) == 7
+print("     (eight NORMAL pilots, the server and its spectator: %.1f ms a frame)" % ms)
+check("eight pilots: all flying, under 8 ms a frame", sum(1 for b in srv.bots.bots if b.d.flying) == 8
       and ms < 8.0, ms)
 srv.end_game()
 lobby(20)
 
 # ---- a person comes first -------------------------------------------------------------
-d.cpu_n = 7
+d.cpu_n = 8
 lobby(40)
-check("seven pilots: the game full (eight places, all pilots but one)", len(d.guests) == 7,
-      len(d.guests))
+check("eight pilots, in the lobby: seven in, one place left open for a person", len(d.guests) == 7
+      and all(p.id in srv.bots.ids() for p in d.guests), len(d.guests))
 people = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 1, i + 1])), NAMES[i], i + 1) for i in range(2)]
 
 
@@ -122,17 +124,17 @@ lobby_all(60)
 mine = srv.bots.ids()
 humans = [p.name for p in d.guests if p.id not in mine]
 cpus = [p.name for p in d.guests if p.id in mine]
-check("two people join a full game: in, and a pilot gives up each place",
-      sorted(humans) == ["ANN", "BEN"] and len(cpus) == 6 and len(d.guests) == 8,
+check("two people join: in, and a pilot gives up each place (five, one place still open)",
+      sorted(humans) == ["ANN", "BEN"] and len(cpus) == 5 and len(d.guests) == 7,
       (humans, cpus))
-check("... the pilot that left is gone after a moment", len(srv.bots.bots) == 7
+check("... the pilots that left are gone after a moment", len(srv.bots.bots) == 8
       and not srv.bots.leaving, (len(srv.bots.bots), len(srv.bots.leaving)))
 for p in people:
     p.leave()
 lobby_all(1)
 people = []
 lobby(int(duel.GONE / DT) + 40)
-check("the people go: the seventh pilot back in", len(d.guests) == 7
+check("the people go: the pilots back in (seven: one place open)", len(d.guests) == 7
       and all(p.id in srv.bots.ids() for p in d.guests), [p.name for p in d.guests])
 
 # ---- teams: the pilots fill both sides --------------------------------------------------
@@ -153,9 +155,11 @@ d.cpu_n = 2
 d.cpu_skill = bots.HARD
 d.set_mode(duel.MODE_NAMES.index("DUEL"))
 lobby(int(duel.GONE / DT) + 60)
-check("duel: two pilots (DUEL takes two)", len(d.guests) == 2, [p.name for p in d.guests])
+check("duel: one pilot in the lobby, the other place open", len(d.guests) == 1,
+      [p.name for p in d.guests])
 srv.start()
 fly(10)
+check("duel: two pilots at START (DUEL takes two)", len(srv.spec.roster) == 2, len(srv.spec.roster))
 check("HARD: the pilots are HARD", all(b.skill == bots.HARD for b in srv.bots.bots if b.d.flying))
 seen = 0
 for _ in range(int(60 / DT)):

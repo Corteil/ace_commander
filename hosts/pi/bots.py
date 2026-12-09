@@ -1,4 +1,5 @@
-"""Computer pilots (build 254; Brian, 2026-12-09: "set up some computer pilots, 7 max", on the
+"""Computer pilots (build 254; Brian, 2026-12-09: "set up some computer pilots, 7 max", then
+"max number cpu pilots should be eight": the server has no ship, so every place; on the
 server's setup, EASY / NORMAL / HARD).
 
 The server flies them itself. Each is a player like any other: its own player id on the
@@ -6,8 +7,10 @@ server's link (server.Tee.add_bot), the game's own multiplayer code (duel.Duel) 
 of its own, flown by `pilot` below instead of a person, so badges, Pis and the spectator
 see it as one more ship. They are named "CPU ..." so everyone can tell.
 
-- COMPUTER PILOTS 0-7 on the server's SETUP: that many join the server's game, as far as
+- COMPUTER PILOTS 0-8 on the server's SETUP: that many join the server's game, as far as
   there is room; a person joining always comes first (a pilot gives up its place: Bots.step).
+  In the lobby the pilots leave one place open, so the game never looks full to a person's
+  badge (a full game isn't offered to join); at START the last pilot takes it (Bots.fill).
 - SKILL: EASY reacts slowly, turns gently and sprays its laser; NORMAL is fakes.py's pilot;
   HARD turns hard, reacts at once, fires its missiles once locked and its ECM at a missile.
 - After a game they go back to the lobby and join the next one.
@@ -27,12 +30,12 @@ game = spectate.game
 rules = spectate.importlib.import_module(spectate.PKG + ".rules")
 ace = spectate.importlib.import_module(spectate.PKG + ".ace")
 
-MAX = 7                     # the most computer pilots (Brian)
+MAX = 8                     # the most computer pilots (Brian: every place of a server's game)
 SKILL_NAMES = ("EASY", "NORMAL", "HARD")
 EASY, NORMAL, HARD = 0, 1, 2
-NAMES = ("ACE", "BLADE", "COBRA", "DART", "EAGLE", "FANG", "GHOST")
+NAMES = ("ACE", "BLADE", "COBRA", "DART", "EAGLE", "FANG", "GHOST", "HAWK")
 PREFIX = "CPU "             # every pilot's name starts so
-COLOURS = (2, 3, 4, 5, 6, 8, 7)
+COLOURS = (2, 3, 4, 5, 6, 8, 7, 1)  # the PLAYER page's (cockpit.RAINBOW): white last
 
 # per skill: seconds between looks at the controls, steering gain, how near the nose to fire
 # (radians), how far to fire, cruise throttle, the pilot's own touch range, seconds between
@@ -110,6 +113,7 @@ class Bot:
         self.tee = tee
         self.side = tee.add_bot(os.urandom(envelope.ID_LEN))
         self.d = duel.Duel(self.side, name, colour, colour)
+        self.d.set_ship_i(random.randrange(len(duel.NET_SHIPS)))    # (if players choose)
         self.skill = skill
         self.g = None
         self.touch = 1.0
@@ -137,7 +141,6 @@ class Bot:
                 if d.role == duel.LOBBY:
                     hs = [p for p in d.hosts() if p.id == host_id]
                     if hs:
-                        d.set_ship_i(random.randrange(len(duel.NET_SHIPS)))
                         d.join(hs[0])
                 elif d.role == duel.JOIN and (d.host_p is None or d.host_p.t >= duel.GONE):
                     d.leave()                   # the server went: look again
@@ -157,7 +160,7 @@ class Bot:
         self.ctl = (0.0, 0.0, 0.0, False)
         self.react_t = 0.0
         self.burst_t = random.uniform(0.0, BURST)
-        self.missile_t = sk["missile"] or 0.0
+        self.missile_t = (sk["missile"] or 0.0) * 0.25     # (the first sooner: a round is short)
         self.ecm_t = None
 
     def _fly(self, dt):
@@ -194,6 +197,7 @@ class Bot:
         if d.ended is not None:                 # the game is over for us: the lobby again
             d.stop(g)
             self.g = None
+            d.set_ship_i(random.randrange(len(duel.NET_SHIPS)))     # another next time
 
     def close(self):
         if self.d.flying:
@@ -237,7 +241,8 @@ class Bots:
             b = self.bots.pop()
             b.leave_t = LEAVE_FOR
             self.leaving.append(b)
-        want = n if d.flying else min(n, self.room())   # (a person first)
+        room = self.room()                  # (a person first)
+        want = n if d.flying else (n if n < room else max(0, room - 1))   # (one place open)
         host_id = srv.tee.link.id
         for i, b in enumerate(self.bots):
             if not b.d.flying:
@@ -249,6 +254,29 @@ class Bots:
             if b.leave_t <= 0 and not b.d.flying:
                 b.close()
                 self.leaving.remove(b)
+
+    def fill(self):
+        """START: the pilots wanted but kept out of the lobby's last place take what is
+        free (the server adds them to its guests at once; they hear START as joined)."""
+        srv = self.srv
+        d = srv.duel
+        host_id = srv.tee.link.id
+        in_game = set(p.id for p in d.guests)
+        free = d.most_players() - d.seat() - sum(1 for p in d.guests if p.t < duel.GONE)
+        joined = sum(1 for b in self.bots if b.id in in_game)
+        for b in self.bots:
+            if free <= 0 or joined >= len(self.bots):
+                break
+            if b.id in in_game or b.d.flying:
+                continue
+            p = d.players.get(b.id)                 # the server has heard it
+            h = b.d.players.get(host_id)            # and it the server
+            if p is None or h is None or p.t >= duel.GONE:
+                continue
+            b.d.join(h)
+            d.guests.append(p)
+            free -= 1
+            joined += 1
 
     def close(self):
         for b in self.bots + self.leaving:

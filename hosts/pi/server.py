@@ -167,7 +167,10 @@ class Server:
     def start(self):
         """START: the guests fly, and so does our Game (the host's side)."""
         d = self.duel
-        if not self.on or not d.start_game():
+        if not self.on:
+            return False
+        self.bots.fill()            # (the computer pilots' last place, kept open till now)
+        if not d.start_game():
             return False
         self.g = g = game.Game(self.ships)
         g.rules = rules.GameRules(False)
