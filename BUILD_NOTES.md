@@ -3363,3 +3363,9 @@ what is now `ace.py` (renamed in build 50).
   - Test (test_pi_tally): eight players with two awards each at 1280x720 and 1024x768: all eight
     kill-table rows drawn on the screen, and no text overlapping another on the same row. The old
     layout fails it.
+- **Build 256** (2026-12-09, Brian, with a photo of the director's desk: "the scores on the bottom
+  overlap each other, 2 rows", the same on the output screen): the players along the bottom of the
+  spectator's MAIN layout (`View._draw_players`) are sized by their text (`results_pane._width`);
+  when one row can't hold them all they go in two rows (each centred), and the text shrinks if a
+  row still won't fit. Eight "CPU ..." names: two rows of four at 16:9 and 4:3; four stay on one
+  row. Test in test_pi_spectate_view (no overlaps, inside the view). Needs build 255's `_width`.

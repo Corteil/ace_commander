@@ -478,6 +478,65 @@ try:
 except SystemExit as e:
     check("run.py --spectate alone: refused (needs --duel or --bridge)", e.code == 2, e.code)
 
+# build 256 (Brian: "the scores on the bottom overlap each other, 2 rows"): eight long names
+# along the bottom go in two rows, none overlapping, at 16:9 and 4:3; four stay in one row
+import results_pane as _rp                              # noqa: E402
+
+_names = ["CPU ACE", "CPU BLADE", "CPU COBRA", "CPU DART", "CPU EAGLE", "CPU FANG",
+          "CPU GHOST", "CPU HAWK"]
+
+
+class _BP:
+    def __init__(self, i):
+        self.slot, self.name = i + 1, _names[i]
+
+    def live(self):
+        return True
+
+
+class _BS:
+    def __init__(self, n):
+        self.n = n
+
+    def players_in(self):
+        return [_BP(i) for i in range(self.n)]
+
+    def number(self, p):
+        return p.slot
+
+    def kills_of(self, p):
+        return 10
+
+    def rgb_of(self, p):
+        return (1.0, 1.0, 1.0)
+
+
+_drawn = []
+_real_text = sv.cockpit.text
+sv.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: _drawn.append((t, x, y, size))
+try:
+    for _n, _w, _h in ((8, 1280, 720), (8, 1024, 768), (4, 1280, 720)):
+        _v = sv.View.__new__(sv.View)
+        _v.spec, _v.main, _v.slot = _BS(_n), "overall", None
+        _sc = _h / float(sv.VIEW)
+        _ctx = sv.hd_ctx(pygame.Surface((_w, _h)), _sc)
+        del _drawn[:]
+        _v._draw_players(_ctx, _w / 2.0 / _sc, sv.VIEW / 2.0)
+        _rows = {}
+        for _t, _x, _y, _size in _drawn:
+            _wd = _rp._width(_ctx, _t, _size)
+            _rows.setdefault(round(_y, 1), []).append((_x - _wd / 2.0, _x + _wd / 2.0))
+        _bad = [1 for _r in _rows.values() for _a, _b in zip(sorted(_r), sorted(_r)[1:])
+                if _a[1] > _b[0]]
+        _edge = all(_a >= -_w / 2.0 / _sc and _b <= _w / 2.0 / _sc
+                    for _r in _rows.values() for _a, _b in _r)
+        check("%d players along the bottom at %dx%d: %d row(s), none overlapping"
+              % (_n, _w, _h, 2 if _n > 4 else 1),
+              len(_drawn) == _n and len(_rows) == (2 if _n > 4 else 1) and not _bad and _edge,
+              (len(_rows), _bad, _edge))
+finally:
+    sv.cockpit.text = _real_text
+
 if fails:
     print("FAILED: %d" % len(fails))
     raise SystemExit(1)

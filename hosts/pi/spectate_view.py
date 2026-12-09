@@ -536,6 +536,7 @@ def draw_results_for(ctx, spec, lines, title, hw, hh, foot=None):
 
 HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  N NAMES  R RECORD"
 EDGE = (60, 60, 70)
+PLAYERS_GAP = 10            # between the names along the bottom (game pixels)
 
 
 class View:
@@ -961,19 +962,30 @@ class View:
             corner(ctx, "MAIN", hw, hh, 9, cockpit.GREEN, 1)
 
     def _draw_players(self, ctx, hw, hh):
-        """Along the bottom: each player's number key, name and score, the followed one lit."""
+        """Along the bottom: each player's number key, name and score, the followed one lit.
+        Build 256 (Brian: "the scores on the bottom overlap each other, 2 rows"): in cells by
+        the text's own width; when one row can't hold them all, two rows, and smaller text if a
+        row still won't fit."""
         s = self.spec
         ps = s.players_in()
         if not ps:
             return
-        cell = 2 * hw / max(4, len(ps))
-        x = -hw + cell / 2
-        for p in ps:
+        labels = ["%d %s %d" % (s.number(p), p.name, s.kills_of(p)) for p in ps]
+        rows = 1
+        need = max(results_pane._width(ctx, t, 11) for t in labels) + PLAYERS_GAP
+        if need * max(4, len(ps)) > 2 * hw and len(ps) > 1:
+            rows = 2
+        per = (len(ps) + rows - 1) // rows
+        cell = 2 * hw / max(4 if rows == 1 else 1, per)
+        k = min(1.0, cell / need)
+        for i, (p, label) in enumerate(zip(ps, labels)):
+            r, c = i // per, i % per
+            n = min(per, len(ps) - r * per)         # this row's players, centred
+            x = -cell * n / 2.0 + cell * (c + 0.5) if rows > 1 else -hw + cell * (c + 0.5)
+            y = hh - 12 * k - (rows - 1 - r) * 14 * k
             on = self.main == "follow" and p.slot == self.slot
-            label = "%d %s %d" % (s.number(p), p.name, s.kills_of(p))
-            cockpit.text(ctx, label, x, hh - 12, 11 if on else 10,
+            cockpit.text(ctx, label, x, y, (11 if on else 10) * k,
                          s.rgb_of(p) if on or p.live() else cockpit.GREY)
-            x += cell
 
     def clock_text(self):
         """The round's clock: the time left if it has a limit (HOLD for the convoy and station),
