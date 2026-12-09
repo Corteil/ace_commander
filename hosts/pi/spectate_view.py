@@ -30,6 +30,7 @@ import time
 
 import pygame
 
+import fill_pref
 import replay
 import results_pane
 import spectate
@@ -615,6 +616,8 @@ class View:
             self.director.held = spectate_panes.DIR_MIN     # free to cut at once
         elif k == pygame.K_n:
             self.set_names(not cockpit.SHOW_NAMES)
+        elif k == pygame.K_t:
+            fill_pref.toggle(cockpit)       # SHIP FILL: black / dim / off, kept
         return True
 
     def set_names(self, on):

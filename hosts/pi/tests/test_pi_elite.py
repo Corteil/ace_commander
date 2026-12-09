@@ -166,7 +166,7 @@ key(h, pygame.K_F10)
 assert h.layout == "badge" and h.window.get_size()[0] == h.window.get_size()[1]
 assert h.screen is not h.window and h.mask is not None
 with open(os.path.join(save, "pi.json")) as f:
-    assert json.load(f) == {"layout": "badge", "full": False, "hd": False}
+    assert json.load(f) == {"layout": "badge", "full": False, "hd": False, "fill": "black"}
 for _ in range(3):
     h.step(40)
 assert a.mode == "flight", "switching layout leaves the game where it was"
