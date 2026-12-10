@@ -253,6 +253,53 @@ check("hosting off: no pilots left", not srv.bots.bots and not srv.bots.leaving 
 srv.set_on(True)
 srv.close()
 
+# build 259 (Brian: "the desk lobby when full screen the names and ships clip, don't when a
+# window", then "the player name with their ship name under them, in smaller font"): seven
+# pilots in the lobby on squarer screens, nothing overlapping or off the screen, each ship
+# name under its player's, smaller
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+import pygame                   # noqa: E402
+import results_pane             # noqa: E402
+pygame.init()
+for mode in (duel.FFA, duel.TEAMS):
+    lapp = server_view.ServerApp(Link(Air(), bytes([7, 7, 7, 7, 8, mode])), SHIPS,
+                                 pygame.Surface((960, 540)))
+    if not lapp.srv.on:
+        lapp.srv.set_on(True)
+    lapp.srv.duel.set_mode(mode)
+    lapp.srv.duel.cpu_n = 8
+    for _ in range(120):
+        lapp.srv.step(DT)
+        lapp.srv.spec.step(DT)
+    for W, H in ((1280, 1024), (1024, 768), (1920, 1080)):
+        rec = []
+        real = server_view.cockpit.text
+
+        def rtext(ctx, t, x, y, size, rgb, align=0, rec=rec, real=real):
+            rec.append((ctx, str(t), x, y, size, align))
+            real(ctx, t, x, y, size, rgb, align)
+        server_view.cockpit.text = rtext
+        try:
+            lapp.view.window = pygame.Surface((W, H))
+            lapp.draw()
+        finally:
+            server_view.cockpit.text = real
+        boxes = []
+        for ctx, t, x, y, size, align in rec:
+            wd = results_pane._width(ctx, t, size)
+            x0 = x if align < 0 else (x - wd / 2.0 if align == 0 else x - wd)
+            boxes.append((ctx, x0, y - size * 0.45, x0 + wd, y + size * 0.45, t))
+        bad = [(a[5], b[5]) for i, a in enumerate(boxes) for b in boxes[i + 1:]
+               if a[0] is b[0] and a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]]
+        names = {t: (y, size) for _, t, x, y, size, _ in rec if t.startswith(("1 CPU", "2 CPU"))}
+        ships_ok = all(any(abs(y2 - (y + server_view.ENTRY_NAME * size / 14.0)) < 0.5
+                           and s2 < size for _, t2, x2, y2, s2, _ in rec) for y, size in names.values())
+        check("lobby %s at %dx%d: 7 pilots, ship names under, smaller, nothing overlapping"
+              % (duel.MODE_NAMES[mode], W, H),
+              len(lapp.srv.duel.guests) == 7 and len(names) == 2 and ships_ok and not bad,
+              (len(lapp.srv.duel.guests), names, bad[:3]))
+    lapp.srv.close() if hasattr(lapp.srv, "close") else None
+
 print()
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))

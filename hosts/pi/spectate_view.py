@@ -333,7 +333,16 @@ class Scene:
         if first and cam_p is not None:     # their lasers as on their own screen
             g.beam = 1 if (cam_p.firing and cam_p.live() and not cam_p.dead) else 0
             g.laser_rgb = cockpit.laser_rgb(cam_p.laser)
-        cockpit._draw_world(ctx, g)
+        sink = cockpit.NAME_SINK = []       # (the names: placed after the pane's text)
+        try:
+            cockpit._draw_world(ctx, g)
+        finally:
+            cockpit.NAME_SINK = None
+        names = getattr(self, "names", None)
+        if names is not None:
+            names.append((ctx, sink, hw, hh))
+        else:                               # (drawn on its own: placed now)
+            place_names(ctx, sink, hw, hh, [])
         g.beam = 0
         self._draw_beams(ctx, None if first else cam_p, skip=cam_p if first else None)
         if first:
@@ -608,6 +617,66 @@ def draw_results_for(ctx, spec, lines, title, hw, hh, foot=None):
 
 HINT = "1-8 FOLLOW  V 1ST / 3RD  O OVERALL  M MAP  L LAYOUT  A DIRECTOR  N NAMES  R RECORD"
 EDGE = (60, 60, 70)
+FEED_OUT_TOP = 52           # the output's feed: under the caption and its DIRECTOR line
+FEED_OUT_SIZE, FEED_OUT_STEP = 8, 11
+PLAYERS_GAP = 10            # between the names along the bottom (game pixels)
+NAME_SIZE = 7               # players' names under their ships (build 258: was 10)
+NAME_TRIES = (0, 9, -9, 18, -18, 27, -27)   # moved down / up this much to clear other text
+_real_text = cockpit.text
+_HUD = None                 # while a pane is drawn: [(ctx, x0, y0, x1, y1)] of its text
+
+
+def _rec_text(ctx, s, x, y, size, rgb, align=0):
+    """cockpit.text, also noting where the text went while a pane is drawn (build 258: the
+    names are placed clear of it)."""
+    _real_text(ctx, s, x, y, size, rgb, align)
+    if _HUD is not None:
+        wd = results_pane._width(ctx, s, size)
+        x0 = x if align < 0 else (x - wd / 2.0 if align == 0 else x - wd)
+        _HUD.append((ctx, x0, y - size * 0.6, x0 + wd, y + size * 0.6))
+
+
+cockpit.text = _rec_text
+
+
+def place_names(ctx, names, hw, hh, taken):
+    """Players' names (label, x, y, rgb) small, under their ships, the nearest first (the
+    list is far to near); each moved down or up (NAME_TRIES) to clear the pane's other text
+    and the names placed before it; left out if nowhere is clear (Brian, build 258: "players
+    names should be small and not clip over other text")."""
+    boxes = [(a, b, c, d) for cx, a, b, c, d in taken if cx is ctx]
+    for label, x, y, rgb in reversed(names):
+        wd = results_pane._width(ctx, label, NAME_SIZE)
+        x = min(max(x, -hw + wd / 2.0 + 2), hw - wd / 2.0 - 2)
+        for dy in NAME_TRIES:
+            yy = y + dy
+            box = (x - wd / 2.0 - 1, yy - NAME_SIZE * 0.6, x + wd / 2.0 + 1, yy + NAME_SIZE * 0.6)
+            if box[1] < -hh or box[3] > hh:
+                continue
+            if not any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
+                       for b in boxes):
+                _real_text(ctx, label, x, yy, NAME_SIZE, rgb, 0)
+                boxes.append(box)
+                break
+
+
+def names_placed(draw):
+    """A pane's drawing with its players' names placed last, clear of its text (build 258).
+    Nested panes: only the outermost places them."""
+    def wrapped(self, *a, **k):
+        global _HUD
+        if _HUD is not None:
+            return draw(self, *a, **k)
+        _HUD = []
+        self.scene.names = []
+        try:
+            return draw(self, *a, **k)
+        finally:
+            taken, _HUD = _HUD, None
+            for ctx, names, hw, hh in self.scene.names:
+                place_names(ctx, names, hw, hh, taken)
+            self.scene.names = []
+    return wrapped
 
 
 class View:
@@ -854,6 +923,7 @@ class View:
         ctx.text_k = max(1.0, TEXT_MIN / scale)     # small panes: readable text
         return ctx, w / 2.0 / scale, h / 2.0 / scale
 
+    @names_placed
     def _draw_pane(self, surf, kind, arg):
         if kind == "follow":
             surf = fit43(surf)              # (a player's view: 4:3)
@@ -886,6 +956,7 @@ class View:
                 spectate_panes.draw_score(sctx, s, shw, shh,
                                           hint=HINT if shw > 120 and self.hints else None)
 
+    @names_placed
     def draw_source(self, surf, src, whole=False):
         """One source in surf (build 246, the director's desk): ("auto", None) the main
         view as the director (or a key) chose it, ("follow", slot), ("overall", None),
@@ -943,6 +1014,7 @@ class View:
             self._draw_players(ctx, hw, hh)
             self._draw_feed(ctx, hw, hh)
 
+    @names_placed
     def _draw_main(self, ctx, hw, hh):
         s = self.spec
         p = self.followed()
@@ -1033,19 +1105,32 @@ class View:
             corner(ctx, "MAIN", hw, hh, 9, cockpit.GREEN, 1)
 
     def _draw_players(self, ctx, hw, hh):
-        """Along the bottom: each player's number key, name and score, the followed one lit."""
+        """Along the bottom: each player's number key, name and score, the followed one lit.
+        Build 256 (Brian: "the scores on the bottom overlap each other, 2 rows"): in cells by
+        the text's own width; when one row can't hold them all, two rows, and smaller text if a
+        row still won't fit."""
         s = self.spec
         ps = s.players_in()
         if not ps:
             return
-        cell = 2 * hw / max(4, len(ps))
-        x = -hw + cell / 2
-        for p in ps:
+        labels = ["%d %s %d" % (s.number(p), p.name, s.kills_of(p)) for p in ps]
+        rows = 1
+        need = max(results_pane._width(ctx, t, 11) for t in labels) + PLAYERS_GAP
+        if need * max(4, len(ps)) > 2 * hw and len(ps) > 1:
+            rows = 2
+        per = (len(ps) + rows - 1) // rows
+        cell = 2 * hw / max(4 if rows == 1 else 1, per)
+        k = min(1.0, cell / need)
+        for i, (p, label) in enumerate(zip(ps, labels)):
+            r, c = i // per, i % per
+            y = hh - 12 * k - (rows - 1 - r) * 14 * k
             on = self.main == "follow" and p.slot == self.slot
-            label = "%d %s %d" % (s.number(p), p.name, s.kills_of(p))
-            cockpit.text(ctx, label, x, hh - 12, 11 if on else 10,
-                         s.rgb_of(p) if on or p.live() else cockpit.GREY)
-            x += cell
+            rgb = s.rgb_of(p) if on or p.live() else cockpit.GREY
+            if rows > 1:                # columns, each name from its left (Brian, build 258)
+                cockpit.text(ctx, label, -hw + cell * c + PLAYERS_GAP / 2.0, y,
+                             (11 if on else 10) * k, rgb, -1)
+            else:
+                cockpit.text(ctx, label, -hw + cell * (c + 0.5), y, (11 if on else 10) * k, rgb)
 
     def clock_text(self):
         """The round's clock: the time left if it has a limit (HOLD for the convoy and station),
@@ -1074,13 +1159,20 @@ class View:
     def _draw_feed(self, ctx, hw, hh):
         y = -hh + 12
         lines = self.spec.feed[-5:]
+        size, step = 10, 14
         if self.out_style:          # (under the timer; no WATCHING ...: MODE line)
-            y += 20
+            y = -hh + FEED_OUT_TOP  # build 257 (Brian: the director's and the game's messages
+            size, step = FEED_OUT_SIZE, FEED_OUT_STEP   # clipped each other): smaller, lower
             lines = [(l, t) for l, t in self.spec.feed if not l.startswith("WATCHING ")][-5:]
         for line, t in lines:
             rgb = cockpit.WHITE if t < 4 else cockpit.GREY
-            cockpit.text(ctx, line, hw - 8, y, 10, rgb, 1)
-            y += 14
+            fs = size
+            if self.out_style:      # no wider than the right half: clear of the caption
+                wd = results_pane._width(ctx, line, size)
+                if wd > hw - 8:
+                    fs = size * (hw - 8) / wd
+            cockpit.text(ctx, line, hw - 8, y, fs, rgb, 1)
+            y += step
 
 
 def run(link, ace, full=False, frames=None, size=(960, 540)):

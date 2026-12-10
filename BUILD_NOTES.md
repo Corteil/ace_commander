@@ -3413,3 +3413,35 @@ what is now `ace.py` (renamed in build 50).
   - Test (test_pi_tally): eight players with two awards each at 1280x720 and 1024x768: all eight
     kill-table rows drawn on the screen, and no text overlapping another on the same row. The old
     layout fails it.
+- **Build 256** (2026-12-09, Brian, with a photo of the director's desk: "the scores on the bottom
+  overlap each other, 2 rows", the same on the output screen): the players along the bottom of the
+  spectator's MAIN layout (`View._draw_players`) are sized by their text (`results_pane._width`);
+  when one row can't hold them all they go in two rows (each centred), and the text shrinks if a
+  row still won't fit. Eight "CPU ..." names: two rows of four at 16:9 and 4:3; four stay on one
+  row. Test in test_pi_spectate_view (no overlaps, inside the view). Needs build 255's `_width`.
+- **Build 257** (2026-12-09, Brian, photo of the output screen: "the director messages and game
+  messages can clip each other, make the game messages smaller and start lower down"): on the
+  two-screen output (and the desk's monitors, `out_style`) the feed starts at `FEED_OUT_TOP` (52,
+  under the caption's DIRECTOR line), at size 8 (was 10) every 11, and a line wider than the right
+  half shrinks to fit. The spectator's own window is unchanged. Test in test_pi_spectate_view.
+- **Build 258** (2026-12-09, Brian: "the scores text should justify to the left, on the double
+  rows on the auto screen, players names should be small and not clip over other text"):
+  - The players along the bottom, in two rows: in columns, each name from its column's left.
+  - Players' names under their ships on the Pi's spectator / server / desk: `NAME_SIZE` 7 (was
+    10), placed last: `cockpit.NAME_SINK` (None on the badge: drawn there as before) collects
+    them, the views note where their own text went (`_rec_text`, `names_placed` round each
+    pane), and `place_names` puts each name, nearest first, under its ship or moved down / up
+    (`NAME_TRIES`) to clear that text and the other names, or leaves it out if nowhere is clear.
+  - Tests in test_pi_spectate_view (columns from the left; names small, clear, left out).
+    cockpit.py compiled with the badge's mpy-cross; no change on the badge.
+- **Build 259** (2026-12-09, Brian: "the desk lobby when full screen the names and ships clip,
+  don't when a window", then "the player name with their ship name under them, in smaller
+  font"): the server's lobby (`server_view._draw_lobby`; the desk and the output's lobby):
+  - Each entry is two lines: the player's number and name (14), their ship under it (9, grey),
+    the device tag beside both (`ENTRY_H` 27, `ENTRY_NAME` 13). The whole list scales (to 0.5)
+    to the height left above ABOUT. The clipping was on a squarer full screen (5:4, 4:3): the
+    ship names, right-aligned, ran into long names ("CPU COBRA"), and the setup's hints off the edge.
+  - `fit()`: a line shrinks to its column's width: the setup lines, START, the hints, JOINED,
+    ABOUT, OTHER GAMES, the output's MATCH SETUP.
+  - Test in test_pi_bots: seven pilots, FREE FOR ALL and TEAMS, at 1280x1024, 1024x768 and
+    1920x1080: ship names under and smaller, no text overlapping.

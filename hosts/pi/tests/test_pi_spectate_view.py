@@ -546,6 +546,135 @@ try:
 except SystemExit as e:
     check("run.py --spectate alone: refused (needs --duel or --bridge)", e.code == 2, e.code)
 
+# build 256 (Brian: "the scores on the bottom overlap each other, 2 rows"): eight long names
+# along the bottom go in two rows, none overlapping, at 16:9 and 4:3; four stay in one row
+import results_pane as _rp                              # noqa: E402
+
+_names = ["CPU ACE", "CPU BLADE", "CPU COBRA", "CPU DART", "CPU EAGLE", "CPU FANG",
+          "CPU GHOST", "CPU HAWK"]
+
+
+class _BP:
+    def __init__(self, i):
+        self.slot, self.name = i + 1, _names[i]
+
+    def live(self):
+        return True
+
+
+class _BS:
+    def __init__(self, n):
+        self.n = n
+
+    def players_in(self):
+        return [_BP(i) for i in range(self.n)]
+
+    def number(self, p):
+        return p.slot
+
+    def kills_of(self, p):
+        return 10
+
+    def rgb_of(self, p):
+        return (1.0, 1.0, 1.0)
+
+
+_drawn = []
+_real_text = sv.cockpit.text
+sv.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: _drawn.append((t, x, y, size, align))
+try:
+    for _n, _w, _h in ((8, 1280, 720), (8, 1024, 768), (4, 1280, 720)):
+        _v = sv.View.__new__(sv.View)
+        _v.spec, _v.main, _v.slot = _BS(_n), "overall", None
+        _sc = _h / float(sv.VIEW)
+        _ctx = sv.hd_ctx(pygame.Surface((_w, _h)), _sc)
+        del _drawn[:]
+        _v._draw_players(_ctx, _w / 2.0 / _sc, sv.VIEW / 2.0)
+        _rows = {}
+        for _t, _x, _y, _size, _al in _drawn:
+            _wd = _rp._width(_ctx, _t, _size)
+            _x0 = _x if _al < 0 else _x - _wd / 2.0
+            _rows.setdefault(round(_y, 1), []).append((_x0, _x0 + _wd))
+        if _n > 4:                      # build 258: two rows in columns, from the left
+            _xs = sorted(round(d[1], 1) for d in _drawn if d[4] < 0)
+            check("%d players at %dx%d: both rows from the left, in the same columns"
+                  % (_n, _w, _h), len(_xs) == _n and len(set(_xs)) == (_n + 1) // 2, _xs)
+        _bad = [1 for _r in _rows.values() for _a, _b in zip(sorted(_r), sorted(_r)[1:])
+                if _a[1] > _b[0]]
+        _edge = all(_a >= -_w / 2.0 / _sc and _b <= _w / 2.0 / _sc
+                    for _r in _rows.values() for _a, _b in _r)
+        check("%d players along the bottom at %dx%d: %d row(s), none overlapping"
+              % (_n, _w, _h, 2 if _n > 4 else 1),
+              len(_drawn) == _n and len(_rows) == (2 if _n > 4 else 1) and not _bad and _edge,
+              (len(_rows), _bad, _edge))
+finally:
+    sv.cockpit.text = _real_text
+
+# build 257 (Brian: "the director messages and game messages can clip each other, make the game
+# messages smaller and start lower down"): on the output the feed starts under the caption's
+# DIRECTOR line, smaller, and no line reaches past the middle
+
+
+class _Dir:
+    on, why = True, "CPU BLADE FIRING AT CPU EAGLE"
+
+
+class _FS(_BS):
+    feed = [("CPU BLADE > CPU EAGLE: MISSILE", 0.5), ("CPU HAWK > CPU EAGLE: MISSILE", 1.0),
+            ("CPU HAWK > CPU EAGLE: ECM", 1.5), ("CPU BLADE > CPU EAGLE: ECM", 2.0),
+            ("CPU HAWK > CPU EAGLE", 2.5)]
+    result = False
+
+
+_drawn2 = []
+sv.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: _drawn2.append((t, x, y, size, align))
+try:
+    for _w, _h in ((1280, 720), (1024, 768)):
+        _v = sv.View.__new__(sv.View)
+        _v.spec, _v.director, _v.out_style, _v.first, _v.use_map = _FS(8), _Dir(), True, False, False
+        _sc = _h / float(sv.VIEW)
+        _hw, _hh = _w / 2.0 / _sc, sv.VIEW / 2.0
+        _ctx = sv.hd_ctx(pygame.Surface((_w, _h)), _sc)
+        del _drawn2[:]
+        _v._draw_caption(_ctx, None, _hw, _hh)
+        _cap = [d for d in _drawn2]
+        del _drawn2[:]
+        _v._draw_feed(_ctx, _hw, _hh)
+        _cap_low = max(d[2] + d[3] / 2.0 for d in _cap)
+        _top = min(d[2] - d[3] / 2.0 for d in _drawn2)
+        _left = min(d[1] - _rp._width(_ctx, d[0], d[3]) for d in _drawn2)
+        check("%dx%d output: the feed under the DIRECTOR line, smaller, right half only" % (_w, _h),
+              len(_drawn2) == 5 and _top > _cap_low + 4 and _left >= -0.5
+              and all(d[3] <= sv.FEED_OUT_SIZE for d in _drawn2), (_top, _cap_low, _left))
+finally:
+    sv.cockpit.text = _real_text
+
+# build 258 (Brian: "players names should be small and not clip over other text"): names are
+# NAME_SIZE, moved off the pane's text and off each other, left out if nowhere is clear
+_placed = []
+_keep_real = sv._real_text
+sv._real_text = lambda ctx, t, x, y, size, rgb, align=0: _placed.append((t, x, y, size))
+try:
+    _ctx = sv.hd_ctx(pygame.Surface((1280, 720)), 3.0)
+    _hud = [(_ctx, -40, 20, 40, 30)]            # some text where the first name would go
+    _nm = [("CPU DART", 0, 25, (1, 1, 1)), ("CPU BLADE", 0, 25, (1, 1, 1))]   # far, near
+    sv.place_names(_ctx, _nm, 213, 120, _hud)
+    _bx = []
+    for _t, _x, _y, _size in _placed:
+        _wd = _rp._width(_ctx, _t, _size)
+        _bx.append((_x - _wd / 2, _y - _size * 0.6, _x + _wd / 2, _y + _size * 0.6))
+    _hit = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    check("names small, clear of the text and of each other (nearest placed first)",
+          len(_placed) == 2 and all(d[3] == sv.NAME_SIZE < 10 for d in _placed)
+          and not any(_hit(b, (-40, 20, 40, 30)) for b in _bx) and not _hit(_bx[0], _bx[1])
+          and _placed[0][0] == "CPU BLADE", _placed)
+    del _placed[:]
+    _wall = [(_ctx, -300, -200, 300, 200)]      # text everywhere: the name is left out
+    sv.place_names(_ctx, [("CPU ACE", 0, 0, (1, 1, 1))], 213, 120, _wall)
+    check("a name with nowhere clear is left out", not _placed, _placed)
+finally:
+    sv._real_text = _keep_real
+
 if fails:
     print("FAILED: %d" % len(fails))
     raise SystemExit(1)

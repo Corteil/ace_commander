@@ -23,10 +23,22 @@ import pygame
 import bots
 import desk
 import key_help
+import results_pane
 import server
 import spectate
 import spectate_view
 from ctx_pygame import Ctx
+
+
+def fit(ctx, t, x, y, size, rgb, align, room):
+    """cockpit.text, smaller if t is wider than room (game pixels): nothing runs off its
+    column or into the next thing, whatever the screen's shape (build 259: Brian, full
+    screen on a squarer screen clipped the lobby)."""
+    wd = results_pane._width(ctx, t, size)
+    if wd > room > 0:
+        size = size * room / wd
+    cockpit.text(ctx, t, x, y, size, rgb, align)
+    return size
 
 duel = spectate.duel
 cockpit = spectate_view.cockpit
@@ -36,6 +48,8 @@ VIEW = spectate_view.VIEW
 END_AGAIN = server.END_AGAIN
 LOBBY_EVERY = (5, 8, 10, 15, 20, 30, 60)    # the output lobby's pages: seconds each
 LOBBY_EVERY_DEFAULT = 10
+ENTRY_H = 27                # a lobby entry: the name, the ship under it (build 259)
+ENTRY_NAME = 13             # the ship's line under the name's
 HINT = ("UP / DOWN: PICK   LEFT / RIGHT: CHANGE", "ENTER: START   W: WATCH ANOTHER GAME")
 GAME_HINT = "E TWICE: END GAME   " + spectate_view.HINT
 
@@ -424,19 +438,19 @@ class ServerApp:
                 rgb = duel.TEAM_RGB[d.defend_colour]
             big = min(12, int(step + 0.5))      # (build 243: smaller when there are many lines)
             x0 = -hw + 16           # left-aligned (build 245, Brian), "< " before the chosen
-            text(ctx, ("< %s >" if on else "%s") % t, x0 if on else x0 + big, y,
-                 big if on else big - 1, rgb, -1)
+            fit(ctx, ("< %s >" if on else "%s") % t, x0 if on else x0 + big, y,
+                big if on else big - 1, rgb, -1, hw - 4 - (x0 if on else x0 + big))
             y += step
         self.start_hit = None
         if srv.on:
             ok, why = srv.can_start()
-            text(ctx, "ENTER: START" if ok else "WAITING: " + why.upper(), 0, hh - 44, 12,
-                 cockpit.GREEN if ok else cockpit.YELLOW)
+            fit(ctx, "ENTER: START" if ok else "WAITING: " + why.upper(), 0, hh - 44, 12,
+                cockpit.GREEN if ok else cockpit.YELLOW, 0, 2 * hw - 8)
             if hasattr(self, "_geo"):
                 (ax, ay), (bx, by) = self._px(-hw * 0.6, hh - 52), self._px(hw * 0.6, hh - 36)
                 self.start_hit = pygame.Rect(ax, ay, bx - ax, by - ay)
-        text(ctx, HINT[0], 0, hh - 24, 8, cockpit.GREY)
-        text(ctx, HINT[1], 0, hh - 12, 8, cockpit.GREY)
+        fit(ctx, HINT[0], 0, hh - 24, 8, cockpit.GREY, 0, 2 * hw - 8)
+        fit(ctx, HINT[1], 0, hh - 12, 8, cockpit.GREY, 0, 2 * hw - 8)
 
     def row_text(self, row):
         if row == "lobby":
@@ -500,7 +514,7 @@ class ServerApp:
         y = -hh + 42
         for row in rows:
             rgb = duel.TEAM_RGB[d.defend_colour] if row == "colour" else cockpit.WHITE
-            text(ctx, row_text(d, row), -hw + 12, y, size, rgb, -1)
+            fit(ctx, row_text(d, row), -hw + 12, y, size, rgb, -1, 2 * hw - 16)
             y += step
 
     def _draw_lobby(self, ctx, hw, hh):
@@ -510,28 +524,39 @@ class ServerApp:
         text(ctx, "LOBBY", 0, -hh + 16, 16, cockpit.CYAN)
         y = -hh + 40
         if srv.notice:
-            text(ctx, srv.notice, 0, y, 11, cockpit.YELLOW)
+            fit(ctx, srv.notice, 0, y, 11, cockpit.YELLOW, 0, 2 * hw - 8)
             y += 18
         if srv.on:
-            text(ctx, "JOINED (%d / %d)" % (len(d.guests), d.most_players()), -hw + 10, y, 11,
-                 cockpit.WHITE, -1)
+            fit(ctx, "JOINED (%d / %d)" % (len(d.guests), d.most_players()), -hw + 10, y, 11,
+                cockpit.WHITE, -1, 2 * hw - 14)
             y += 16
             mode = d.mode
             party = d.party()               # players 1 on (the server is 0)
             devs = d.devices()
             ships_i = d.ships_i()
             x0 = -hw + 12                   # one column, as wide as the pane (build 243, Brian:
-            step = 18                       # "a single column is ok, increase size")
+            room = hw - 10 - x0             # "a single column is ok, increase size")
+            # build 259 (Brian: "the player name with their ship name under them, in smaller
+            # font"): each entry two lines, all of it scaled to the room left
+            heads = (2 + (1 if any(e[3] == duel.UNKNOWN for e in party) else 0)
+                     if duel.TEAMED[mode] else 0)
+            about_n = min(6, len([p for p in d.lobby() if p not in d.guests]))
+            below = (8 + 16 + 13 * about_n) if about_n else 8
+            need = len(party) * ENTRY_H + heads * (ENTRY_H * 0.55)
+            k = max(0.5, min(1.0, (hh - 6 - below - y) / max(1.0, need)))
+            step = ENTRY_H * k
 
             def entry(i, y, rgb):
                 pname, colour, slot, team = party[i]
                 dev = devs[i] if i < len(devs) else None
                 tag = duel.DEV_TAGS[dev] if dev is not None and dev < len(duel.DEV_TAGS) else "?"
-                w = cockpit.dev_tag(ctx, tag, x0, y, 12)
-                text(ctx, "%d %s" % (slot, pname[:12]), x0 + w + 6, y, 14, rgb, -1)
+                w = cockpit.dev_tag(ctx, tag, x0, y + ENTRY_NAME / 2.0 * k, 12 * k)
                 si = d.ship_of(ships_i[i] if i < len(ships_i) and ships_i[i] is not None else 0,
                                (team or 0) & 1 if duel.TEAMED[mode] else 0)  # (their side's: 245)
-                text(ctx, self._ship_title(si), hw - 10, y, 11, cockpit.GREY, 1)
+                fit(ctx, "%d %s" % (slot, pname[:12]), x0 + w + 6, y, 14 * k, rgb, -1,
+                    room - w - 6)
+                fit(ctx, self._ship_title(si), x0 + w + 6, y + ENTRY_NAME * k, 9 * k,
+                    cockpit.GREY, -1, room - w - 6)
 
             if duel.TEAMED[mode]:           # by side (Brian: "sides in the server lobby")
                 sz = d.sides()
@@ -541,25 +566,26 @@ class ServerApp:
                     if duel.RAIDED[mode]:
                         name = "%s: %s" % (duel.TEAM_NAMES[(t ^ d.defend_colour) & 1], name)
                     side = [i for i, e in enumerate(party) if e[3] == t]
-                    room = ("%d / %d" % (len(side), sz[t])) if sz else str(len(side))
-                    text(ctx, "%s  %s" % (name, room), x0, y, 12, rgb, -1)
-                    y += step - 2
+                    places = ("%d / %d" % (len(side), sz[t])) if sz else str(len(side))
+                    fit(ctx, "%s  %s" % (name, places), x0, y, 12 * k, rgb, -1, room)
+                    y += step * 0.55
                     for i in side:
                         entry(i, y, rgb)
                         y += step
                 drawn = [i for i, e in enumerate(party) if e[3] == duel.UNKNOWN]
                 if drawn:
-                    text(ctx, "SIDES DRAWN AT THE START", x0, y, 12, cockpit.YELLOW, -1)
-                    y += step - 2
+                    fit(ctx, "SIDES DRAWN AT THE START", x0, y, 12 * k, cockpit.YELLOW, -1, room)
+                    y += step * 0.55
                     for i in drawn:
                         entry(i, y, cockpit.GREY)
                         y += step
             else:
-                for k in range(len(party)):
-                    entry(k, y, cockpit.ship_rgb(party[k][1]))
+                for j in range(len(party)):
+                    entry(j, y, cockpit.ship_rgb(party[j][1]))
                     y += step
             if not d.guests:
-                text(ctx, "nobody yet: JOIN SERVER on a badge", -hw + 18, y, 10, cockpit.GREY, -1)
+                fit(ctx, "nobody yet: JOIN SERVER on a badge", -hw + 18, y, 10, cockpit.GREY, -1,
+                    2 * hw - 22)
                 y += 15
         y += 8
         about = [p for p in d.lobby() if p not in d.guests]
@@ -567,7 +593,7 @@ class ServerApp:
             text(ctx, "ABOUT", -hw + 10, y, 11, cockpit.WHITE, -1)
             y += 16
             for p in about[:6]:
-                text(ctx, p.name, -hw + 18, y, 10, cockpit.ship_rgb(p.colour), -1)
+                fit(ctx, p.name, -hw + 18, y, 10, cockpit.ship_rgb(p.colour), -1, 2 * hw - 22)
                 y += 13
         games = [g for g in srv.spec.games() if g[0] != srv.tee.link.id]
         if games:
@@ -575,9 +601,9 @@ class ServerApp:
             text(ctx, "OTHER GAMES (W: WATCH)", -hw + 10, y, 11, cockpit.WHITE, -1)
             y += 16
             for _, name, mode, n, flying in games[:4]:
-                text(ctx, "%s: %s, %d%s" % (name, duel.MODE_NAMES[mode], n,
-                                            " FLYING" if flying else ""), -hw + 18, y, 10,
-                     cockpit.GREY, -1)
+                fit(ctx, "%s: %s, %d%s" % (name, duel.MODE_NAMES[mode], n,
+                                           " FLYING" if flying else ""), -hw + 18, y, 10,
+                    cockpit.GREY, -1, 2 * hw - 22)
                 y += 13
 
     def _draw_over(self, surf=None, count=True, prompt=True):
