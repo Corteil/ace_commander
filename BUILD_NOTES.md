@@ -3352,6 +3352,19 @@ what is now `ace.py` (renamed in build 50).
     function, not the line; `build_mpy.py --lines` keeps them for a badge being debugged.
     The game has no asserts. Checked: a build has no .md, game.mpy 36.8 KB against 40.0 KB
     with --lines. Not yet loaded on a badge.
+- **Build 253** (2026-12-09, Brian: "the spectator view the chase camera look over shoulder with
+  the target in full view if possible", "for testing use the lines build"):
+  - Spectator / server / desk follow views (`spectate_view.Camera.follow`): with an enemy ahead
+    (a player not on the team, or a pirate, within `game.LASER_RANGE` and `TARGET_CONE` of the
+    nose; nearest and most ahead first), the camera sits FOLLOW_BACK behind the ship on the line
+    from the target, SHOULDER_SIDE to its right and SHOULDER_UP up, looking at the target: the
+    ship low on the left, the target in the middle. A target is held TARGET_HOLD (2 s), then
+    kept while still ahead unless another scores TARGET_STICKY better. Nobody: the plain chase
+    view as before; the camera eases between them. 1st person (V) unchanged.
+  - `build_mpy.py` keeps line numbers by default (testing on a badge); `--small` is -O3 as a
+    release; `make_release.py` still builds releases with -O3 (291 KB of code for 1.0.0).
+  - Tests: test_pi_spectate_view.py (over the shoulder, the target centred, team-mates and ships
+    behind not targets, the hold, pirates, plain with nobody ahead), test_build_mpy.py.
 - **Build 254** (2026-12-09, Brian: "set up some computer pilots, 7 max", then "max number cpu
   pilots should be eight" and "make them grab and chase the flag"; chose a server menu option
   and EASY / NORMAL / HARD): `hosts/pi/bots.py`. The server's SETUP has COMPUTER PILOTS
