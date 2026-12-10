@@ -1108,8 +1108,11 @@ class View:
         """Along the bottom: each player's number key, name and score, the followed one lit.
         Build 256 (Brian: "the scores on the bottom overlap each other, 2 rows"): in cells by
         the text's own width; when one row can't hold them all, two rows, and smaller text if a
-        row still won't fit."""
+        row still won't fit. Build 260 (Brian: "the player scores visible during a round should
+        vanish between rounds"): not while a round is over (its results are up)."""
         s = self.spec
+        if getattr(s, "result", False):
+            return
         ps = s.players_in()
         if not ps:
             return
