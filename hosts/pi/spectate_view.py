@@ -48,6 +48,16 @@ FOLLOW_BACK = 900.0         # the follow camera: this far behind the ship
 FOLLOW_UP = 40.0            # and this far above: nearly level (Brian), so a laser fired straight
                             # ahead looks it, not climbing to the horizon as from the game's
                             # higher chase view (cockpit.CHASE_UP)
+# over the shoulder (build 253, Brian, 2026-12-09: "the chase camera look over shoulder with
+# the target in full view if possible"): with someone ahead to fight, the camera sits behind
+# the ship on the line from them, out to its right shoulder and up, looking at them, so the
+# ship is low on the left and the target past it; with nobody, the plain chase view above
+SHOULDER_SIDE = 260.0       # this far to the right of that line
+SHOULDER_UP = 170.0         # and this far up
+TARGET_CONE = 0.3           # a target: an enemy within this cosine of the nose (about 73 degrees)
+TARGET_KEEP = 0.0           # kept while still ahead of the ship at all
+TARGET_HOLD = 2.0           # and at least this long (no flicking between two ships)
+TARGET_STICKY = 0.75        # after that, another must score this much better to take over
 EASE = 6.0                  # the camera catches up at this rate (1/s): smooth at 15 poses a second
 STARS_N = 1500              # distant stars all round (directions only): every view has a sky
                             # (build 189, Brian: "the star fields should cover the whole of their view")
@@ -78,16 +88,78 @@ class Camera:
     def __init__(self):
         self.pos = None
         self.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        self.target = None          # ("p", slot) or ("n", npc id): who the shoulder view frames
+        self.target_t = 0.0         # seconds it has been the target
 
-    def follow(self, p, dt):
-        """Behind and a little above player p (FOLLOW_BACK, FOLLOW_UP), from the drawn
-        copy (spectate._smooth), so it moves as smoothly as the ship."""
+    def follow(self, p, dt, spec=None):
+        """Behind player p, from the drawn copy (spectate._smooth), so it moves as smoothly
+        as the ship: over its shoulder at its target (pick_target) if it has one, else a
+        little above (FOLLOW_BACK, FOLLOW_UP)."""
         pos, m = drawn(p)
+        t = self.pick_target(spec, p, pos, m, dt) if spec is not None else None
+        if t is not None:
+            d = game._unit(t[0] - pos[0], t[1] - pos[1], t[2] - pos[2])     # ship -> target
+            rx, ry, rz = m[3], m[4], m[5]                                   # the ship's roof
+            sx, sy, sz = game._unit(ry * d[2] - rz * d[1], rz * d[0] - rx * d[2],
+                                    rx * d[1] - ry * d[0])                  # side = roof x d
+            ux, uy, uz = (d[1] * sz - d[2] * sy, d[2] * sx - d[0] * sz,
+                          d[0] * sy - d[1] * sx)                            # up = d x side
+            back = FOLLOW_BACK
+            want = (pos[0] - d[0] * back + sx * SHOULDER_SIDE + ux * SHOULDER_UP,
+                    pos[1] - d[1] * back + sy * SHOULDER_SIDE + uy * SHOULDER_UP,
+                    pos[2] - d[2] * back + sz * SHOULDER_SIDE + uz * SHOULDER_UP)
+            n = game._unit(t[0] - want[0], t[1] - want[1], t[2] - want[2])  # looking at it
+            sx, sy, sz = game._unit(uy * n[2] - uz * n[1], uz * n[0] - ux * n[2],
+                                    ux * n[1] - uy * n[0])
+            wm = [sx, sy, sz, n[1] * sz - n[2] * sy, n[2] * sx - n[0] * sz,
+                  n[0] * sy - n[1] * sx, n[0], n[1], n[2]]
+            self.ease(want, wm, dt)
+            return
         back, up = FOLLOW_BACK, FOLLOW_UP
         want = (pos[0] - m[6] * back + m[3] * up,
                 pos[1] - m[7] * back + m[4] * up,
                 pos[2] - m[8] * back + m[5] * up)
         self.ease(want, m, dt)
+
+    def pick_target(self, spec, p, pos, m, dt):
+        """Where p's target is, or None: the enemy (a player not on p's team, or a pirate)
+        within a laser's reach and TARGET_CONE of its nose, nearest and most ahead first;
+        one is kept TARGET_HOLD at least, then while still ahead and not beaten by
+        TARGET_STICKY."""
+        reach = game.LASER_RANGE
+        teamed = duel.TEAMED[spec.mode]
+        mine = spec.team_of(p.slot) if teamed and p.slot is not None else None
+        best, best_key, best_pos, cur = None, None, None, None
+        cands = []
+        for q in spec.players_in():
+            if q is p or not q.live() or q.dead or q.pos is None:
+                continue
+            if mine is not None and q.slot is not None and spec.team_of(q.slot) == mine:
+                continue
+            cands.append((("p", q.slot), drawn(q)[0]))
+        for k, o in spec.npcs.items():
+            cands.append((("n", k), o.pos))
+        for key, tp in cands:
+            dx, dy, dz = tp[0] - pos[0], tp[1] - pos[1], tp[2] - pos[2]
+            dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if dist < 1 or dist > reach:
+                continue
+            c = (dx * m[6] + dy * m[7] + dz * m[8]) / dist
+            if key == self.target and c > TARGET_KEEP:
+                cur = (dist * (2.0 - c), tp)
+            if c < TARGET_CONE:
+                continue
+            score = dist * (2.0 - c)
+            if best is None or score < best:
+                best, best_key, best_pos = score, key, tp
+        self.target_t += dt
+        if cur is not None and (self.target_t < TARGET_HOLD or best is None
+                                or best_key == self.target or best >= cur[0] * TARGET_STICKY):
+            return cur[1]
+        if best_key != self.target:
+            self.target = best_key
+            self.target_t = 0.0
+        return best_pos
 
     def cockpit(self, p):
         """From player p's cockpit (1st person, build 206): their position and axes as drawn,
@@ -737,11 +809,11 @@ class View:
             self.director.step(s, dt)   # (it keeps count of kills meanwhile)
         p = self.followed()
         if p is not None and p.pos is not None:
-            self.cam.cockpit(p) if self.first else self.cam.follow(p, dt)
+            self.cam.cockpit(p) if self.first else self.cam.follow(p, dt, s)
         for q in s.players_in():        # the small panes' cameras, every player
             c = self.cams.setdefault(q.slot, Camera())
             if q.pos is not None:
-                c.cockpit(q) if self.first else c.follow(q, dt)
+                c.cockpit(q) if self.first else c.follow(q, dt, s)
         self.orbit.step(s, dt)
         self.map.step(s, dt)
         self.scene.sync()
