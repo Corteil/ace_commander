@@ -263,10 +263,11 @@ tick(8)
 check("window: the setup and lobby first, hosting on", not app.watching() and app.srv.on
       and lit(0, 0, W // 2, H) > 100 and lit(W // 2, 0, W, H) > 50)
 rows = server_view.setup_rows(app.srv.duel)
-check("setup: HOSTING, MODE, TIME, LIVES, ROUNDS, PARTY lines (no team of its own)",
-      rows[:2] == ["hosting", "mode"] and {"time", "lives", "rounds", "party"} <= set(rows)
+check("setup: HOSTING, COMPUTER PILOTS (build 254), MODE, TIME, LIVES, ROUNDS, PARTY lines "
+      "(no team of its own)",
+      rows[:3] == ["hosting", "cpu", "mode"] and {"time", "lives", "rounds", "party"} <= set(rows)
       and "team" not in rows, rows)
-app.sel = 1
+app.sel = 2
 app.key(pygame.K_RIGHT)
 check("setup: right on MODE: FREE FOR ALL", app.srv.duel.mode == duel.FFA)
 for d_ in badges:
