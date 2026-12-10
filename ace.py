@@ -346,6 +346,43 @@ def _level_axes(z, across=0, psign=1.0, rsign=1.0):
     return e1, e2
 
 
+class _Shifted:
+    """A ctx whose drawing lands dx further right (build 263: a party's lobby on a wide host,
+    the keys beside it). Only the calls the lobby pages make are moved; the rest pass through."""
+
+    def __init__(self, ctx, dx):
+        object.__setattr__(self, "_c", ctx)
+        object.__setattr__(self, "_dx", dx)
+
+    def __getattr__(self, name):
+        v = getattr(self._c, name)
+        if not callable(v):
+            return v
+
+        def call(*a):
+            r = v(*a)
+            return self if r is self._c else r
+        return call
+
+    def __setattr__(self, name, v):
+        setattr(self._c, name, v)
+
+    def move_to(self, x, y):
+        self._c.move_to(x + self._dx, y)
+        return self
+
+    def line_to(self, x, y):
+        self._c.line_to(x + self._dx, y)
+        return self
+
+    def rectangle(self, x, y, w, h):
+        self._c.rectangle(x + self._dx, y, w, h)
+        return self
+
+
+LOBBY_KEYS_DX = 120     # a party's lobby on a wide host: its lines this far right of the keys
+
+
 ESC_LOBBY = "ESC AGAIN: LOBBY"  # multiplayer in flight: a second Esc while this shows leaves
 ESC_AGAIN = 2.0                 # seconds it shows
 
@@ -1536,6 +1573,11 @@ class AceCommander(PLATFORM.App):
     def _draw_duel(self, ctx):
         from . import duel as dm
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+        d = self.duel
+        keys = config.player_keys if config.wide and d is not None and self._party() else None
+        if keys and d.role != dm.LOBBY:     # a party (build 263, Brian: "keys should always be
+            self._draw_player_keys(ctx, keys)   # displayed in lobby in party mode"): the keys
+            ctx = _Shifted(ctx, LOBBY_KEYS_DX)  # left, hosting or joining right
         text = cockpit.text
         d = self.duel
         if d is None:
@@ -2759,8 +2801,7 @@ class AceCommander(PLATFORM.App):
             for n in range(4):      # the views, on a keyboard (both modes)
                 if hit("k_view%d" % n):
                     g.set_view(n)
-            if hit("k_V"):
-                g.next_view()
+            # (V, the next view, dropped in build 263, Brian: 1-4 and the menu's VIEW line)
         fire = held("confirm") and not busy
         if self.fire_lock:      # the C held on from a menu or the launch: fire once it is let go
             if fire:

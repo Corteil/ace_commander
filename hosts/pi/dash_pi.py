@@ -189,6 +189,17 @@ def _hollow(ctx, x, y, s):
     ctx.rectangle(x + h - 0.8, y - h, 0.8, s).fill()
 
 
+def _team(ctx, ck, col, team):
+    """TM and a swatch in our team's colour across rows 5-6, its name on it (build 263)."""
+    lx, bx = col
+    name, rgb = team
+    y = _row_y(5) + 1
+    h = ROW_STEP + BAR_H
+    ck.text(ctx, "TM", lx, y + h / 2.0, LABEL, ck.GREY, -1)
+    ctx.rgb(*rgb).rectangle(bx, y, BAR_W, h).fill()
+    ck.text(ctx, name, bx + BAR_W / 2.0, y + h / 2.0, LABEL + 1, PANEL)
+
+
 def _lamp(ctx, ck, x, y, letter, on, rgb):
     ctx.rgb(*(rgb if on else ck.DIM)).rectangle(x - 5, y - 5, 10, 10).fill()
     if not on:
@@ -227,6 +238,9 @@ def draw_dashboard(ctx, ck, g, L, stick=(0.0, 0.0)):
     _bar(ctx, ck, L.left, 3, "LT", g.heat, ck.RED if g.hot else ck.YELLOW)
     frac, rgb = altitude(ck, g)
     _bar(ctx, ck, L.left, 4, "AL", frac, rgb)
+    team = ck.team_mark(g)
+    if team is not None:        # a team mode: our team's colour under the bars (build 263)
+        _team(ctx, ck, L.left, team)
     # right: speed, roll, dive / climb, the four energy banks
     _bar(ctx, ck, L.right, 0, "SP", g.speed / float(getattr(g, "max_speed", 40.0) or 40.0),
          ck.CYAN if g.jumping else ck.GREEN)

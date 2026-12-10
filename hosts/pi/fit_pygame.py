@@ -37,6 +37,7 @@ HINT_SIZE = 11                  # the hint row's font size (canvas points, times
 GAP = fit_core.GAP
 MARGIN = fit_core.MARGIN
 MIN_TEXT_K = 1.3                # a full screen's text is made smaller, down to this
+MIN_COL_K = 0.6                 # and on down to this while columns on a line run together (263)
 
 
 class FitCtx(Ctx):
@@ -190,9 +191,12 @@ class Fitter:
                 if place is not None:   # only ever closer together: no jumping about
                     sx, sy = min(sx, place[0]), min(sy, place[1])
                     y0 = _centre(ext, sy, area)
-                if tk <= MIN_TEXT_K + 1e-6 or (clear(ext, sx, sy) and fits(ext, sx, sy, y0, W, area)):
+                cols = fit_core.cols_clear(ext, sx)
+                if cols and (tk <= MIN_TEXT_K + 1e-6 or (clear(ext, sx, sy) and fits(ext, sx, sy, y0, W, area))):
                     break
-                tk = max(MIN_TEXT_K, tk - 0.1)
+                if tk <= MIN_COL_K + 1e-6:
+                    break
+                tk = max(MIN_COL_K if not cols else MIN_TEXT_K, tk - 0.1)
             if len(self.places) > 200:
                 self.places.clear()
             place = self.places[k] = (sx, sy, y0, tk)

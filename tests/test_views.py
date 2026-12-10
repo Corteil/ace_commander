@@ -262,10 +262,7 @@ for hardcore in (False, True):
     tick(a, fresh=["KEY_1"])
     assert g.view == 0, "1: front"
     tick(a, fresh=["KEY_V"])
-    assert g.view == 1, "V: the next view round"
-    for _ in range(3):
-        tick(a, fresh=["KEY_V"])
-    assert g.view == 0
+    assert g.view == 0, "V: no longer changes the view (build 263, Brian)"
 print("keys, both modes: ok")
 
 # the menu: VIEW changes the camera and the menu stays open (Brian); C or

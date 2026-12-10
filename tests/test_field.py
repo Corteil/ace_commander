@@ -756,6 +756,54 @@ check("edge: a team-mate still in: the match goes on", ds[0].result == 0, ds[0].
 fly(ds, gs, int(10.0 / DT))
 check("edge: no respawn after leaving the field", gs[q].over and ds[q]._is_out(ds[q].slot))
 
+# build 263 (Brian: "player keeps flag when disqualified"): a carrier who leaves the field
+# drops the flag: it goes home, on every device
+ds, gs = ctf(3, [PI, PI, PI], dense=True)
+tm = [ds[0].team_of(d_.slot) for d_ in ds]
+q = [i for i in range(1, 3) if tm.count(tm[i]) == 2][0]
+k = 1 - tm[q]
+zr = ds[0].ring_z() * (1 if k else -1)
+gs[q].god = True
+put(gs[q], 0.0, 0.0, zr - 300.0)
+fly(ds, gs, 1)
+put(gs[q], 0.0, 0.0, zr + 300.0)
+fly(ds, gs, 4)
+check("263: through the other side's ring: carrying its flag", ds[0].carrier[k] == ds[q].slot,
+      ds[0].carrier)
+put(gs[q], 0.0, R + 700, 0.0)
+fly(ds, gs, int(duel.EDGE_TIME / DT) + 6)
+check("263: disqualified carrying it: the flag goes home, on every device",
+      ds[q]._is_out(ds[q].slot) and all(d_.carrier[k] == duel.NOBODY for d_ in ds),
+      [d_.carrier for d_ in ds])
+check("263: ... and its ring is no longer grey", cockpit.flag_lamp(gs[q]) is not True
+      and ds[1].rings[k].rgb == duel.TEAM_RGB[k], ds[1].rings[k].rgb)
+
+# however a carrier ends up out (a KILLED missed, out of lives), the host sends the flag home
+ds, gs = ctf(3, [PI, PI, PI])
+tm = [ds[0].team_of(d_.slot) for d_ in ds]
+q = [i for i in range(1, 3) if tm.count(tm[i]) == 2][0]
+k = 1 - tm[q]
+zr = ds[0].ring_z() * (1 if k else -1)
+put(gs[q], 0.0, 0.0, zr - 300.0)
+fly(ds, gs, 1)
+put(gs[q], 0.0, 0.0, zr + 300.0)
+fly(ds, gs, 4)
+ds[0].dq.add(ds[q].slot)            # (out, with nothing else said)
+fly(ds, gs, 8)
+check("263: a carrier out of the match by any route: the host sends the flag home, everyone hears",
+      all(d_.carrier[k] == duel.NOBODY for d_ in ds) and ds[0].result == 0,
+      ([d_.carrier for d_ in ds], ds[0].result))
+
+# build 263: our team for the Pi's dashboard (under the left-hand bars)
+tmk = [cockpit.team_mark(g_) for g_ in gs]
+check("263: team_mark: each player's own team name and colour",
+      all(m == (duel.TEAM_NAMES[ds[0].team_of(d_.slot)], duel.TEAM_RGB[ds[0].team_of(d_.slot)])
+          for m, d_ in zip(tmk, ds)), tmk)
+check("263: team_mark: none outside multiplayer", cockpit.team_mark(flight(1)) is None)
+ds[1].mode = duel.FFA
+check("263: team_mark: none in a mode without teams", cockpit.team_mark(gs[1]) is None)
+ds[1].mode = duel.CTF
+
 # a team game: a side all out by leaving the field loses (no LIVES set)
 ds, gs = ctf(2, [PI, PI], dense=True)
 ds[0].lives = 0

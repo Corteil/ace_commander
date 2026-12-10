@@ -3481,3 +3481,24 @@ what is now `ace.py` (renamed in build 50).
     START at 2500 / 6500 / 10000 (both games' rings and starts, convoy options and FIELD unharmed),
     every distance and field kind: rocks 1000 clear of the rings, 300 of the starts, out of the
     tubes, the starts inside a DENSE / HUGE edge. PC only.
+- **Build 263** (2026-12-10, Brian: "player keeps flag when disqualified, keys should always be
+  displayed in lobby in party mode, drop the v key to change views, make sure text does not clip
+  on the keys display", then "below the left hand bars, display team colour"):
+  - **The flag:** every route tried in tests already sent a disqualified carrier's flag home
+    (a guest, the host, a server's game, the match ending on it), so the cause wasn't found. A
+    safety net: each frame the host sends home any flag carried by a player out of the match
+    (`_is_out`: disqualified or out of lives) in `_host_step`. Tests in test_field.
+  - **V dropped:** no longer the next view in flight (1-4 and the menu's VIEW line stay). The
+    game pads keep their next-view button (right stick click; the Micro's -) as a pad action
+    ("view" in `pad_pi`), no longer through V. Key guides and `key_help` say 1-4.
+  - **Keys in a party's lobby (Pi, wide):** hosting and joining a party show the keys left, as the
+    PLAYER page does (`ace._Shifted` moves the lobby page right by `LOBBY_KEYS_DX`).
+  - **No clipping:** the Pi's fitter now checks text side by side on one line (`fit_core.cols_clear`,
+    `COL_GAP` half a line apart) and makes the text smaller, down to `MIN_COL_K` 0.6, until the
+    columns are clear; a page too wide for the window is squeezed across down to `SQUEEZE` 0.6 of
+    plain (it used to run off the edge). The PLAYER page's keys had run together at 800x600.
+    Tests in test_pi_wide at 16:9, 4:3, 5:4.
+  - **Team colour:** the Pi's Elite dashboard shows TM and a swatch in our team's colour with its
+    name (RED / BLUE, DEFEND / RAID) under the left-hand bars in team modes (`Duel.team_mark`,
+    `cockpit.team_mark`, `dash_pi._team`). Not on the badge or the Tufty.
+  - PC only; not on a badge.

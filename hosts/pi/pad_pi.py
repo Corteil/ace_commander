@@ -91,7 +91,7 @@ FLIGHT_MAP = {
     "x": "hyper",                   # hyperspace; held HOLD_GALACTIC: galactic
     "y": "screens",                 # the in-flight screens in turn
     "leftstick": KEYBOARD["T"],     # arm the missile (Hardcore)
-    "rightstick": KEYBOARD["V"],    # the next view
+    "rightstick": "view",           # the next view (V on the keyboard until build 263)
 }
 
 # the 8BitDo Micro, by SDL's names for what it sends ("x" is its Y, "y" its X;
@@ -108,7 +108,7 @@ MICRO_FLIGHT = dict(_MICRO_STICK, **{
     "rightshoulder": KEYBOARD["+"],     # R held: faster
     "lefttrigger": "ecm",           # L2: E.C.M. (Hardcore; otherwise automatic)
     "righttrigger": BADGE["B"],     # R2: energy bomb
-    "back": KEYBOARD["V"],          # -: the next view
+    "back": "view",                 # -: the next view
     "start": BADGE["A"],            # +: the pause menu
     "guide": "escape",              # Home held HOLD_ESCAPE: the escape pod
 })
@@ -328,6 +328,10 @@ class Pads:
             g = getattr(self._game(), "game", None)
             if g is not None and g.rules.manual_ecm:
                 self._tap(KEYBOARD["R"])    # Hardcore's ECM key (build 176; was E)
+        elif what == "view":
+            g = getattr(self._game(), "game", None)
+            if g is not None and getattr(self._game(), "mode", None) == "flight":
+                g.next_view()
         elif what == "screens":
             self._next_screen()
         elif what == "screens_back":
