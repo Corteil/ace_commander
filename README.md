@@ -318,7 +318,8 @@ faster, L2 E.C.M., R2 energy bomb, - the next view, + the pause menu, Home held 
 escape pod; off the flight A chooses, B goes back, Y sells, L / R change tabs, + launches.
 It is picked by the pad's name; `--pad micro` gives any pad that layout (the Micro's other modes
 report other names), `--pad standard` none. `tools/make_pad_guide.py` draws both layouts
-(`PAD_GUIDE.pdf` in the Pi zip).
+(`PAD_GUIDE.pdf` in the Pi zip). The multiplayer HUD, keys and game modes are in `MULTIPLAYER_GUIDE.pdf`
+in the Pi zip (`tools/make_multiplayer_guide.py`).
 Saves go in `~/.local/share/ace_commander/`.
 With `--duel`, MULTIPLAYER is on the title screen: windows on one Pi, or computers on one
 network, play over UDP. With `--bridge` a Pi plays badges, through a 2024 badge plugged in by
