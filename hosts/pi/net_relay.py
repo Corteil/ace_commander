@@ -26,9 +26,14 @@ class Link:
         self.on_radio = {}          # player id -> when last heard (badges, for the page)
         self.on_lan = {}            # player id -> when last heard (computers)
         self.mismatch = envelope.Mismatch()
+        self.own = set()            # other players this Pi sends for (the server's computer
+                                    # pilots, build 254): their echoes aren't passed on
 
     def send(self, msg):
-        data = envelope.wrap(self.id, msg)
+        self.send_raw(envelope.wrap(self.id, msg))
+
+    def send_raw(self, data):
+        """An enveloped packet (any player id) to both sides (server.send_as)."""
         self.radio.send_raw(data)
         self.lan.send_raw(data)
 
@@ -49,7 +54,7 @@ class Link:
             if data is None:
                 return None, None
             who, msg = envelope.open_(data[1:1 + envelope.ID_LEN], data, self.mismatch)
-            if who is None or who == self.id or who in self.on_radio:
+            if who is None or who == self.id or who in self.on_radio or who in self.own:
                 continue                # not current, ours, or a badge's we passed on
             self.on_lan[who] = time.time()
             self.radio.send_raw(data)

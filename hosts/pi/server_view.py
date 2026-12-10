@@ -20,6 +20,7 @@ import importlib
 
 import pygame
 
+import bots
 import desk
 import key_help
 import server
@@ -39,11 +40,19 @@ HINT = ("UP / DOWN: PICK   LEFT / RIGHT: CHANGE", "ENTER: START   W: WATCH ANOTH
 GAME_HINT = "E TWICE: END GAME   " + spectate_view.HINT
 
 
+def cpu_rows(d):
+    """COMPUTER PILOTS and (with any) their SKILL (build 254: a server's duel has cpu_n)."""
+    if not hasattr(d, "cpu_n"):
+        return []
+    return ["cpu"] + (["cskill"] if d.cpu_n else [])
+
+
 def setup_rows(d, on=True):
-    """The SETUP lines: HOSTING, then the badges' HOSTING page's (ace._host_rows) but
-    their own team (a server has none)."""
+    """The SETUP lines: HOSTING, the computer pilots, then the badges' HOSTING page's
+    (ace._host_rows) but their own team (a server has none)."""
     rows = ["hosting"]
     if on:
+        rows += cpu_rows(d)
         rows += [r for r in ace_mod.AceCommander._host_rows(d) if r != "team"]
     return rows
 
@@ -53,7 +62,10 @@ def setup_breaks(d, on=True):
     badges' HOSTING page, ace._host_groups): a small gap is left before each."""
     out = set()
     if on:
-        i = 1                       # (after HOSTING)
+        cpu = cpu_rows(d)
+        if cpu:
+            out.add(1)              # (the computer pilots: a group of their own)
+        i = 1 + len(cpu)            # (after HOSTING and them)
         for g in ace_mod.AceCommander._host_groups(d):
             g = [r for r in g if r != "team"]
             if g:
@@ -66,6 +78,10 @@ def row_text(d, row, on=True):
     """A SETUP line as shown."""
     if row == "hosting":
         return "HOSTING: " + ("ON" if on else "OFF (WATCH ONLY)")
+    if row == "cpu":
+        return "COMPUTER PILOTS: " + (str(d.cpu_n) if d.cpu_n else "OFF")
+    if row == "cskill":
+        return "SKILL: " + bots.SKILL_NAMES[d.cpu_skill]
     if row == "mode":
         return "MODE: " + duel.MODE_NAMES[d.mode]
     if row == "sides":
@@ -116,6 +132,10 @@ def change(srv, row, step):
     d = srv.duel
     if row == "hosting":
         srv.set_on(not srv.on)
+    elif row == "cpu":
+        d.cpu_n = (d.cpu_n + step) % (bots.MAX + 1)
+    elif row == "cskill":
+        d.cpu_skill = (d.cpu_skill + step) % len(bots.SKILL_NAMES)
     elif row == "mode":
         d.set_mode(d.mode + step)
     elif row == "sides":
