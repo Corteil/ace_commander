@@ -55,13 +55,14 @@ def flight(seed):
     return g
 
 
-def ctf(n=2, devices=None, dense=False):
+def ctf(n=2, devices=None, dense=False, rings=0):
     air = Air()
     ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
     for i, d_ in enumerate(ds):
         d_.device = devices[i] if devices else duel.DEV_PC     # (build 235: rocks need Pis)
     ds[0].host(duel.CTF)
     ds[0].field_pick = 1 if dense else 0
+    ds[0].rings_pick = rings
     for _ in range(8):
         for d_ in ds:
             d_.lobby_step(DT)
@@ -897,6 +898,72 @@ finally:
     cockpit.draw_ship = real_ds
 check("convoy: drawn after the ship behind it, filled (badge too)",
       seen[-2:] == [("player", False), ("convoy", True)], seen)
+
+# ---- RINGS (build 261): how far apart the flags are ----------------------------------------
+hr = duel.Duel(Link(Air(), bytes([2, 0, 0, 0, 8, 9])), "BADGE", 1)
+hr.host(duel.CTF)
+check("261: RINGS on the HOSTING page in Capture Flag, on a badge too",
+      "rings" in ace_commander.ace.AceCommander._host_rows(hr) and hr.rings_text() == "RINGS: NORMAL")
+seen_r = []
+for _ in range(3):
+    hr.step_rings(1)
+    seen_r.append(hr.rings_text())
+check("261: RINGS steps NORMAL, FAR, NEAR, NORMAL", seen_r == ["RINGS: FAR", "RINGS: NEAR", "RINGS: NORMAL"],
+      seen_r)
+hr.set_mode(duel.TEAMS)
+check("261: no RINGS line outside Capture Flag", "rings" not in ace_commander.ace.AceCommander._host_rows(hr))
+key = lambda f: [(r.shape, r.x, r.y, r.z, r.axes, r.spin) for r in f]
+check("261: NORMAL rings: the same fields as before",
+      key(field.make(1234)) == key(field.make(1234, 0, 5000)) and
+      key(field.make(77, 1)) == key(field.make(77, 1, duel.RING_Z)))
+for ri, name in ((1, "NEAR"), (2, "FAR")):
+    rz = duel.RING_DISTANCES[ri]
+    for kind in (0, 1, 3):
+        ok_r = True
+        for seed in range(0, 65536, 4999):
+            f = field.make(seed, kind, rz)
+            want = 24 if kind == 0 else None
+            if want and len(f) != want:
+                ok_r = False
+            tube = (int(rz) - 1500, int(rz) + 2500)
+            for i, a in enumerate(f):
+                if i and not field._clear(a.x, a.y, a.z, a.far, tube):
+                    ok_r = False        # (the blocker, f[0], is always in the middle)
+                for b in f[i + 1:]:
+                    if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) < a.far + b.far + field.GAP:
+                        ok_r = False
+            ends = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m, ring_z=rz)[:3]
+                    for t in (0, 1) for m in range(4)]
+            if not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in ((0, 0, -rz), (0, 0, rz))
+                       for r in f) or not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 300
+                                              for p in ends for r in f):
+                ok_r = False
+            if kind and not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, rz) - duel.EDGE_WARN
+                                for p in ends):
+                ok_r = False            # (no FIELD EDGE warning at the start)
+        check("261: %s rings, %s field: rocks clear of the rings (1000), starts (300) and tubes"
+              % (name, duel.FIELD_NAMES[kind]), ok_r)
+    ds, gs = ctf(2, [PI, PI], dense=True, rings=ri)
+    rw = [[o.world for o in d_.rings] for d_ in ds]
+    check("261: %s rings: sent in START, both games' rings at %d" % (name, rz),
+          ds[1].rings_i == ri and rw[0] == rw[1] == [(0, 0, -int(rz)), (0, 0, int(rz))], rw)
+    check("261: %s rings: the same rocks in both games" % name,
+          [(rk.x, rk.z) for rk, _ in ds[0].rocks] == [(rk.x, rk.z) for rk, _ in ds[1].rocks])
+    zs = [g_.world_pose()[2] for g_ in gs]
+    check("261: %s rings: each starts behind its own ring" % name,
+          zs[0] < -rz - 1000 and zs[1] > rz + 1000, zs)
+ds, gs = ctf(2, [PI, PI], rings=1)
+rz = duel.RING_DISTANCES[1]
+gs[1].set_anchor(0.0, 0.0, -rz + 300.0, duel.spawn_pose(duel.CTF, 0, team=0)[3])
+gs[1].speed = 0.0
+fly(ds, gs, 1)
+gs[1].set_anchor(0.0, 0.0, -rz - 300.0, duel.spawn_pose(duel.CTF, 0, team=0)[3])
+fly(ds, gs, 4)
+check("261: NEAR rings: through red's ring at its own distance takes the flag",
+      ds[0].carrier[0] == ds[1].slot, ds[0].carrier)
+ds, gs = ctf(2, [PI, PI])
+check("261: NORMAL by default (0 on the air: what older devices do)",
+      ds[1].rings_i == 0 and ds[1].ring_z() == duel.RING_Z)
 
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)

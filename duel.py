@@ -21,7 +21,8 @@ Modes (MODE_NAMES; Brian, 2026-11-25):
   FREE FOR ALL   everyone against everyone, FFA_WIN kills wins.
   TEAMS          red against blue, TEAM_WIN kills wins; friendly fire only if the host
                  turns it on (FRIENDLY FIRE, build 219: in every mode with team-mates).
-  CAPTURE FLAG   each team has a ring, RING_Z either side of the middle. Fly
+  CAPTURE FLAG   each team has a ring, RINGS (NEAR, NORMAL or FAR:
+                 RING_DISTANCES) either side of the middle. Fly
                  through the other team's ring to take its flag (the ring goes
                  grey), then back through your own to score; CTF_WIN wins. A
                  carrier destroyed drops the flag: it goes home.
@@ -144,6 +145,10 @@ FIELD_NAMES = ("NORMAL", "DENSE", "NONE", "HUGE")  # Capture Flag's field (field
                             # NONE: no rocks (build 235); HUGE: 4 x DENSE (build 237)
 FIELD_NONE = 2
 FIELD_HUGE = 3
+RINGS_SHIFT = 5             # the host's RINGS (build 261): bits 5-6 of the same byte
+RING_DISTANCES = (5000.0, 3000.0, 7500.0)  # Capture Flag's RINGS: how far each ring is from the
+RING_NAMES = ("NORMAL", "NEAR", "FAR")     # middle (NORMAL first: 0, what older devices do)
+RING_ORDER = (1, 0, 2)      # the RINGS line's order: NEAR, NORMAL, FAR
 FIELD_ORDER = (0, 1, 3, 2)  # the FIELD line's order: NORMAL, DENSE, HUGE, NONE
 HUGE_DEVICES = (DEV_FAST,)  # every player (and a server: it draws them all) on one of these, or
                             # no HUGE (build 237, Brian: "max size for pi5", 432 rocks)
@@ -393,11 +398,12 @@ _CUBE8 = ((-1, -1, -1), (1, 1, 1), (1, -1, -1), (-1, 1, 1), (-1, 1, -1), (1, -1,
           (1, 1, -1), (-1, -1, 1))
 
 
-def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME, ships=4, three_d=False):
+def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME, ships=4, three_d=False,
+               ring_z=RING_Z):
     """Where slot starts (and comes back after being destroyed): (x, y, z, axes). team:
     its team (as chosen), mate: how many of its team have a lower slot (by default, as
     the slots alternate red, blue); ships: how many fly in this game (free for all); three_d:
-    free for all's 3D starts (the host's STARTS: 3D)."""
+    free for all's 3D starts (the host's STARTS: 3D); ring_z: Capture Flag's rings (RINGS)."""
     if mode == DUEL:
         return start_pose(slot if slot < 2 else 1)
     if team is None:
@@ -422,7 +428,7 @@ def spawn_pose(mode, slot, t=0.0, team=None, mate=None, total=CONVOY_TIME, ships
     if mode == TEAMS:
         return _pose(mx, 0.0, s * START_Z, 0.0, 0.0, -s)
     if mode == CTF:
-        return _pose(mx, 0.0, s * (RING_Z + RING_BEHIND), 0.0, 0.0, -s)
+        return _pose(mx, 0.0, s * (ring_z + RING_BEHIND), 0.0, 0.0, -s)
     cz = 0.0 if STATIONED[mode] else convoy_z(t, total)     # the station is at the middle
     if RAIDED[mode] and team == 1:      # a raider: ahead of the convoy, off to one side
         x = mx * 6.0
@@ -663,6 +669,8 @@ class Duel:
         self.device = getattr(config, "device_type", DEV_BADGE)   # ours (build 227)
         self.field_pick = 0     # the HOSTING page's FIELD (build 227): DENSE if every player can
         self.field_size = 0     # this game's (FIELD_NAMES; field.make's dense)
+        self.rings_pick = 0     # the HOSTING page's RINGS (build 261: RING_NAMES)
+        self.rings_i = 0        # this game's (sent with FIELD)
         self.field_seed = 0     # Capture Flag's rocks: the host's seed (build 224, field.py),
         self.field = []         # sent in START; the field made from it at the game's start
         self.ff_game = False    # the game started (or being joined) has it
@@ -1049,6 +1057,23 @@ class Duel:
         (or a server)."""
         return self.mode == CTF and (self.is_server or self.device in ROCK_DEVICES)
 
+    def ring_z(self):
+        """How far each of this game's Capture Flag rings is from the middle (RINGS)."""
+        return RING_DISTANCES[self.rings_i] if self.rings_i < len(RING_DISTANCES) else RING_Z
+
+    def step_rings(self, step=1):
+        i = RING_ORDER.index(self.rings_pick)
+        self.rings_pick = RING_ORDER[(i + step) % len(RING_ORDER)]
+
+    def rings_text(self):
+        return "RINGS: " + RING_NAMES[self.rings_pick]
+
+    def make_field(self):
+        """This game's rocks from the host's seed, FIELD and RINGS (none outside Capture Flag)."""
+        if self.mode != CTF or self.field_size == FIELD_NONE:
+            return []
+        return field.make(self.field_seed, self.field_size, int(self.ring_z()))
+
     def step_field(self, step=1):
         i = FIELD_ORDER.index(self.field_pick)
         self.field_pick = FIELD_ORDER[(i + step) % len(FIELD_ORDER)]
@@ -1422,6 +1447,7 @@ class Duel:
         self.ff_game = self.ff_on
         self.field_seed = random.getrandbits(16)    # Capture Flag's rocks (build 224)
         self.field_size = self.field_now()          # NORMAL or DENSE (build 227)
+        self.rings_i = self.rings_pick if self.mode == CTF else 0   # RINGS (build 261)
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -1472,12 +1498,15 @@ class Duel:
             teams = (0, 1, 0, 1, 0)
         fs = self.field_size if (self.flying or kind == START_PKT) else (
             self.field_now() if hosting else 0)
+        rs = self.rings_i if (self.flying or kind == START_PKT) else (
+            self.rings_pick if hosting and self.mode == CTF else 0)
         struct.pack_into(FMT, self.hello, 0, netplay.MAGIC, kind, role, self.colour, self.mode,
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
                          self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
-                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT),
+                         self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT)
+                         | ((rs & 3) << RINGS_SHIFT),
                          self.ship_i & 0xFF, (self.laser_i & 3) | ((self.fit_i & 3) << 2),
                          self.host_ship & 0xFF, self.host_ship2 & 0xFF)
         self.link.send(self.hello)
@@ -1554,6 +1583,7 @@ class Duel:
                     self._take_copt(copt)
                     self.field_seed = fseed
                     self.field_size = (dev >> FIELD_SHIFT) & 3
+                    self.rings_i = (dev >> RINGS_SHIFT) & 3     # (build 261; 3: NORMAL)
                     self.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
                     self.fit_i = hfit
                     self.host_ship = hship
@@ -2533,8 +2563,7 @@ class Duel:
                 p.flags = 0
             self.match = 0          # a new game: its first match
             self._match_reset()
-            self.field = (field.make(self.field_seed, self.field_size)
-                          if self.mode == CTF and self.field_size != FIELD_NONE else [])
+            self.field = self.make_field()
             self.kills = self.deaths = 0
             self.round = 1
             self.wins = [0] * MAX_SLOTS
@@ -2602,7 +2631,7 @@ class Duel:
             g.set_anchor(*spawn_pose(self.mode, ps, self.mtime, self.team_of(self.slot),
                                      self._mate(self.slot), total=self.guard_time(),
                                      ships=len(self.start_ids) + (0 if self.served else 1),
-                                     three_d=self.starts3d))
+                                     three_d=self.starts3d, ring_z=self.ring_z()))
         self.loadout(g)
         self.ghosts = {}
         self.incoming = {}
@@ -2636,7 +2665,7 @@ class Duel:
                 o = game.Obj(bp, "mark", 0.0, 0.0, 0.0)
                 o.rgb = TEAM_RGB[k]
                 o.label = None      # the flags aren't named (Brian, 2026-11-25)
-                o.world = (0, 0, int(RING_Z) if k else -int(RING_Z))
+                o.world = (0, 0, int(self.ring_z()) if k else -int(self.ring_z()))
                 self.rings[k] = o
                 self.marks.append(o)
             self.rocks = rock_objs(g, self.field)   # the field (build 224): fixed, solid
@@ -2750,7 +2779,7 @@ class Duel:
         pose = g.world_pose()
         if pose is None:
             return
-        r = field.sphere_r(self.field_size)
+        r = field.sphere_r(self.field_size, self.ring_z())
         d2 = pose[0] * pose[0] + pose[1] * pose[1] + pose[2] * pose[2]
         if d2 > r * r:
             if self.edge != 2:
@@ -3295,7 +3324,8 @@ class Duel:
         if self.mode != CTF or g.over or self.result:
             return
         x, y, z = g.world_pose()[:3]
-        rel = (z + RING_Z, z - RING_Z)  # through each ring's plane (team 0's at -RING_Z)
+        rz = self.ring_z()
+        rel = (z + rz, z - rz)          # through each ring's plane (team 0's at -ring_z)
         was = self.ring_rel
         self.ring_rel = rel
         if was is None or x * x + y * y >= RING_PASS * RING_PASS:

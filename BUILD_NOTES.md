@@ -3450,3 +3450,19 @@ what is now `ace.py` (renamed in build 50).
   bottom (`View._draw_players`, MAIN layout, the desk's whole-screen sources and the output) are
   not drawn while a round is over (`spec.result`), so they don't sit under the round's table; they
   come back when the next round starts. The round's table is unchanged. Test: test_pi_tally.
+- **Build 261** (2026-12-10, Brian: "the capture the flag game - option to change the distance
+  between flags"): Capture Flag's HOSTING page (badge, Tufty, Pi, server's SETUP) has
+  **RINGS: NEAR / NORMAL / FAR**, each ring 3000 / 5000 / 7500 from the middle
+  (`duel.RING_DISTANCES`, `Duel.rings_pick` on the page, `rings_i` / `ring_z()` for the game).
+  - Sent in bits 5-6 of the HELLO's device and field byte (`RINGS_SHIFT`, PROTOCOL.md 4.2.4): 0 is
+    NORMAL, so no new envelope. A device on 1.1.0 or older in a NEAR or FAR game puts its rings at
+    5000: everyone should be on this build when RINGS isn't NORMAL.
+  - The rings, starts (still `RING_BEHIND` behind their ring), ring crossings, rocks, the
+    computer pilots (`bots.ring_point`) and the spectator all use the game's distance.
+  - The rocks: `field.make(seed, kind, ring_z)` moves the open tubes with the rings and spreads
+    NORMAL's field along z with them; at NORMAL the fields are exactly as before (checked against
+    main for every 3001st seed). DENSE / HUGE's edge (`field.sphere_r`) grows to at least
+    `ring_z + EDGE_ROOM` (4000), so FAR starts aren't near the edge (DENSE FAR: 11500).
+  - Tests in test_field (each distance and field: rocks clear of rings, starts and tubes; START
+    carries it; a NEAR ring takes the flag; NORMAL by default); `tests/render_lobby.py` draws
+    lobby_host_ctf.png. PC only; not on a badge.
