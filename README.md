@@ -250,6 +250,10 @@ see the script). Run it again on every Pi to update them all to the same version
 curl -sSL https://raw.githubusercontent.com/Corteil/ace_commander/main/hosts/pi/setup_pi.sh | bash
 ```
 
+Several Pis at once from one computer: the Ansible playbook in
+[`hosts/pi/ansible/`](hosts/pi/ansible/README.md) does the same on all of them over SSH and checks
+they end up on the same version.
+
 Or by hand:
 
 ```
