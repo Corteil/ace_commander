@@ -223,7 +223,7 @@ class Spectator:
         self.result = 0
         self.mtime = 0.0
         self.field_size = 0         # NORMAL or DENSE (build 227: duel.FIELD_NAMES)
-        self.rings_i = 0            # the host's RINGS (build 261: duel.RING_NAMES)
+        self.ring_dist = int(duel.RING_Z)   # the host's RINGS (builds 261-262: duel.ring_from)
         self.host_ship = 0          # the host's SHIP for everyone (build 243; 0: their own)
         self.host_ship2 = 0         # and team 1's in a teamed mode (build 245)
         self.field_seed = 0         # Capture Flag's rocks (build 224): the host's seed, and the
@@ -481,7 +481,7 @@ class Spectator:
                 self.host_ship2 = hship2 if hship2 <= len(duel.NET_SHIPS) else 0   # (245)
                 self.field_seed = fseed
                 self.field_size = (dev >> duel.FIELD_SHIFT) & 3
-                self.rings_i = (dev >> duel.RINGS_SHIFT) & 3
+                self.ring_dist = self._ring_heard(dev, _copt)
                 self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
@@ -502,7 +502,7 @@ class Spectator:
             self.host_ship2 = hship2 if hship2 <= len(duel.NET_SHIPS) else 0
             self.field_seed = fseed
             self.field_size = (dev >> duel.FIELD_SHIFT) & 3     # (a FLYING host says its game's)
-            self.rings_i = (dev >> duel.RINGS_SHIFT) & 3
+            self.ring_dist = self._ring_heard(dev, _copt)
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _drop(self, p, word):
@@ -720,8 +720,12 @@ class Spectator:
 
     def ring_z(self):
         """How far each Capture Flag ring is from the middle (the host's RINGS, build 261)."""
-        i = self.rings_i
-        return duel.RING_DISTANCES[i] if i < len(duel.RING_DISTANCES) else duel.RING_Z
+        return float(self.ring_dist)
+
+    @staticmethod
+    def _ring_heard(dev, copt):
+        return duel.ring_from((dev >> duel.RINGS_SHIFT) & 3,
+                              ((copt >> duel.COPT_RING_SHIFT) & 7) | (8 if dev & duel.DEV_RING_HI else 0))
 
     def marks(self):
         """What else is in the arena: [(kind, (x, y, z), rgb)]: rings, the convoy, stations."""

@@ -172,7 +172,7 @@ START. Others send zeros or defaults there.
 | 0-1 | CONVOY: 0 EASY, 1 NORMAL, 2 HARD (the convoy's energy) |
 | 2-3 | PIRATES MAX: an index into 2 / 4 / 6 / 8 |
 | 4 | Free for all's STARTS: 3D (`COPT_3D`) |
-| 5-7 | Free |
+| 5-7 | RINGS 3 (4.2.4): bits 0-2 of the step number (`COPT_RING_SHIFT`, build 262) |
 
 #### 4.2.4 Device and field byte (offset 95)
 
@@ -180,8 +180,8 @@ START. Others send zeros or defaults there.
 |---|---|
 | 0-2 | The sender's device: 0 badge, 1 Tufty (RP2350), 2 Pi 4, 3 CardputerZero / Pi Zero 2 class, 4 Pi 5 / computer; 5-7 free |
 | 3-4 | The host's FIELD: 0 NORMAL, 1 DENSE, 2 NONE, 3 HUGE |
-| 5-6 | The host's RINGS (Capture Flag, build 261): 0 NORMAL (5000 from the middle), 1 NEAR (3000), 2 FAR (7500); 3 is taken as NORMAL (`duel.RING_DISTANCES`) |
-| 7 | Free |
+| 5-6 | The host's RINGS (Capture Flag, build 261): 0 NORMAL (5000 from the middle), 1 NEAR (3000), 2 FAR (7500), 3 a server's own distance (build 262: `RING_MIN` 2500 + 500 × the step number in 4.2.3 bits 5-7 and bit 7 here; `duel.ring_code` / `ring_from`). Devices before build 262 read 3 as NORMAL |
+| 7 | RINGS 3: bit 3 (the high bit) of the step number (`DEV_RING_HI`) |
 
 A host offers a field only when every player can draw it: any rocks need every player on a
 Pi or computer, HUGE needs every player and a server on a Pi 5 class (`duel.field_now`).
@@ -402,7 +402,7 @@ last version yet.
 ### 9.2 What doesn't
 
 - **A new packet kind** (15 on). Older devices skip kinds they don't know.
-- **A new value in a free bit** (4.2.3 bits 5-7, 4.2.4 bit 7) whose "off" (0) means what
+- **A new value in a free bit** (none left in 4.2.3 or 4.2.4 since build 262) whose "off" (0) means what
   older devices already do.
 - **A new number at the end of a list** (`PLAY_SHIPS`, `LASER_KINDS`, `SIDES_CHOICES`, awards),
   as long as older devices fall back safely on a number they don't know. Ships and lasers do

@@ -149,6 +149,28 @@ RINGS_SHIFT = 5             # the host's RINGS (build 261): bits 5-6 of the same
 RING_DISTANCES = (5000.0, 3000.0, 7500.0)  # Capture Flag's RINGS: how far each ring is from the
 RING_NAMES = ("NORMAL", "NEAR", "FAR")     # middle (NORMAL first: 0, what older devices do)
 RING_ORDER = (1, 0, 2)      # the RINGS line's order: NEAR, NORMAL, FAR
+RING_CUSTOM = 3             # RINGS bits 5-6 = 3: a server's own distance (build 262), RING_MIN +
+RING_MIN = 2500             # RING_STEP x a step number 0-15: its low 3 bits in the convoy options
+RING_MAX = 10000            # byte's bits 5-7 (COPT_RING_SHIFT), its high bit as this byte's bit 7
+RING_STEP = 500             # (DEV_RING_HI). Older devices read 3 as NORMAL.
+COPT_RING_SHIFT = 5
+DEV_RING_HI = 128
+
+
+def ring_code(z):
+    """A ring distance as it goes on the air: (RINGS code 0-3, step number 0-15)."""
+    z = int(z)
+    for i, d in enumerate(RING_DISTANCES):
+        if int(d) == z:
+            return i, 0
+    return RING_CUSTOM, max(0, min(15, (z - RING_MIN) // RING_STEP))
+
+
+def ring_from(code, n):
+    """The ring distance from what was heard (ring_code's inverse)."""
+    if code == RING_CUSTOM:
+        return RING_MIN + RING_STEP * (n & 15)
+    return int(RING_DISTANCES[code]) if code < len(RING_DISTANCES) else int(RING_Z)
 FIELD_ORDER = (0, 1, 3, 2)  # the FIELD line's order: NORMAL, DENSE, HUGE, NONE
 HUGE_DEVICES = (DEV_FAST,)  # every player (and a server: it draws them all) on one of these, or
                             # no HUGE (build 237, Brian: "max size for pi5", 432 rocks)
@@ -669,8 +691,9 @@ class Duel:
         self.device = getattr(config, "device_type", DEV_BADGE)   # ours (build 227)
         self.field_pick = 0     # the HOSTING page's FIELD (build 227): DENSE if every player can
         self.field_size = 0     # this game's (FIELD_NAMES; field.make's dense)
-        self.rings_pick = 0     # the HOSTING page's RINGS (build 261: RING_NAMES)
-        self.rings_i = 0        # this game's (sent with FIELD)
+        self.rings_pick = int(RING_Z)   # the HOSTING page's RINGS (build 261), a distance: the
+                                        # presets (RING_DISTANCES), or a server's own (build 262)
+        self.ring_dist = int(RING_Z)    # this game's (sent with FIELD)
         self.field_seed = 0     # Capture Flag's rocks: the host's seed (build 224, field.py),
         self.field = []         # sent in START; the field made from it at the game's start
         self.ff_game = False    # the game started (or being joined) has it
@@ -1059,14 +1082,29 @@ class Duel:
 
     def ring_z(self):
         """How far each of this game's Capture Flag rings is from the middle (RINGS)."""
-        return RING_DISTANCES[self.rings_i] if self.rings_i < len(RING_DISTANCES) else RING_Z
+        return float(self.ring_dist)
 
     def step_rings(self, step=1):
-        i = RING_ORDER.index(self.rings_pick)
-        self.rings_pick = RING_ORDER[(i + step) % len(RING_ORDER)]
+        """Left / right on RINGS: NEAR, NORMAL, FAR round; a server (build 262) any distance
+        from RING_MIN to RING_MAX in RING_STEPs."""
+        if self.is_server:
+            z = self.rings_pick + step * RING_STEP
+            self.rings_pick = max(RING_MIN, min(RING_MAX, z - (z - RING_MIN) % RING_STEP))
+            return
+        code = ring_code(self.rings_pick)[0]
+        if code == RING_CUSTOM:         # (a server's distance: the nearest preset)
+            code = min(range(len(RING_DISTANCES)), key=lambda i: abs(RING_DISTANCES[i] - self.rings_pick))
+        else:
+            i = RING_ORDER.index(code)
+            code = RING_ORDER[(i + step) % len(RING_ORDER)]
+        self.rings_pick = int(RING_DISTANCES[code])
 
     def rings_text(self):
-        return "RINGS: " + RING_NAMES[self.rings_pick]
+        code = ring_code(self.rings_pick)[0]
+        if self.is_server:
+            return "RINGS: %d" % self.rings_pick + (
+                "" if code == RING_CUSTOM else " (" + RING_NAMES[code] + ")")
+        return "RINGS: " + ("%d" % self.rings_pick if code == RING_CUSTOM else RING_NAMES[code])
 
     def make_field(self):
         """This game's rocks from the host's seed, FIELD and RINGS (none outside Capture Flag)."""
@@ -1447,7 +1485,7 @@ class Duel:
         self.ff_game = self.ff_on
         self.field_seed = random.getrandbits(16)    # Capture Flag's rocks (build 224)
         self.field_size = self.field_now()          # NORMAL or DENSE (build 227)
-        self.rings_i = self.rings_pick if self.mode == CTF else 0   # RINGS (build 261)
+        self.ring_dist = self.rings_pick if self.mode == CTF else int(RING_Z)   # RINGS (261)
         self.start_t = START_FOR
         self.start_gap = START_EVERY
         self._send_start()
@@ -1498,15 +1536,16 @@ class Duel:
             teams = (0, 1, 0, 1, 0)
         fs = self.field_size if (self.flying or kind == START_PKT) else (
             self.field_now() if hosting else 0)
-        rs = self.rings_i if (self.flying or kind == START_PKT) else (
-            self.rings_pick if hosting and self.mode == CTF else 0)
+        rs, rn = ring_code(self.ring_dist if (self.flying or kind == START_PKT) else (
+            self.rings_pick if hosting and self.mode == CTF else RING_Z))
         struct.pack_into(FMT, self.hello, 0, netplay.MAGIC, kind, role, self.colour, self.mode,
                          target, _name_bytes(self.my_name), self._ids(), self.team_pref,
                          self.options(), bytes(teams[:MAX_SLOTS]),
                          self.lives & 0xFF, self.defend_colour & 0xFF, self.teamopt(),
-                         self.rounds & 0xFF, self.laser & 0xFF, self.copt(),
+                         self.rounds & 0xFF, self.laser & 0xFF,
+                         self.copt() | ((rn & 7) << COPT_RING_SHIFT),
                          self.field_seed & 0xFFFF, (self.device & DEV_MASK) | (fs << FIELD_SHIFT)
-                         | ((rs & 3) << RINGS_SHIFT),
+                         | ((rs & 3) << RINGS_SHIFT) | (DEV_RING_HI if rn & 8 else 0),
                          self.ship_i & 0xFF, (self.laser_i & 3) | ((self.fit_i & 3) << 2),
                          self.host_ship & 0xFF, self.host_ship2 & 0xFF)
         self.link.send(self.hello)
@@ -1583,7 +1622,8 @@ class Duel:
                     self._take_copt(copt)
                     self.field_seed = fseed
                     self.field_size = (dev >> FIELD_SHIFT) & 3
-                    self.rings_i = (dev >> RINGS_SHIFT) & 3     # (build 261; 3: NORMAL)
+                    self.ring_dist = ring_from((dev >> RINGS_SHIFT) & 3,       # (builds 261-262)
+                                               ((copt >> COPT_RING_SHIFT) & 7) | (8 if dev & DEV_RING_HI else 0))
                     self.laser_i = hlaser if hlaser < len(LASER_KINDS) else 0
                     self.fit_i = hfit
                     self.host_ship = hship

@@ -3466,3 +3466,18 @@ what is now `ace.py` (renamed in build 50).
   - Tests in test_field (each distance and field: rocks clear of rings, starts and tubes; START
     carries it; a NEAR ring takes the flag; NORMAL by default); `tests/render_lobby.py` draws
     lobby_host_ctf.png. PC only; not on a badge.
+- **Build 262** (2026-12-10, Brian: "for the server version, be able to set a distance value"):
+  the server's SETUP line RINGS is a distance, left / right in 500s from 2500 to 10000
+  (`duel.RING_MIN` / `RING_MAX` / `RING_STEP`), shown as "RINGS: 5000 (NORMAL)" on a preset.
+  Badges, Tufty and Pi players keep NEAR / NORMAL / FAR (a server's own distance shows as its number
+  in their lobby). `Duel.rings_pick` and `ring_dist` are distances now (were indexes).
+  - On the air: a preset keeps its code (0 NORMAL, 1 NEAR, 2 FAR); any other distance is code 3
+    with a step number 0-15, its low bits in the convoy options byte's bits 5-7 and its high bit in
+    the device byte's bit 7 (`ring_code` / `ring_from`, PROTOCOL.md 4.2.3-4.2.4). No envelope change;
+    a device before build 262 puts the rings at 5000 for code 3. Those were the last free bits in
+    both bytes.
+  - 2500 is the least: at 2000 the middle blocker came within ~700 of a ring.
+  - Tests in test_field: the steps and their ends, every distance through ring_code / ring_from,
+    START at 2500 / 6500 / 10000 (both games' rings and starts, convoy options and FIELD unharmed),
+    every distance and field kind: rocks 1000 clear of the rings, 300 of the starts, out of the
+    tubes, the starts inside a DENSE / HUGE edge. PC only.
