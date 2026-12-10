@@ -55,13 +55,14 @@ def flight(seed):
     return g
 
 
-def ctf(n=2, devices=None, dense=False):
+def ctf(n=2, devices=None, dense=False, rings=5000):
     air = Air()
     ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
     for i, d_ in enumerate(ds):
         d_.device = devices[i] if devices else duel.DEV_PC     # (build 235: rocks need Pis)
     ds[0].host(duel.CTF)
     ds[0].field_pick = 1 if dense else 0
+    ds[0].rings_pick = rings
     for _ in range(8):
         for d_ in ds:
             d_.lobby_step(DT)
@@ -897,6 +898,119 @@ finally:
     cockpit.draw_ship = real_ds
 check("convoy: drawn after the ship behind it, filled (badge too)",
       seen[-2:] == [("player", False), ("convoy", True)], seen)
+
+# ---- RINGS (build 261): how far apart the flags are ----------------------------------------
+hr = duel.Duel(Link(Air(), bytes([2, 0, 0, 0, 8, 9])), "BADGE", 1)
+hr.host(duel.CTF)
+check("261: RINGS on the HOSTING page in Capture Flag, on a badge too",
+      "rings" in ace_commander.ace.AceCommander._host_rows(hr) and hr.rings_text() == "RINGS: NORMAL")
+seen_r = []
+for _ in range(3):
+    hr.step_rings(1)
+    seen_r.append(hr.rings_text())
+check("261: RINGS steps NORMAL, FAR, NEAR, NORMAL", seen_r == ["RINGS: FAR", "RINGS: NEAR", "RINGS: NORMAL"],
+      seen_r)
+hr.set_mode(duel.TEAMS)
+check("261: no RINGS line outside Capture Flag", "rings" not in ace_commander.ace.AceCommander._host_rows(hr))
+key = lambda f: [(r.shape, r.x, r.y, r.z, r.axes, r.spin) for r in f]
+check("261: NORMAL rings: the same fields as before",
+      key(field.make(1234)) == key(field.make(1234, 0, 5000)) and
+      key(field.make(77, 1)) == key(field.make(77, 1, duel.RING_Z)))
+for ri, name in ((1, "NEAR"), (2, "FAR")):
+    rz = duel.RING_DISTANCES[ri]
+    for kind in (0, 1, 3):
+        ok_r = True
+        for seed in range(0, 65536, 4999):
+            f = field.make(seed, kind, rz)
+            want = 24 if kind == 0 else None
+            if want and len(f) != want:
+                ok_r = False
+            tube = (int(rz) - 1500, int(rz) + 2500)
+            for i, a in enumerate(f):
+                if i and not field._clear(a.x, a.y, a.z, a.far, tube):
+                    ok_r = False        # (the blocker, f[0], is always in the middle)
+                for b in f[i + 1:]:
+                    if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) < a.far + b.far + field.GAP:
+                        ok_r = False
+            ends = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m, ring_z=rz)[:3]
+                    for t in (0, 1) for m in range(4)]
+            if not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in ((0, 0, -rz), (0, 0, rz))
+                       for r in f) or not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 300
+                                              for p in ends for r in f):
+                ok_r = False
+            if kind and not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, rz) - duel.EDGE_WARN
+                                for p in ends):
+                ok_r = False            # (no FIELD EDGE warning at the start)
+        check("261: %s rings, %s field: rocks clear of the rings (1000), starts (300) and tubes"
+              % (name, duel.FIELD_NAMES[kind]), ok_r)
+    ds, gs = ctf(2, [PI, PI], dense=True, rings=int(rz))
+    rw = [[o.world for o in d_.rings] for d_ in ds]
+    check("261: %s rings: sent in START, both games' rings at %d" % (name, rz),
+          ds[1].ring_dist == int(rz) and rw[0] == rw[1] == [(0, 0, -int(rz)), (0, 0, int(rz))], rw)
+    check("261: %s rings: the same rocks in both games" % name,
+          [(rk.x, rk.z) for rk, _ in ds[0].rocks] == [(rk.x, rk.z) for rk, _ in ds[1].rocks])
+    zs = [g_.world_pose()[2] for g_ in gs]
+    check("261: %s rings: each starts behind its own ring" % name,
+          zs[0] < -rz - 1000 and zs[1] > rz + 1000, zs)
+ds, gs = ctf(2, [PI, PI], rings=3000)
+rz = duel.RING_DISTANCES[1]
+gs[1].set_anchor(0.0, 0.0, -rz + 300.0, duel.spawn_pose(duel.CTF, 0, team=0)[3])
+gs[1].speed = 0.0
+fly(ds, gs, 1)
+gs[1].set_anchor(0.0, 0.0, -rz - 300.0, duel.spawn_pose(duel.CTF, 0, team=0)[3])
+fly(ds, gs, 4)
+check("261: NEAR rings: through red's ring at its own distance takes the flag",
+      ds[0].carrier[0] == ds[1].slot, ds[0].carrier)
+ds, gs = ctf(2, [PI, PI])
+check("261: NORMAL by default (0 on the air: what older devices do)",
+      ds[1].ring_dist == 5000 and ds[1].ring_z() == duel.RING_Z)
+
+# build 262: a server sets any distance, RING_MIN to RING_MAX in RING_STEPs
+hs = duel.Duel(Link(Air(), bytes([2, 0, 0, 0, 8, 10])), "SERVER", 1)
+hs.is_server = True
+hs.host(duel.CTF)
+got = [hs.rings_text()]
+hs.step_rings(1)
+got.append(hs.rings_text())
+for _ in range(40):
+    hs.step_rings(-1)
+got.append(hs.rings_text())
+for _ in range(40):
+    hs.step_rings(1)
+got.append(hs.rings_text())
+check("262: a server's RINGS: a number in 500s, 2500 to 10000, presets named",
+      got == ["RINGS: 5000 (NORMAL)", "RINGS: 5500", "RINGS: 2500", "RINGS: 10000"], got)
+check("262: every distance survives the air", all(duel.ring_from(*duel.ring_code(z)) == z
+                                                   for z in range(duel.RING_MIN, duel.RING_MAX + 1, 500)))
+check("262: the presets keep their old codes (older devices: NORMAL is 0)",
+      [duel.ring_code(z) for z in (5000, 3000, 7500)] == [(0, 0), (1, 0), (2, 0)])
+for z in (2500, 6500, 10000):
+    ds, gs = ctf(2, [PI, PI], dense=True, rings=z)
+    rw = [[o.world for o in d_.rings] for d_ in ds]
+    zs = [g_.world_pose()[2] for g_ in gs]
+    check("262: rings at %d: in START, both games the same, starts behind" % z,
+          ds[1].ring_dist == z and rw[0] == rw[1] == [(0, 0, -z), (0, 0, z)]
+          and zs[0] < -z - 1000 and zs[1] > z + 1000, (ds[1].ring_dist, rw, zs))
+    check("262: rings at %d: convoy options and FIELD unharmed" % z,
+          ds[1].convoy_level == ds[0].convoy_level and ds[1].pmax_i == ds[0].pmax_i
+          and ds[1].field_size == 1 and not ds[1].starts3d)
+ok_c = True
+for z in range(duel.RING_MIN, duel.RING_MAX + 1, 500):
+    for kind in (0, 1, 3):
+        for seed in range(0, 65536, 9973):
+            f = field.make(seed, kind, z)
+            tube = (z - 1500, z + 2500)
+            ends = [duel.spawn_pose(duel.CTF, 0, team=t, mate=m, ring_z=z)[:3] for t in (0, 1) for m in range(4)]
+            if (kind == 0 and len(f) != 24) or any(i and not field._clear(a.x, a.y, a.z, a.far, tube)
+                                                   for i, a in enumerate(f)):
+                ok_c = False
+            if not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 1000 for p in ((0, 0, -z), (0, 0, z)) for r in f):
+                ok_c = False
+            if not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 300 for p in ends for r in f):
+                ok_c = False
+            if kind and not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, z) - duel.EDGE_WARN for p in ends):
+                ok_c = False
+check("262: every server distance, every field: rocks clear, starts inside the edge", ok_c)
 
 print("ALL FIELD TESTS PASSED" if not fails else "%d FAILED: %s" % (len(fails), ", ".join(fails)))
 sys.exit(1 if fails else 0)

@@ -132,11 +132,12 @@ def _view_of(g, wx, wy, wz):
             a.z + wx * m[2] + wy * m[5] + wz * m[8])
 
 
-def ring_point(g, k):
+def ring_point(g, k, d):
     """Where to fly to go through team k's ring (on the world's z axis at -RING_Z for team
     0, +RING_Z for 1, facing along z): LINE_UP out on its axis on our side first, then (once
     near the axis for how far in we are) through its middle and on. A point in our view."""
-    zr = -duel.RING_Z if k == 0 else duel.RING_Z
+    rz = d.ring_z()                 # (the host's RINGS, build 261)
+    zr = -rz if k == 0 else rz
     x, y, z = g.world_pose()[:3]
     side = 1.0 if z >= zr else -1.0
     along = (z - zr) * side                     # how far out on our side
@@ -172,7 +173,7 @@ def ctf_pilot(g, d, sk, touch, mem):
         pitch, roll, off = _aim(o.x + ex * abs(o.z), o.y + ey * abs(o.z), o.z, k)
         fire = off < sk["cone"] and 0 < o.z < sk["range"]
         return pitch, roll, (-1.0 if off > TURN_SLOW else 1.0), fire
-    px, py, pz = ring_point(g, goal[1])
+    px, py, pz = ring_point(g, goal[1], d)
     pitch, roll, off = _aim(px, py, pz, k)
     return pitch, roll, (0.0 if off > TURN_SLOW else 1.0), _snap_fire(g, sk, mem)
 

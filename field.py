@@ -54,6 +54,8 @@ MEDIUM_Z = 4500         # the medium ones within this
 CLEAR = 1800            # nothing within this (plus its size) of the tube from a ring back
 CLEAR_FROM = 3500       # from this far along z from the middle
 CLEAR_TO = 7500         # to this far (past the starts: duel.RING_Z + RING_BEHIND = 6500)
+RING_Z = 5000           # the rings' NORMAL distance (duel.RING_Z), which the numbers above are for
+EDGE_ROOM = 4000        # a DENSE / HUGE edge at least this far past FAR rings (build 261)
 GAP = 300               # rocks at least this far apart (surface to surface)
 BLOCK_XY = 100          # the blocker: a large lump this close to the line between the rings
 BLOCK_Z = 300           # and this close to the middle along z (build 226)
@@ -155,14 +157,16 @@ def _axes(rnd):
     return [int(v * 16384) for v in sx + ry + nz]
 
 
-def _clear(x, y, z, r):
-    """Not in either team's open tube (from CLEAR_FROM to CLEAR_TO along z, round the axis)."""
+def _clear(x, y, z, r, tube=(CLEAR_FROM, CLEAR_TO)):
+    """Not in either team's open tube (from CLEAR_FROM to CLEAR_TO along z, round the axis;
+    tube: (from, to), moved with the rings by make)."""
+    c_from, c_to = tube
     for s in (-1, 1):
         zz = z * s
-        if zz < CLEAR_FROM:
-            dz = CLEAR_FROM - zz
-        elif zz > CLEAR_TO:
-            dz = zz - CLEAR_TO
+        if zz < c_from:
+            dz = c_from - zz
+        elif zz > c_to:
+            dz = zz - c_to
         else:
             dz = 0
         if x * x + y * y + dz * dz < (CLEAR + r) ** 2:
@@ -176,25 +180,31 @@ def _spin(rnd):
     return -spin if rnd.below(2) else spin
 
 
-def sphere_r(kind):
-    """The playing field's edge for a field kind (duel.FIELD_NAMES): DENSE's or HUGE's sphere."""
-    return HUGE_R if kind == 3 else SPHERE_R
+def sphere_r(kind, ring_z=RING_Z):
+    """The playing field's edge for a field kind (duel.FIELD_NAMES): DENSE's or HUGE's sphere,
+    made bigger if need be so the starts behind FAR rings (ring_z) are well inside it (build 261)."""
+    return max(HUGE_R if kind == 3 else SPHERE_R, int(ring_z) + EDGE_ROOM)
 
 
-def make(seed, dense=False):
+def make(seed, dense=False, ring_z=RING_Z):
     """The field for seed (0-65535): a list of Rock, the blocker first, then the other large
     ones. dense: DENSE's (build 227; True or 1), more rocks and some behind the rings, or 3
-    HUGE's (build 237: duel.FIELD_HUGE); 0 or False NORMAL."""
+    HUGE's (build 237: duel.FIELD_HUGE); 0 or False NORMAL. ring_z: how far the rings are from
+    the middle (the host's RINGS, build 261): NORMAL's field spreads along z with them, and the
+    open tubes move with them (the same field as before at RING_Z)."""
+    ring_z = int(ring_z)
+    tube = (ring_z - (RING_Z - CLEAR_FROM), ring_z + (CLEAR_TO - RING_Z))
     rnd = _Rand(seed)
     rocks = [Rock(LUMP * 3 + LARGE, rnd.within(BLOCK_XY), rnd.within(BLOCK_XY),
                   rnd.within(BLOCK_Z), _axes(rnd), (0, 1), _spin(rnd))]
     if dense == 3:
-        return _sphere(rnd, rocks, HUGE_K, HUGE_R)
+        return _sphere(rnd, rocks, tube, HUGE_K, HUGE_R)
     if dense:
-        return _sphere(rnd, rocks)
+        return _sphere(rnd, rocks, tube)
     else:
-        groups = ((LARGE, FIELD_LARGE - 1, LARGE_Z), (MEDIUM, FIELD_MEDIUM, MEDIUM_Z),
-                  (SMALL, FIELD_SMALL, FIELD_Z))
+        groups = ((LARGE, FIELD_LARGE - 1, LARGE_Z * ring_z // RING_Z),
+                  (MEDIUM, FIELD_MEDIUM, MEDIUM_Z * ring_z // RING_Z),
+                  (SMALL, FIELD_SMALL, FIELD_Z * ring_z // RING_Z))
     wx = FIELD_X
     for size, n, zr in groups:
         made = 0
@@ -207,7 +217,7 @@ def make(seed, dense=False):
             x = rnd.within(wx)
             y = rnd.within(FIELD_Y)
             z = rnd.within(zr)
-            if not _clear(x, y, z, far):
+            if not _clear(x, y, z, far, tube):
                 continue
             if any((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 < (far + o.far + GAP) ** 2
                    for o in rocks):
@@ -219,7 +229,7 @@ def make(seed, dense=False):
     return rocks
 
 
-def _sphere(rnd, rocks, mul=1, big_r=None):
+def _sphere(rnd, rocks, tube, mul=1, big_r=None):
     """DENSE's rocks after the blocker (rocks[0]): inside SPHERE_R (build 231); HUGE's
     (mul HUGE_K inside big_r HUGE_R, build 237)."""
     big_r = big_r or SPHERE_R
@@ -238,7 +248,7 @@ def _sphere(rnd, rocks, mul=1, big_r=None):
             z = rnd.within(rr)
             if x * x + y * y + z * z > (rr - far) * (rr - far):
                 continue        # (all of it inside)
-            if not _clear(x, y, z, far):
+            if not _clear(x, y, z, far, tube):
                 continue
             if any((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 < (far + o.far + GAP) ** 2
                    for o in rocks):

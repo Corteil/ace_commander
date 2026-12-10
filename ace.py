@@ -1102,6 +1102,8 @@ class AceCommander(PLATFORM.App):
                     d.step_host_ship(step, 1)
                 elif row == "field":        # FIELD (build 227): DENSE in a Pi-only game
                     d.step_field(step)
+                elif row == "rings":        # RINGS (build 261): how far apart the flags are
+                    d.step_rings(step)
                 elif row == "convoy":
                     d.step_convoy(step)
                 elif row == "pmax":
@@ -1464,7 +1466,9 @@ class AceCommander(PLATFORM.App):
             foes += ["convoy", "pmax"]
         if dm.STATIONED[d.mode]:        # which station, growing waves
             foes += ["station", "waves"]
-        arena = ["field"] if d.can_dense() else []  # Capture Flag's FIELD, on a Pi (build 227)
+        arena = ["rings"] if d.mode == dm.CTF else []   # Capture Flag's RINGS (build 261)
+        if d.can_dense():               # and FIELD, on a Pi (build 227)
+            arena.append("field")
         return [g for g in (game_, teams, rules_, kit, foes, arena, ["party"]) if g]
 
     @staticmethod
@@ -1629,6 +1633,8 @@ class AceCommander(PLATFORM.App):
                         if (d.host_ship2 if t_ else d.host_ship) else "PLAYERS CHOOSE")
                 elif row == "field":
                     v = d.field_text()
+                elif row == "rings":
+                    v = d.rings_text()
                 elif row == "convoy":
                     v = "CONVOY: " + dm.LEVEL_NAMES[d.convoy_level]
                 elif row == "pmax":

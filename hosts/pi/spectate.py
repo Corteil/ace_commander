@@ -223,6 +223,7 @@ class Spectator:
         self.result = 0
         self.mtime = 0.0
         self.field_size = 0         # NORMAL or DENSE (build 227: duel.FIELD_NAMES)
+        self.ring_dist = int(duel.RING_Z)   # the host's RINGS (builds 261-262: duel.ring_from)
         self.host_ship = 0          # the host's SHIP for everyone (build 243; 0: their own)
         self.host_ship2 = 0         # and team 1's in a teamed mode (build 245)
         self.field_seed = 0         # Capture Flag's rocks (build 224): the host's seed, and the
@@ -281,7 +282,7 @@ class Spectator:
         self.time_limit = times[min(len(times) - 1, (host.opts >> 3) & 3)]
         self.rounds = getattr(host, "rounds", duel.ROUNDS)
         self.teams = [t & 1 for t in teams]
-        self.field = (field.make(self.field_seed, self.field_size)
+        self.field = (field.make(self.field_seed, self.field_size, int(self.ring_z()))
                       if mode == duel.CTF and self.field_size != duel.FIELD_NONE else [])
         self.served = served
         self.roster = {} if served else {0: host}
@@ -480,6 +481,7 @@ class Spectator:
                 self.host_ship2 = hship2 if hship2 <= len(duel.NET_SHIPS) else 0   # (245)
                 self.field_seed = fseed
                 self.field_size = (dev >> duel.FIELD_SHIFT) & 3
+                self.ring_dist = self._ring_heard(dev, _copt)
                 self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
@@ -500,6 +502,7 @@ class Spectator:
             self.host_ship2 = hship2 if hship2 <= len(duel.NET_SHIPS) else 0
             self.field_seed = fseed
             self.field_size = (dev >> duel.FIELD_SHIFT) & 3     # (a FLYING host says its game's)
+            self.ring_dist = self._ring_heard(dev, _copt)
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _drop(self, p, word):
@@ -715,13 +718,23 @@ class Spectator:
             return (0.0, 0.0, 0.0)
         return (0.0, 0.0, duel.convoy_z(self.mtime, self.time_limit or duel.CONVOY_TIME))
 
+    def ring_z(self):
+        """How far each Capture Flag ring is from the middle (the host's RINGS, build 261)."""
+        return float(self.ring_dist)
+
+    @staticmethod
+    def _ring_heard(dev, copt):
+        return duel.ring_from((dev >> duel.RINGS_SHIFT) & 3,
+                              ((copt >> duel.COPT_RING_SHIFT) & 7) | (8 if dev & duel.DEV_RING_HI else 0))
+
     def marks(self):
         """What else is in the arena: [(kind, (x, y, z), rgb)]: rings, the convoy, stations."""
         out = []
         if self.mode == duel.CTF:
             for k in (0, 1):
                 rgb = duel.TEAM_RGB[k] if self.carrier[k] == duel.NOBODY else duel.TAKEN_RGB
-                out.append(("ring", (0.0, 0.0, duel.RING_Z if k else -duel.RING_Z), rgb))
+                rz = self.ring_z()
+                out.append(("ring", (0.0, 0.0, rz if k else -rz), rgb))
         if duel.GUARDED[self.mode]:
             if duel.STATIONED[self.mode]:
                 out.append(("station", (0.0, 0.0, 0.0), (1, 1, 1)))

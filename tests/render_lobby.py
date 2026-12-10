@@ -91,6 +91,13 @@ bs.tick(a, fresh=["JOYRIGHT"])          # TEAMS
 bs.tick(a)
 settle(a, others)
 shot(a, "lobby_host_teams.png")
+bs.tick(a, fresh=["JOYRIGHT"])          # CAPTURE FLAG: RINGS (build 261)
+bs.tick(a)
+settle(a, others)
+shot(a, "lobby_host_ctf.png")
+bs.tick(a, fresh=["JOYLEFT"])           # (back to TEAMS for the guest's page)
+bs.tick(a)
+settle(a, others)
 # a guest's page: draw the app as the second player would see it
 b = ace_commander.AceCommander()
 b.duel = others[1]

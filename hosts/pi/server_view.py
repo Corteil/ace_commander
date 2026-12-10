@@ -134,6 +134,8 @@ def row_text(d, row, on=True):
         return d.host_ship_label(1) + ": " + d.host_ship_name(1)
     if row == "field":
         return d.field_text()
+    if row == "rings":
+        return d.rings_text()
     if row == "convoy":
         return "CONVOY: " + duel.LEVEL_NAMES[d.convoy_level]
     if row == "pmax":
@@ -186,6 +188,8 @@ def change(srv, row, step):
         d.step_host_ship(step, 1)
     elif row == "field":
         d.step_field(step)
+    elif row == "rings":
+        d.step_rings(step)
     elif row == "convoy":
         d.step_convoy(step)
     elif row == "pmax":
