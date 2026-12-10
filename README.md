@@ -333,6 +333,12 @@ full screen, and in a window Esc twice within 2 s leaves. A game pad works too (
 B overall, X map, Y layout, d-pad players, D-pad up / down 1st or 3rd person). V switches the
 player views between behind the ship and the cockpit.
 
+**Computer pilots:** COMPUTER PILOTS (OFF, 1-8) on the server's setup adds that many ships
+flown by the server, named "CPU ...", so a game can start with one person or none; SKILL sets
+EASY, NORMAL or HARD (HARD fires missiles and its ECM). They play every mode and in Capture the
+Flag they take the flag home and chase whoever has theirs. A person joining always gets a place:
+a pilot gives way, and in the lobby they leave one place open so badges can still join.
+
 **Two screens (the director's desk):** `--two-screens` (with `--spectate`; the "AC: Server (2
 screens)" shortcut) makes the window a director's desk and opens a second window, the output,
 with only the match on it: on the second screen if there are two (`--two-screens 1` picks
