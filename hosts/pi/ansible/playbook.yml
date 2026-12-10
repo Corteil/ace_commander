@@ -1,0 +1,191 @@
+# Ace Commander on every Pi 500 at once: install, or update all to the same version.
+# What hosts/pi/setup_pi.sh does on one Pi, from this computer over SSH.
+#
+#   ansible-playbook -i inventory.ini playbook.yml
+#   ansible-playbook -i inventory.ini playbook.yml -e ac_branch=some-branch
+#   ansible-playbook -i inventory.ini playbook.yml -e ac_elite_dir=/media/pi/STICK
+#   ansible-playbook -i inventory.ini playbook.yml --tags version     (which version each has)
+#
+# README.md beside this file says how to set it up.
+- name: Ace Commander on the Pi 500s
+  hosts: pi500s
+  gather_facts: true
+  vars:
+    ac_repo: https://github.com/Corteil/ace_commander.git
+    ac_branch: main
+    ac_home: "{{ ansible_env.HOME }}"
+    ac_dir: "{{ ac_home }}/ace_commander"      # keep the name ace_commander
+    ac_elite_dir: ""          # a folder on THIS computer with ship_data.py and game_data.py
+    ac_bridge: false          # per Pi in the inventory: "AC: Play with Badges" too
+    ac_debug: false           # the DEBUG menu in the Play shortcuts
+    ac_shortcuts: true        # desktop and menu shortcuts
+    ac_desktop: ""            # the desktop folder (default: the Pi's own, xdg-user-dir)
+    ac_apt: true              # install git and pygame (needs sudo on the Pi)
+    ac_shortcut_list:
+      - file: ace-commander
+        name: "AC: Play"
+        comment: "Play Ace Commander; MULTIPLAYER on the title screen plays computers on this network"
+        args: "--hd --sound --duel --wide{{ ' --debug' if ac_debug | bool else '' }}"
+        want: true
+      - file: ace-commander-spectate
+        name: "AC: Server / Watch"
+        comment: "Host a game as the server with no ship (up to four players join), or watch one"
+        args: "--hd --spectate --duel"
+        want: true
+      - file: ace-commander-desk
+        name: "AC: Server (2 screens)"
+        comment: "The server with a director's desk here and the match alone on a second screen or window"
+        args: "--hd --spectate --duel --two-screens"
+        want: true
+      - file: ace-commander-bridge
+        name: "AC: Play with Badges"
+        comment: "Play with badges (ESP-NOW Link badge on USB) and computers; one Pi a game"
+        args: "--hd --sound --bridge --duel --wide{{ ' --debug' if ac_debug | bool else '' }}"
+        want: "{{ ac_bridge | bool }}"
+
+  tasks:
+    - name: The folder is called ace_commander
+      ansible.builtin.assert:
+        that: (ac_dir | basename) == "ace_commander"
+        fail_msg: "The folder must be called ace_commander (got {{ ac_dir }})"
+        quiet: true
+
+    - name: Packages (git, pygame; pyserial for the badge bridge)
+      ansible.builtin.apt:
+        name: "{{ ['git', 'python3-pygame'] + (['python3-serial'] if ac_bridge | bool else []) }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 86400
+      become: true
+      when: ac_apt | bool
+
+    - name: Is the game there, and is it a clone?
+      ansible.builtin.stat:
+        path: "{{ ac_dir }}/.git"
+      register: ac_git
+
+    - name: Is the folder there at all?
+      ansible.builtin.stat:
+        path: "{{ ac_dir }}"
+      register: ac_folder
+
+    - name: A copied folder that isn't a clone is left as it is
+      ansible.builtin.debug:
+        msg: "{{ ac_dir }} is there but isn't a git clone: left as it is"
+      when: ac_folder.stat.exists and not ac_git.stat.exists
+
+    - name: The game (clone, or update to the branch's latest; fast-forward only)
+      ansible.builtin.git:
+        repo: "{{ ac_repo }}"
+        dest: "{{ ac_dir }}"
+        version: "{{ ac_branch }}"
+        update: true
+        force: false
+      when: ac_git.stat.exists or not ac_folder.stat.exists
+      register: ac_clone
+
+    - name: Elite's files from this computer (they stay out of git)
+      ansible.builtin.copy:
+        src: "{{ ac_elite_dir }}/{{ item }}"
+        dest: "{{ ac_dir }}/{{ item }}"
+        mode: "0644"
+      loop: [ship_data.py, game_data.py]
+      when: ac_elite_dir | length > 0
+
+    - name: pygame imports
+      ansible.builtin.command: python3 -c "import pygame"
+      environment:
+        PYGAME_HIDE_SUPPORT_PROMPT: "1"
+      changed_when: false
+
+    - name: The desktop folder
+      ansible.builtin.command: xdg-user-dir DESKTOP
+      register: ac_desktop_out
+      changed_when: false
+      failed_when: false
+      when: ac_shortcuts | bool
+
+    - name: Shortcuts
+      when: ac_shortcuts | bool
+      vars:
+        ac_desk: "{{ ac_desktop or (ac_desktop_out.stdout | default('', true) | trim) or (ac_home + '/Desktop') }}"
+        ac_apps: "{{ ac_home }}/.local/share/applications"
+        ac_icon: "{{ ac_home }}/.local/share/icons/ace-commander.png"
+      block:
+        - name: Their folders
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0755"
+          loop:
+            - "{{ ac_desk }}"
+            - "{{ ac_apps }}"
+            - "{{ ac_icon | dirname }}"
+
+        - name: The icon
+          ansible.builtin.copy:
+            src: "{{ ac_dir }}/hosts/pi/icon.png"
+            dest: "{{ ac_icon }}"
+            remote_src: true
+            mode: "0644"
+
+        - name: In the menu's Games
+          ansible.builtin.template:
+            src: shortcut.desktop.j2
+            dest: "{{ ac_apps }}/{{ item.file }}.desktop"
+            mode: "0755"
+          loop: "{{ ac_shortcut_list | selectattr('want') | list }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: On the desktop
+          ansible.builtin.template:
+            src: shortcut.desktop.j2
+            dest: "{{ ac_desk }}/{{ item.file }}.desktop"
+            mode: "0755"
+          loop: "{{ ac_shortcut_list | selectattr('want') | list }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: ac_desk_files
+
+        - name: Trusted, so they start without asking (needs the Pi's desktop session)
+          ansible.builtin.command: gio set "{{ item.dest }}" metadata::trusted true
+          loop: "{{ ac_desk_files.results | selectattr('changed') | list }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+          changed_when: false
+          failed_when: false
+
+        - name: A shortcut no longer wanted (badges off) is removed
+          ansible.builtin.file:
+            path: "{{ item[0] }}/{{ item[1].file }}.desktop"
+            state: absent
+          loop: "{{ [ac_apps, ac_desk] | product(ac_shortcut_list | rejectattr('want') | list) | list }}"
+          loop_control:
+            label: "{{ item[1].name }}"
+
+    - name: The version on this Pi
+      ansible.builtin.command: git -C "{{ ac_dir }}" log -1 "--format=%h %cd" --date=short
+      register: ac_version
+      changed_when: false
+      failed_when: false
+      tags: [version, always]
+
+    - name: Version
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ ac_version.stdout | default('not a clone', true) }}"
+      tags: [version, always]
+
+- name: Every Pi on the same version (the lobby shows UPDATE REQUIRED otherwise)
+  hosts: pi500s
+  gather_facts: false
+  tags: [version, always]
+  tasks:
+    - name: Same version everywhere
+      ansible.builtin.assert:
+        that: >-
+          ansible_play_hosts | map('extract', hostvars, ['ac_version', 'stdout'])
+          | map('default', '') | unique | length == 1
+        fail_msg: "The Pis are on different versions: run the playbook again (see the Version lines)"
+        success_msg: "All on the same version"
+      run_once: true
