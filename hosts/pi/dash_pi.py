@@ -36,7 +36,6 @@ STALK = 13              # tallest blip stalk
 COMPASS_R = 9
 SCAN_RGB = (0.85, 0.85, 0.9)    # the scanner's lines: near white (Brian); cockpit.RADAR_GRID
                                 # is the same, for the badge's and the Tufty's (build 139)
-TEAM_T = 1.5           # a team mode's frame round the view (build 263)
 PANEL = (0.04, 0.04, 0.07)
 RULE = (0.45, 0.45, 0.55)
 ECM_RGB = (0.63, 0.0, 1.0)
@@ -191,14 +190,11 @@ def _hollow(ctx, x, y, s):
 
 
 def _team(ctx, ck, col, team):
-    """TM and a swatch in our team's colour across rows 5-6, its name on it (build 263)."""
+    """A swatch in our team's colour across rows 5-6, under the bars from the labels' edge to
+    the bars' end; no text (build 263, Brian)."""
     lx, bx = col
-    name, rgb = team
     y = _row_y(5) + 1
-    h = ROW_STEP + BAR_H
-    ck.text(ctx, "TM", lx, y + h / 2.0, LABEL, ck.GREY, -1)
-    ctx.rgb(*rgb).rectangle(bx, y, BAR_W, h).fill()
-    ck.text(ctx, name, bx + BAR_W / 2.0, y + h / 2.0, LABEL + 1, PANEL)
+    ctx.rgb(*team[1]).rectangle(lx, y, bx + BAR_W - lx, ROW_STEP + BAR_H).fill()
 
 
 def _lamp(ctx, ck, x, y, letter, on, rgb):
@@ -229,9 +225,8 @@ def _missiles(ctx, ck, g, L):
 def draw_dashboard(ctx, ck, g, L, stick=(0.0, 0.0)):
     """ctx origin at the dashboard's centre. stick: (pitch, roll) last flown, -1..1."""
     ctx.rgb(*PANEL).rectangle(-L.hw, -DASH_H / 2.0, L.w, DASH_H).fill()
-    team = ck.team_mark(g)      # a team mode: the line is the team frame's bottom (build 263)
-    ctx.rgb(*(team[1] if team else RULE)).rectangle(-L.hw, -DASH_H / 2.0, L.w,
-                                                   TEAM_T if team else 0.8).fill()
+    ctx.rgb(*RULE).rectangle(-L.hw, -DASH_H / 2.0, L.w, 0.8).fill()
+    team = ck.team_mark(g)
     # left: Elite's shields, fuel, cabin and laser temperature, altitude
     _bar(ctx, ck, L.left, 0, "SH", g.shield / 100.0, ck.CYAN)
     fmax = getattr(g, "fuel_max", 70) or 0
@@ -313,12 +308,6 @@ def draw_view_overlay(ctx, ck, g, L, ms=None):
     elif g.msg_t > 0:
         ctx.rgba(0, 0, 0, 0.6).rectangle(-78, -hh + 24, 156, 18).fill()
         ck.text(ctx, g.msg, 0, -hh + 33, 14, ck.YELLOW)
-    team = ck.team_mark(g)
-    if team is not None:        # a team mode: the view framed in our team's colour (build 263,
-        ctx.rgb(*team[1])       # Brian); its bottom is the dashboard's top line
-        ctx.rectangle(-hw, -hh, 2 * hw, TEAM_T).fill()
-        ctx.rectangle(-hw, -hh, TEAM_T, 2 * hh).fill()
-        ctx.rectangle(hw - TEAM_T, -hh, TEAM_T, 2 * hh).fill()
     if g.flash > 0:                  # just been hit: a red frame (the badge flashes its LEDs)
         ctx.rgb(*ck.RED)
         t = 2.5

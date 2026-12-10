@@ -3508,3 +3508,6 @@ what is now `ace.py` (renamed in build 50).
     team colour) and on the Tufty (`dash_tufty.draw_view_edge`, under the LED border, BORDER thick).
     The Tufty's view and gauges now have one line between them: the dashboard's own top rule is
     gone; the view's bottom edge (grey, the team colour, or the LED border's bottom when lit) is it.
+  - **Then** (Brian: "the pi does not need the border and drop the team label"): the Pi has no
+    frame round its view (the Tufty keeps it) and the swatch under its left-hand bars is just the
+    colour, from the labels' edge to the bars' end, no TM or name.
