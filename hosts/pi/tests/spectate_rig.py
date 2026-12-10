@@ -43,6 +43,13 @@ class Link:
             if l is not self:
                 l.inbox.append((self.id, bytes(msg)))
 
+    def send_as(self, ident, msg):
+        """As from another player (the server's computer pilots, build 254)."""
+        self.sent += 1
+        for l in self.air.links:
+            if l is not self:
+                l.inbox.append((bytes(ident), bytes(msg)))
+
     def recv(self):
         if self.inbox:
             host, msg = self.inbox.pop(0)

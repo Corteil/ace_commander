@@ -3352,6 +3352,56 @@ what is now `ace.py` (renamed in build 50).
     function, not the line; `build_mpy.py --lines` keeps them for a badge being debugged.
     The game has no asserts. Checked: a build has no .md, game.mpy 36.8 KB against 40.0 KB
     with --lines. Not yet loaded on a badge.
+- **Build 253** (2026-12-09, Brian: "the spectator view the chase camera look over shoulder with
+  the target in full view if possible", "for testing use the lines build"):
+  - Spectator / server / desk follow views (`spectate_view.Camera.follow`): with an enemy ahead
+    (a player not on the team, or a pirate, within `game.LASER_RANGE` and `TARGET_CONE` of the
+    nose; nearest and most ahead first), the camera sits FOLLOW_BACK behind the ship on the line
+    from the target, SHOULDER_SIDE to its right and SHOULDER_UP up, looking at the target: the
+    ship low on the left, the target in the middle. A target is held TARGET_HOLD (2 s), then
+    kept while still ahead unless another scores TARGET_STICKY better. Nobody: the plain chase
+    view as before; the camera eases between them. 1st person (V) unchanged.
+  - `build_mpy.py` keeps line numbers by default (testing on a badge); `--small` is -O3 as a
+    release; `make_release.py` still builds releases with -O3 (291 KB of code for 1.0.0).
+  - Tests: test_pi_spectate_view.py (over the shoulder, the target centred, team-mates and ships
+    behind not targets, the hold, pirates, plain with nobody ahead), test_build_mpy.py.
+- **Build 254** (2026-12-09, Brian: "set up some computer pilots, 7 max", then "max number cpu
+  pilots should be eight" and "make them grab and chase the flag"; chose a server menu option
+  and EASY / NORMAL / HARD): `hosts/pi/bots.py`. The server's SETUP has COMPUTER PILOTS
+  (OFF, 1-8) and, with any, SKILL, in a group under HOSTING (`server_view.cpu_rows`; kept as
+  `cpu_n` / `cpu_skill` on the server's Duel). The server flies them itself:
+  - Each pilot is a player like any other: its own player id on the server's link
+    (`server.Tee.add_bot`; `send_as` sends under that id: `send_raw` with the envelope, or a
+    link's own `send_as`; `net_relay.Link` got `send_raw` and `own`, so the pilots' echoes
+    aren't relayed again), a `duel.Duel` and a `Game`, so badges, Pis and the spectator see
+    one more ship. Named "CPU ACE" ... "CPU HAWK"; a random ship when players choose. No
+    packet change.
+  - They join the server's game as far as there is room, a person first: someone asking to
+    join a full game gets a pilot's place (`Bots.room`; the pilot says LOBBY, then goes after
+    LEAVE_FOR). In the lobby they leave one place open (a full game isn't offered to a
+    person's badge, so nobody could ask); at START the last pilot takes it (`Bots.fill`: the
+    server adds it to its guests, it hears START as joined). After a game they join the
+    next; HOSTING OFF sends them all home.
+  - The pilot is fakes.py's (nearest enemy rolled to the top, nose pulled up to it, laser in
+    the sights, turn away from anything within BREAK_R). SKILLS: EASY looks at its controls
+    every 0.45 s, steers gently, aims up to 0.1 rad off and fires half the time, no missiles
+    or ECM; NORMAL 0.12 s, small aim error, 80%, a missile every 20 s once locked, ECM after
+    0.8 s; HARD every frame, no error, always, a missile every 8 s, ECM at once. First kill
+    in a two-pilot duel (8 seeds): EASY 13-43 s or none in 90 s, NORMAL mostly 4-6 s, HARD
+    mostly 3 s.
+  - Capture Flag (`ctf_pilot`): carrying the enemy flag, home through its own ring; an enemy
+    has ours: after the carrier; the enemy flag free: line up LINE_UP out on that ring's axis
+    (the rings are on the world's z axis, worked out in the pilot's view from `Game.anchor`),
+    then through the middle; a team-mate has it: fight as usual. Fires at any enemy in its
+    sights on the way. Four NORMAL pilots, 150 s: 9 flags taken, 2 captured (the fight-only
+    pilot took none). Any pilot turns away from a rock just ahead (ROCK_CLEAR), untested with
+    a real field (the test rig's games have none).
+  - Not done: the convoy and station modes (they just fight).
+  - Cost: eight NORMAL pilots with the server and its spectator, 1.5 ms a frame on this Pi
+    (no field). Tests: `hosts/pi/tests/test_pi_bots.py` (setup lines, joining, flying and
+    killing, back after a game, a person first and the open place, eight at START, teams two
+    a side, Capture Flag, HARD's missiles, EASY slower than HARD, hosting off);
+    test_pi_server's setup rows moved by one.
 - **Build 255** (2026-12-09, Brian: "unable to [see] the kill table on the results, the scores
   run over each other on the auto screen"): the server's results fit (`hosts/pi/results_pane.py`).
   - With eight players and their awards the final results ran off the bottom, so the kill table
