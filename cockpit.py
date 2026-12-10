@@ -2414,6 +2414,14 @@ def flag_lamp(g):
     return net.flag_lamp()
 
 
+def team_mark(g):
+    """Our team in a multiplayer team mode (build 263): (name, colour), else None."""
+    net = getattr(g, "net", None)
+    if net is None or not hasattr(net, "team_mark"):
+        return None
+    return net.team_mark()
+
+
 def radar_kind(o):
     """How a scanner shows o specially: "rock" (a dim dot, no stick), "ring" (a hollow
     square) or None (as usual). Builds 224-225; the Pi's and the Tufty's scanners ask too."""

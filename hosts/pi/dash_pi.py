@@ -189,6 +189,14 @@ def _hollow(ctx, x, y, s):
     ctx.rectangle(x + h - 0.8, y - h, 0.8, s).fill()
 
 
+def _team(ctx, ck, col, team):
+    """A swatch in our team's colour across rows 5-6, under the bars from the labels' edge to
+    the bars' end; no text (build 263, Brian)."""
+    lx, bx = col
+    y = _row_y(5) + 1
+    ctx.rgb(*team[1]).rectangle(lx, y, bx + BAR_W - lx, ROW_STEP + BAR_H).fill()
+
+
 def _lamp(ctx, ck, x, y, letter, on, rgb):
     ctx.rgb(*(rgb if on else ck.DIM)).rectangle(x - 5, y - 5, 10, 10).fill()
     if not on:
@@ -218,6 +226,7 @@ def draw_dashboard(ctx, ck, g, L, stick=(0.0, 0.0)):
     """ctx origin at the dashboard's centre. stick: (pitch, roll) last flown, -1..1."""
     ctx.rgb(*PANEL).rectangle(-L.hw, -DASH_H / 2.0, L.w, DASH_H).fill()
     ctx.rgb(*RULE).rectangle(-L.hw, -DASH_H / 2.0, L.w, 0.8).fill()
+    team = ck.team_mark(g)
     # left: Elite's shields, fuel, cabin and laser temperature, altitude
     _bar(ctx, ck, L.left, 0, "SH", g.shield / 100.0, ck.CYAN)
     fmax = getattr(g, "fuel_max", 70) or 0
@@ -227,6 +236,8 @@ def draw_dashboard(ctx, ck, g, L, stick=(0.0, 0.0)):
     _bar(ctx, ck, L.left, 3, "LT", g.heat, ck.RED if g.hot else ck.YELLOW)
     frac, rgb = altitude(ck, g)
     _bar(ctx, ck, L.left, 4, "AL", frac, rgb)
+    if team is not None:        # a team mode: our team's colour under the bars (build 263)
+        _team(ctx, ck, L.left, team)
     # right: speed, roll, dive / climb, the four energy banks
     _bar(ctx, ck, L.right, 0, "SP", g.speed / float(getattr(g, "max_speed", 40.0) or 40.0),
          ck.CYAN if g.jumping else ck.GREEN)

@@ -177,7 +177,7 @@ def _lamp(ctx, x, y, letter, on, rgb):
 def draw_dashboard(ctx, g):
     """ctx origin at the dashboard's centre; the dashboard fills 320 x 60 about it."""
     ctx.rgb(*PANEL).rectangle(-SCREEN_W // 2, -DASH_H // 2, SCREEN_W, DASH_H).fill()
-    ctx.rgb(*RULE).rectangle(-SCREEN_W // 2, -DASH_H // 2, SCREEN_W, 1).fill()
+    # (no line along the top: the view's bottom edge is the one line between them, build 263)
     _bar(ctx, LEFT, 0, "SH", g.shield / 100.0, ck.CYAN)
     _bar(ctx, LEFT, 1, "EN", g.hull / 100.0, ck.GREEN if g.hull > 30 else ck.RED)
     tank = getattr(g, "fuel_max", ck.MAX_FUEL)       # the ship's own tank; 0: no hyperdrive
@@ -293,6 +293,22 @@ def border_runs(hw=VIEW_W // 2, hh=VIEW_H // 2, t=BORDER, step=BORDER_STEP):
 
 
 _BORDER = border_runs()
+
+
+def draw_view_edge(ctx, g):
+    """ctx origin at the view's centre, before the LED border: in a team mode a frame in our
+    team's colour round the view (build 263, Brian), else a grey line along its bottom: the one
+    line between the view and the gauges (the LED border's bottom covers it when lit)."""
+    hw, hh = VIEW_W // 2, VIEW_H // 2
+    team = ck.team_mark(g)
+    if team is None:
+        ctx.rgb(*RULE).rectangle(-hw, hh - 1, VIEW_W, 1).fill()
+        return
+    ctx.rgb(*team[1])
+    ctx.rectangle(-hw, -hh, VIEW_W, BORDER).fill()
+    ctx.rectangle(-hw, hh - BORDER, VIEW_W, BORDER).fill()
+    ctx.rectangle(-hw, -hh, BORDER, VIEW_H).fill()
+    ctx.rectangle(hw - BORDER, -hh, BORDER, VIEW_H).fill()
 
 
 def draw_led_border(ctx, ring):

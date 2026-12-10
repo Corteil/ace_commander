@@ -18,6 +18,8 @@ MARGIN = 3                      # pixels kept clear round the edge
 MAX_X = 2.4                     # spread across at most this many times the plain scale
 MAX_Y = 1.7                     # and down at most this many times
 MAX_ASPECT = 1.5                # and across at most this many times more than down
+SQUEEZE = 0.6                   # a page too wide for the window: across down to this (263)
+COL_GAP = 0.5                   # columns on a line at least this much of a line's height apart
 OVERLAP = 0.25                  # lines of text may overlap by this much of their height
 GAP = "    "                    # between hints in the row
 FLIGHT_MODES = ("flight", "launch", "docking", "mlaunch")
@@ -301,7 +303,7 @@ def fit(ext, base, w, h, aspect=MAX_ASPECT):
             sx = min(sx, (half - e[3]) / x)
         elif x < -0.5:
             sx = min(sx, (half + e[2]) / -x)
-    sx = max(base, sx)
+    sx = max(base * SQUEEZE, sx)    # (narrower than plain only when it can't fit: 263)
     ymin = min(e[1] for e in ext)
     ymax = max(e[1] for e in ext)
     room = h - 2 * MARGIN
@@ -315,7 +317,7 @@ def fit(ext, base, w, h, aspect=MAX_ASPECT):
             fixed = (bot - top) - (ymax - ymin) * sy
             sy = max(base * 0.8, (room - fixed) / (ymax - ymin))
     sy = min(sy, base * MAX_Y)
-    sx = max(min(sx, sy * aspect), min(base, sy))
+    sx = max(min(sx, sy * aspect), min(base, sy, sx))
     return sx, sy, centre(ext, sy, h)
 
 
@@ -346,10 +348,26 @@ def clear(ext, sx, sy):
         for b in texts[i + 1:]:
             bx, by, bl, br, bt, bd, _ = b
             if by <= ay:
-                continue            # side by side on one line: columns
+                continue            # side by side on one line: columns (cols_clear)
             if ax * sx + al >= bx * sx + br or bx * sx + bl >= ax * sx + ar:
                 continue            # not above one another
             if (ay * sy + ad) - (by * sy + bt) > OVERLAP * min(ad - at, bd - bt):
+                return False
+    return True
+
+
+def cols_clear(ext, sx):
+    """Whether no two pieces of text on one line run into each other (build 263, Brian: the
+    party's keys clipped): columns side by side, which nudges can't move apart."""
+    texts = sorted([e for e in ext if e[6] >= 0], key=lambda e: (e[1], e[0] * sx + e[2]))
+    for i in range(len(texts)):
+        ax, ay, al, ar, at, ad, _ = texts[i]
+        for b in texts[i + 1:]:
+            bx, by, bl, br, bt, bd, _ = b
+            if by != ay:
+                break
+            gap = COL_GAP * min(ad - at, bd - bt)
+            if ax * sx + al < bx * sx + br + gap and bx * sx + bl < ax * sx + ar + gap:
                 return False
     return True
 

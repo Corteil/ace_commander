@@ -3002,6 +3002,16 @@ class Duel:
         self.rows = self._rows(ck)
         return c
 
+    def team_mark(self):
+        """Our team in a team mode (build 263, Brian: shown under the Pi's left-hand bars):
+        (its name as the pages say it, its colour); None in the other modes."""
+        if not TEAMED[self.mode]:
+            return None
+        t = self.team_of(self.slot)
+        if t not in (0, 1):
+            return None
+        return team_label(self.mode, t), self.team_rgb(t)
+
     def flag_lamp(self):
         """Capture Flag's lamp on the cockpit (build 225): the colour of the flag we carry
         (the other team's), False while we carry none; None in the other modes (no lamp)."""
@@ -3250,6 +3260,11 @@ class Duel:
 
     def _host_step(self, g, dt):
         m = self.mode
+        if m == CTF and (self.dq or self.out) and (self.carrier[0] != NOBODY or self.carrier[1] != NOBODY):
+            carrier = [NOBODY if self._is_out(c) else c for c in self.carrier]
+            if carrier != self.carrier:     # out of the match (disqualified, no lives left):
+                self._set_state(self.match, self.result, self.mtime, self.scores,  # its flag
+                                self.team, carrier, self.hp)    # goes home (build 263, Brian)
         if not GUARDED[m] and self.result == 0:     # LIVES and TIME (build 182)
             r = self._end_result()
             if r:

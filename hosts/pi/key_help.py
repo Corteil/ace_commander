@@ -13,9 +13,9 @@ CONTROLS = (
     ("BADGE", (0,), ("JOYSTICK (OR TILT)", "C / PRESS JOYSTICK", "D", "F / E", "B",
                      "MENU: VIEW")),
     ("TUFTY + PAD", (1,), ("D-PAD", "A", "B", "X / Y", "-", "PAUSE MENU")),
-    ("PI / COMPUTER", (2, 4), ("W S A D / ARROWS", "SPACE", "M", "+ / -", "R", "1-4, V")),
+    ("PI / COMPUTER", (2, 4), ("W S A D / ARROWS", "SPACE", "M", "+ / -", "R", "1-4")),
     ("  GAME PAD", (2, 4), ("RIGHT STICK", "RT", "LT", "LEFT STICK", "LB", "D-PAD")),
-    ("CARDPUTERZERO", (3,), ("W S A D", "SPACE", "M", "+ / -", "R", "1-4, V")),
+    ("CARDPUTERZERO", (3,), ("W S A D", "SPACE", "M", "+ / -", "R", "1-4")),
 )
 
 

@@ -134,6 +134,98 @@ assert min(cols) < W * 0.1 and max(cols) > W * 0.8, ("two columns in a party", m
 PartyDuel.party_on = PartyDuel.party_game = False
 cols = lit_cols()
 assert min(cols) > W * 0.2, ("no party: the lines in the middle, no keys", min(cols))
+fit_core = sys.modules["fit_core"]
+
+
+def placed(draw):
+    """(columns clear, all inside the window) for a page as the fitter placed it."""
+    h.fitter.places.clear()
+    h._paint(draw)
+    c = h.ctx
+    c.start()
+    draw(c)
+    ops, _ = c.stop()
+    ops, _ = fit_core.split_tabs(ops)
+    ops, _ = fit_core.split_banners(ops)
+    sx, sy, y0, tk = list(h.fitter.places.values())[-1]
+    ext = c.extents(ops, tk)
+    Wn, Hn = h.window.get_size()
+    return fit_core.cols_clear(ext, sx), fit_core.fits(ext, sx, sy, y0, Wn, Hn)
+
+
+# build 263 (Brian: "make sure text does not clip on the keys display"): at any window shape
+# the keys' columns don't run into each other, and nothing is off the window
+PartyDuel.party_on = PartyDuel.party_game = True
+keep_size = h.window.get_size()
+for size in ((960, 540), (800, 600), (1280, 1024), (1920, 1080)):
+    h.window = pygame.display.set_mode(size)
+    h._fit()
+    ok = placed(a.draw)
+    assert ok == (True, True), ("PLAYER page keys at", size, ok)
+print("a party's PLAYER page: keys' columns clear at 16:9, 4:3, 5:4: ok")
+# build 263 (Brian: "keys should always be displayed in lobby in party mode"): hosting and
+# joining a party show the keys left too; not a party, no keys
+import importlib  # noqa: E402
+duel_m = importlib.import_module(run.PKG + ".duel")
+
+
+class Air:
+    def __init__(self):
+        self.links = []
+
+
+class Link:
+    def __init__(self, air, ident):
+        self.air, self.id, self.inbox = air, ident, []
+        air.links.append(self)
+
+    def send(self, m):
+        for l_ in self.air.links:
+            if l_ is not self:
+                l_.inbox.append((self.id, bytes(m)))
+
+    def recv(self):
+        return self.inbox.pop(0) if self.inbox else (None, None)
+
+
+def lobby_pair(role, party):
+    air = Air()
+    me = duel_m.Duel(Link(air, bytes([2, 0, 0, 0, 9, 1])), "JAMESON", 1)
+    other = duel_m.Duel(Link(air, bytes([2, 0, 0, 0, 9, 2])), "CATHERINE", 2)
+    hd, gd = (me, other) if role == "host" else (other, me)
+    hd.host(duel_m.CTF)
+    hd.set_party(party)
+    for _ in range(8):
+        hd.lobby_step(0.04)
+        gd.lobby_step(0.04)
+    gd.join(gd.hosts()[0])
+    for _ in range(8):
+        hd.lobby_step(0.04)
+        gd.lobby_step(0.04)
+    return me
+
+
+def has_keys(draw):
+    c = h.ctx
+    c.start()
+    draw(c)
+    ops, _ = c.stop()
+    return any(op[0] == "text" and op[1] == "KEYS" for op in ops)
+
+
+for role in ("host", "join"):
+    for party in (True, False):
+        a.duel, a.mode = lobby_pair(role, party), "duel"
+        for size in ((960, 540), (800, 600)):
+            h.window = pygame.display.set_mode(size)
+            h._fit()
+            assert has_keys(a.draw) == party, (role, party, size)
+            if party:
+                ok = placed(a.draw)
+                assert ok == (True, True), ("lobby keys at", role, size, ok)
+print("a party's lobby, hosting and joining: keys beside it, columns clear; no party, none: ok")
+h.window = pygame.display.set_mode(keep_size, pygame.RESIZABLE)
+h._fit()
 a.duel, a.mode = keep_duel, "menu"
 print("a party's PLAYER page: keys left, player right; not in a party: as before: ok")
 # F10: the badge layout, the game's wide pages off
