@@ -336,6 +336,16 @@ yellow = sum(1 for x in range(300, 660, 2) for y in range(100, 440, 2)
              if surf.get_at((x, y)).r > 200 and surf.get_at((x, y)).g > 150 and surf.get_at((x, y)).b < 100)
 check("the round's results drawn over the views (the yellow title)",
       S.flying and S.result and yellow > 20, (S.flying, S.result, yellow))
+# build 260 (Brian: "the player scores visible during a round should vanish between rounds"):
+# the round's table is up, the players along the bottom are not
+bottom = []
+real_players = spectate_view.cockpit.text
+spectate_view.cockpit.text = lambda ctx, t, x, y, size, rgb, align=0: bottom.append(str(t))
+try:
+    v._draw_players(spectate_view.hd_ctx(surf, 540 / 240.0), 213, 120)
+finally:
+    spectate_view.cockpit.text = real_players
+check("between rounds: no players' scores along the bottom", S.result and not bottom, bottom)
 # the last round: its kills and deaths for FINAL_DELAY, then the game's full results
 S.final = True
 S.game_results = S.game_tally.results()

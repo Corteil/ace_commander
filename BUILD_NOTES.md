@@ -3445,3 +3445,8 @@ what is now `ace.py` (renamed in build 50).
     ABOUT, OTHER GAMES, the output's MATCH SETUP.
   - Test in test_pi_bots: seven pilots, FREE FOR ALL and TEAMS, at 1280x1024, 1024x768 and
     1920x1080: ship names under and smaller, no text overlapping.
+- **Build 260** (2026-12-10, Brian: "the player scores visible during a round should vanish
+  between rounds, not the round end score table"): the players' names and scores along the
+  bottom (`View._draw_players`, MAIN layout, the desk's whole-screen sources and the output) are
+  not drawn while a round is over (`spec.result`), so they don't sit under the round's table; they
+  come back when the next round starts. The round's table is unchanged. Test: test_pi_tally.
