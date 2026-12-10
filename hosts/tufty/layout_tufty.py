@@ -41,6 +41,7 @@ class TuftyLayout:
         ctx.ox = dash.SCREEN_W // 2
         ctx.oy = dash.VIEW_H // 2
         dash.draw_view_overlay(ctx, g, ms)
+        dash.draw_view_edge(ctx, g)
         dash.draw_led_border(ctx, platform_tufty.LEDS[1:])
         self.screen.clip = self.dash_rect
         ctx.oy = dash.VIEW_H + dash.DASH_H // 2

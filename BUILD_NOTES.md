@@ -3502,3 +3502,9 @@ what is now `ace.py` (renamed in build 50).
     name (RED / BLUE, DEFEND / RAID) under the left-hand bars in team modes (`Duel.team_mark`,
     `cockpit.team_mark`, `dash_pi._team`). Not on the badge or the Tufty.
   - PC only; not on a badge.
+  - **Later the same day** (Brian: "team colour round the bridge screen and single line between
+    tufty gauges and external display"): in a team mode the 3D view is framed in our team's colour,
+    on the Pi's Elite layout (`dash_pi.TEAM_T`, its bottom the dashboard's top line, drawn in the
+    team colour) and on the Tufty (`dash_tufty.draw_view_edge`, under the LED border, BORDER thick).
+    The Tufty's view and gauges now have one line between them: the dashboard's own top rule is
+    gone; the view's bottom edge (grey, the team colour, or the LED border's bottom when lit) is it.
