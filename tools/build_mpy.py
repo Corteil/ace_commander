@@ -25,9 +25,11 @@ doesn't touch the repo's files.
 - Only what a release holds goes in (git ls-files less .gitattributes'
   export-ignore), less LICENSE and the .md documents (README.md, PROTOCOL.md: 47 KB
   the badge never reads; build 252).
-- Compiled with -O3 (build 252): no line numbers in the .mpy files, about 6% smaller
-  (307 to 288 KB for 1.0.0). A crash then names the function but not the line; --lines
-  keeps them, for a badge being debugged. The game has no asserts, so it runs the same. Elite's files only with --elite, and never in a release.
+- Releases are compiled with -O3 (build 252: make_release.py): no line numbers in the .mpy
+  files, about 6% smaller (307 to 288 KB for 1.0.0); a crash then names the function but not
+  the line. This tool keeps the line numbers by default, for testing on a badge (Brian,
+  2026-12-09: "for testing use the lines build"); --small builds as a release does. The game
+  has no asserts, so it runs the same either way. Elite's files only with --elite, and never in a release.
 - MicroPython imports x.py before x.mpy when both are there, so --copy also
   removes from the badge the .py of every module it copies as .mpy. To go
   back to source, copy the .py files again (deploy.bat) and the .mpy ones are
@@ -118,7 +120,7 @@ def build(args):
             os.makedirs(os.path.join(out, os.path.dirname(f)), exist_ok=True)
         if f.endswith(".py") and os.path.basename(f) not in KEEP_SOURCE:
             target = os.path.join(out, f[:-3] + ".mpy")
-            opt = [] if getattr(args, "lines", False) else ["-O3"]  # (no line numbers: build 252)
+            opt = [] if getattr(args, "lines", True) else ["-O3"]   # (a release: no line numbers)
             r = subprocess.run(cmd + ["-march=xtensawin"] + opt + ["-o", target, path],
                                capture_output=True, text=True)
             if r.returncode != 0:
@@ -173,8 +175,9 @@ def main():
     p.add_argument("--elite-only", action="store_true",
                    help="Elite's files and not the game's own content (implies --elite)")
     p.add_argument("--mpy-cross", help="the badge's mpy-cross")
-    p.add_argument("--lines", action="store_true",
-                   help="keep line numbers (no -O3): a crash names its line, about 6%% bigger")
+    p.add_argument("--small", dest="lines", action="store_false",
+                   help="-O3 as a release: no line numbers, about 6%% smaller (the default keeps "
+                        "them, for testing)")
     p.add_argument("--any-compiler", action="store_true",
                    help="allow an mpy-cross that isn't the badge's version (size check only)")
     p.add_argument("--copy", metavar="PORT",

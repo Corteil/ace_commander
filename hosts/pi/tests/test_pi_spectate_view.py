@@ -82,11 +82,25 @@ v.pick(0)
 frame(v, 5, M)
 o = v.scene.ships[M.d[0].link.id]
 check("follow: ANN first (slot 0)", v.slot == 0 and v.followed().name == "ANN")
-check("follow: her ship at the follow spot, behind and a little above",
-      abs(o.x) < 2 and abs(o.y + sv.FOLLOW_UP) < 2 and abs(o.z - sv.FOLLOW_BACK) < 2,
-      (o.x, o.y, o.z))
+
+
+def shoulder(o):
+    """The followed ship seen over its right shoulder (build 253): left of the middle and
+    below it, about FOLLOW_BACK ahead."""
+    return (-sv.SHOULDER_SIDE * 1.3 < o.x < -sv.SHOULDER_SIDE * 0.6
+            and -sv.SHOULDER_UP * 1.3 < o.y < -sv.SHOULDER_UP * 0.5
+            and abs(o.z - sv.FOLLOW_BACK) < 150)
+
+
+check("follow: the others ahead, so over her shoulder at one of them (build 253)",
+      v.cam.target is not None and shoulder(o), (v.cam.target, o.x, o.y, o.z))
+t = v.cam.target
+to = (v.scene.ships[M.d[t[1]].link.id] if t[0] == "p" else None)
+check("follow: her target in the middle of the view", to is not None and to.z > 0
+      and abs(to.x) < to.z * 0.05 and abs(to.y) < to.z * 0.05, (to.x, to.y, to.z) if to else t)
 scale = H / float(sv.VIEW)
-sx, sy = W / 2, H / 2 + sv.FOLLOW_UP * cockpit.FOCAL / sv.FOLLOW_BACK * scale
+sx = W / 2 + o.x * cockpit.FOCAL / o.z * scale     # (over the shoulder: low left)
+sy = H / 2 - o.y * cockpit.FOCAL / o.z * scale
 check("follow: drawn there", lit(sx - 40, sy - 25, sx + 40, sy + 25) > 30,
       lit(sx - 40, sy - 25, sx + 40, sy + 25))
 check("follow: the others ahead (ANN faces the middle)", len(v.scene.ships) == 4)
@@ -95,8 +109,7 @@ shot("spectate_follow_ann")
 check("keys: 3 follows CAT", v.key(pygame.K_3) and v.followed().name == "CAT")
 frame(v, 1, M)
 o = v.scene.ships[M.d[2].link.id]
-check("keys: the camera goes straight to CAT", abs(o.z - sv.FOLLOW_BACK) < 2 and abs(o.x) < 2,
-      (o.x, o.y, o.z))
+check("keys: the camera goes straight to CAT (over her shoulder)", shoulder(o), (o.x, o.y, o.z))
 v.key(pygame.K_RIGHT)
 check("keys: right: the next (DAN)", v.followed().name == "DAN")
 v.key(pygame.K_RIGHT)
@@ -131,6 +144,61 @@ check("keys: another key between resets the guard", v.key(pygame.K_ESCAPE))
 v.esc_at = None
 v.clock = sv.time.monotonic
 
+# the shoulder view's target (build 253): enemies ahead within a laser's reach; not a team-mate,
+# not one behind; held TARGET_HOLD; nobody: the plain chase spot
+class FakeP:
+    def __init__(self, slot, pos, nose=(0.0, 0.0, 1.0)):
+        self.slot, self.pos, self.dpos, self.dead = slot, pos, None, False
+        self.m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0] + list(nose)
+        self.dm = None
+
+    def live(self):
+        return True
+
+
+class FakeSpec:
+    def __init__(self, mode, players, npcs=None, teams=None):
+        self.mode, self.ps, self.npcs = mode, players, npcs or {}
+        self.teams = teams or {}
+
+    def players_in(self):
+        return self.ps
+
+    def team_of(self, slot):
+        return self.teams.get(slot, 0)
+
+
+me = FakeP(0, (0.0, 0.0, 0.0))
+mate, foe = FakeP(1, (0.0, 0.0, 3000.0)), FakeP(2, (500.0, 0.0, 6000.0))
+back_foe = FakeP(3, (0.0, 0.0, -2000.0))
+cam = sv.Camera()
+sp = FakeSpec(duel.TEAMS, [me, mate, foe, back_foe], teams={0: 0, 1: 0, 2: 1, 3: 1})
+cam.follow(me, DT, sp)
+check("shoulder: not the team-mate nearer ahead, not the foe behind: the foe ahead",
+      cam.target == ("p", 2), cam.target)
+far = FakeP(4, (0.0, 0.0, game.LASER_RANGE + 500.0))
+cam = sv.Camera()
+cam.follow(me, DT, FakeSpec(duel.FFA, [me, back_foe, far]))
+check("shoulder: nobody ahead in reach: the plain chase spot", cam.target is None
+      and abs(cam.pos[2] + sv.FOLLOW_BACK) < 1 and abs(cam.pos[1] - sv.FOLLOW_UP) < 1, cam.pos)
+cam = sv.Camera()
+near = FakeP(5, (0.0, 0.0, 2000.0))
+sp = FakeSpec(duel.FFA, [me, foe])
+cam.follow(me, DT, sp)
+sp.ps = [me, foe, near]
+cam.follow(me, DT, sp)
+check("shoulder: a better target within TARGET_HOLD: the first kept", cam.target == ("p", 2))
+for _ in range(int(sv.TARGET_HOLD / DT) + 2):
+    cam.follow(me, DT, sp)
+check("shoulder: after it, the nearer one", cam.target == ("p", 5), cam.target)
+cam = sv.Camera()
+cam.follow(me, DT, FakeSpec(duel.COOP, [me], npcs={7: spectate.Npc(7, 0)}))
+check("shoulder: no pirate ahead (at the middle, beside us): plain", cam.target is None, cam.target)
+pir = spectate.Npc(8, 0)
+pir.pos = (0.0, 300.0, 4000.0)
+cam.follow(me, DT, FakeSpec(duel.COOP, [me], npcs={8: pir}))
+check("shoulder: a pirate ahead is a target", cam.target == ("n", 8), cam.target)
+
 # moving: the camera eases after a moving ship and keeps up
 v.key(pygame.K_2)
 frame(v, 1, M)
@@ -138,7 +206,7 @@ M.g[1].speed = 25.0
 frame(v, 60, M)
 o = v.scene.ships[M.d[1].link.id]
 check("follow: a moving ship stays in view, near the chase spot",
-      abs(o.x) < 150 and abs(o.z - sv.FOLLOW_BACK) < 400, (o.x, o.y, o.z))
+      abs(o.x) < 400 and abs(o.y) < 400 and abs(o.z - sv.FOLLOW_BACK) < 400, (o.x, o.y, o.z))
 M.g[1].speed = 0.0
 
 # lasers and explosions are drawn in the world: ANN's beam, seen from behind BEN (side on)
