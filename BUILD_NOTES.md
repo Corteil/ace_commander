@@ -3530,3 +3530,31 @@ what is now `ace.py` (renamed in build 50).
   - Tests (test_field): the edge on NORMAL and NONE; a party guest who leaves asks its host
     again and is back in its lobby; the host hosts again; not a party, the lobby; a host gone,
     the lobby. Tried only on the PC, not on badges or the Pi 500s.
+- **Build 265** (2026-12-11, Brian: "add a waiting room for server games when a game is being
+  played"; then "if a player quits in play mode and a game is running they are sent to a
+  waiting room, with option rejoining game unless disqualified"):
+  - **The waiting room.** A server with a game on is listed on the MULTIPLAYER page
+    (`duel.in_game_server`: its HELLO is FLYING with SERVED; "CAPTURE FLAG: IN GAME, WAIT"
+    under it). Joining it is its waiting room (`Duel.waiting_room`): WAITING ROOM, the
+    server, GAME IN PROGRESS and the mode, how many wait and who (`Duel.waiters`: everyone
+    heard sending JOIN to it). The server keeps the JOINs heard while flying in order
+    (`Duel.waiting`) and `host()` makes them its next lobby's first guests (up to the mode's
+    places), before the players coming back from the game. Player-hosted games aren't listed
+    while on (a waiting room is a server's).
+  - **Leaving a server's game part-way** (Esc twice), party or not, goes to that server's
+    waiting room (`Duel.stop`; build 264's party rule still covers a game that ended). While
+    the game it left is on (its id still in the server's guests), C: REJOIN GAME
+    (`can_rejoin` / `rejoin`) sends HELLO with the new role **REJOIN (5)**: the server puts it
+    back in its old slot (`_readmit`, guest index + 1) and sends START again; the player
+    starts as at the beginning and the server's STATE gives it the match, time and scores;
+    the other players and the spectator (`spectate._readmit`) take it back in on its FLYING
+    HELLO. Not if it was out of the match when it left (disqualified at the field's edge, or
+    out of lives: `left_out`), and the server checks again (`_may_return`). PROTOCOL.md: the
+    role and section 5 step 9. No envelope change: older devices never send REJOIN.
+  - `server.py`: hosts again only if `stop()` didn't (a party's stop does, with the waiting
+    room; hosting twice emptied it).
+  - Tests: `tests/test_waiting_room.py` (a server, three players and a latecomer: listed,
+    waiting, kept in order, left and back in at its old slot with the server's score, the
+    others take it back, disqualified can't, the next lobby takes the waiting room first, a
+    player's game isn't listed); test_pi_spectate (the spectator takes it out and back in).
+    Tried only on the PC, not on the Pi 500s or badges.

@@ -193,6 +193,8 @@ ROUNDS = 3
 LASER_STANDARD = 255        # a laser colour: by laser type (others see enemy orange)
 DRAW = 9                    # a result: nobody won (TIME, level scores; or all out at once)
 LOBBY, HOST, JOIN, FLYING = 0, 1, 2, 3
+REJOIN = 5                  # a JOIN that asks to be let back into the game on (build 265: a
+                            # server's game left part-way; HELLO only)
 SERVER = 4                  # a host with no ship (build 184, plans/SPECTATOR.md phase 2: the Pi's
                             # spectator hosts): slot 0 with no ship, its guests 1-4
 SERVER_SLOT = 0             # a server's slot: the host's (players are 1 on)
@@ -334,6 +336,11 @@ def _pose(x, y, z, nx, ny, nz):
     m = [0.0] * 9
     game._look(m, *game._unit(nx, ny, nz))
     return x, y, z, m
+
+
+def in_game_server(p):
+    """A server (heard) with a game on: its waiting room can be joined (build 265)."""
+    return p.role == FLYING and bool(p.teamopt & SERVED)
 
 
 def _name_bytes(name):
@@ -687,6 +694,10 @@ class Duel:
         self.random_teams = False   # and PICK: RANDOM
         self.party_on = False   # PARTY: everyone asked for name and colours (the host's choice)
         self.party_game = False     # the game started (or being joined) is a party one
+        self.rejoining = False  # waiting room (build 265): asking to be let back in (REJOIN)
+        self.left_out = False   # we left a game out of it (disqualified, no lives): no way back
+        self.waiting = []       # a server's waiting room (build 265): who asked to join while
+                                # a game was on, in that order; the next lobby's guests first
         self.ff_on = False      # FRIENDLY FIRE (build 219, the host's choice; off as before)
         self.device = getattr(config, "device_type", DEV_BADGE)   # ours (build 227)
         self.field_pick = 0     # the HOSTING page's FIELD (build 227): DENSE if every player can
@@ -914,10 +925,35 @@ class Duel:
     # ---- what the pages show ---------------------------------------------------------
 
     def hosts(self):
-        """Games we could join: players hosting with room (or with us already in)."""
+        """Games we could join: players hosting with room (or with us already in), and
+        servers with a game on (build 265: their waiting room, for the next game)."""
         me = self.link.id
-        return [p for p in self.lobby() if (p.role == HOST or p.role == SERVER)
-                and (p.open_slots() > 0 or me in p.guests)]
+        return [p for p in self.lobby() if ((p.role == HOST or p.role == SERVER)
+                and (p.open_slots() > 0 or me in p.guests)) or in_game_server(p)]
+
+    def waiting_room(self):
+        """Joining a server with a game on (build 265): True while we wait for the next."""
+        h = self.host_p
+        return self.role == JOIN and h is not None and h.t < GONE and in_game_server(h)
+
+    def can_rejoin(self):
+        """In a server's waiting room, the game we left still on and we weren't out of it:
+        C asks to be let back in (build 265)."""
+        return (self.waiting_room() and not self.left_out and not self.rejoining
+                and self.link.id in self.host_p.guests)
+
+    def rejoin(self):
+        """Ask the server to let us back into its game (REJOIN in our HELLO)."""
+        if self.can_rejoin():
+            self.rejoining = True
+            self.hello_t = 0.0
+
+    def waiters(self):
+        """In a waiting room: everyone heard waiting for our server's next game, us too."""
+        h = self.host_p
+        if h is None:
+            return []
+        return [p for p in self.lobby() if p.role == JOIN and p.target == h.id]
 
     def lobby(self):
         """Everyone else heard lately (on the lobby pages or flying), by name."""
@@ -1444,11 +1480,13 @@ class Duel:
     # ---- the lobby -------------------------------------------------------------------
 
     def host(self, mode=None):
-        """Host a game: wait for guests."""
+        """Host a game: wait for guests (a server: its waiting room's first, build 265)."""
         self.role = HOST
         if mode is not None:
             self.mode = mode
-        self.guests = []
+        room = self.most_players() - self.seat()
+        self.guests = [p for p in self.waiting if p.t < GONE][:max(0, room)]
+        self.waiting = []
         self.host_p = None
         self.go = False
         self.hello_t = 0.0      # say so at once
@@ -1463,6 +1501,8 @@ class Duel:
         self.role = JOIN
         self.host_p = p
         self.guests = []
+        self.waiting = []
+        self.rejoining = False
         self.go = False
         self.hello_t = 0.0
 
@@ -1528,6 +1568,8 @@ class Duel:
         else:
             target = NO_ID
         hosting = role == HOST or (role == FLYING and self.hosting())
+        if role == JOIN and self.rejoining:
+            role = REJOIN           # (build 265: let us back in)
         if role == HOST and self.is_server:
             role = SERVER           # (the lobby and START say so: its guests are slots 0-3)
         if hosting:
@@ -1589,6 +1631,9 @@ class Duel:
             if hship2 > len(NET_SHIPS):
                 hship2 = 0
             hid = bytes(host)
+            back = role == REJOIN       # (build 265: a JOIN asking to be let back in)
+            if back:
+                role = JOIN
             p = self.players.get(hid)
             if p is None:
                 p = Player(hid)     # a copy: the radio reuses its buffer
@@ -1659,6 +1704,46 @@ class Duel:
                 if not (((role == HOST or role == SERVER) and p.slot == self.hslot)
                         or (role == JOIN and p.target == hid0)):
                     self._drop(p, "LEFT")           # back in the lobby: their END was lost
+            if self.flying and self.is_server and self.hosting():   # the waiting room (265)
+                if role == JOIN and p.target == me and self.by_id.get(hid) is not p:
+                    if back and self._may_return(p):
+                        if p in self.waiting:
+                            self.waiting.remove(p)
+                        self._readmit(p)
+                        self.start_t = START_FOR    # START again, to them (the others,
+                        self.start_gap = 0.0        # flying, take no notice)
+                    elif p not in self.waiting:
+                        self.waiting.append(p)
+                elif p in self.waiting:
+                    self.waiting.remove(p)          # gave up waiting
+            elif (self.flying and role == FLYING and self.by_id.get(hid) is not p
+                  and p.target == (me if self.hosting() or self.host_p is None else self.host_p.id)
+                  and self._may_return(p)):
+                self._readmit(p)                    # let back in by the server: flying again
+
+    def _may_return(self, p):
+        """p left our game part-way; may it come back (build 265)? Only to its old place,
+        and not if it is out of the match (disqualified, or no lives)."""
+        if p.id not in self.start_ids:
+            return False
+        slot = list(self.start_ids).index(p.id) + 1
+        return slot not in self.roster and not self._is_out(slot)
+
+    def _readmit(self, p):
+        """p back in our game at its old place (build 265), as start() set it up."""
+        slot = list(self.start_ids).index(p.id) + 1
+        p.slot = slot
+        self.roster[slot] = p
+        self.by_id[p.id] = p
+        p.ship = None
+        p.pose = None
+        p.fresh = False
+        p.flag_label = None
+        p.last_seq = None
+        p.lost = False
+        p.flags = 0
+        if self.g is not None:
+            self.g.say(p.name + " REJOINED", 2.0)
 
     def _drop(self, p, word):
         """Player p has left our game (word: LEFT or LOST)."""
@@ -2614,6 +2699,7 @@ class Duel:
             self.count_t = COUNTDOWN    # 3, 2, 1, GO on every screen (build 184)
         self.flying = True
         self.go = False
+        self.rejoining = self.left_out = False      # (build 265: back in, or in anew)
         self.ended = None
         self.send_t = 0.0
         g.quiet = True
@@ -3076,6 +3162,8 @@ class Duel:
         if self.flying and self.roster and self.ended is None:
             for _ in range(END_TIMES):
                 self._say(FLYING, END_PKT)
+        was_ended = self.ended is not None
+        out = self.flying and self._is_out(self.slot)
         if self.ended is not None:
             self.notice = self.ended
             self.notice_t = NOTICE_FOR
@@ -3083,13 +3171,15 @@ class Duel:
         # a party (build 264, Brian: "when party mode on when player/server quit game should
         # return to the server lobby"): the host hosts again, a guest asks its host again
         # (unless it has gone), instead of the MULTIPLAYER page
+        # and a server's game left while it is on (build 265): its waiting room, from which
+        # we may go back in (unless we left it out of the match)
         back = None
-        if self.party_game:
-            h = self.host_p
-            if self.role == JOIN and h is not None and h.t < GONE:
-                back = h
-            elif self.role == HOST:
-                back = self.mode
+        h = self.host_p
+        if self.role == JOIN and h is not None and h.t < GONE and (
+                self.party_game or (self.served and not was_ended)):
+            back = h
+        elif self.party_game and self.role == HOST:
+            back = self.mode
         if g is not None:
             if self.held:
                 g.god = self.god_was
@@ -3117,6 +3207,7 @@ class Duel:
         self.leave()
         if isinstance(back, Player):
             self.join(back)
+            self.left_out = out
         elif back is not None:
             self.host(back)
 

@@ -223,8 +223,8 @@ class Server:
         d.ended = None if d.ended == "GAME ENDED" else d.ended
         d.stop(self.g)
         self.g = None
-        if self.on:
-            d.host(mode)            # hosting again, as set up
+        if self.on and d.role != duel.HOST:     # (a party's stop already hosts again, and
+            d.host(mode)            # hosting again, as set up    # its waiting room: build 265)
 
     def close(self):
         self.bots.close()

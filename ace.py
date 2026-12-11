@@ -1151,6 +1151,8 @@ class AceCommander(PLATFORM.App):
                     d.step_lives(step)
             elif confirm:
                 d.start_game()      # (nothing until enough have joined)
+        elif confirm and d.can_rejoin():    # a server's waiting room: back into its game (265)
+            d.rejoin()
         elif hit("B") and d.role == dm.JOIN:   # B: the PLAYER page (name, colours)
             self.pl_sel = 0
             self.mode = "player"
@@ -1615,8 +1617,11 @@ class AceCommander(PLATFORM.App):
                 text(ctx, ("< %s >" if on else "%s") % rows[i][:18], 0, y, 14 if on else 12, rgb)
             if 0 < self.d_sel <= len(hosts):    # the game picked: its mode and how full it is
                 p = hosts[self.d_sel - 1]
-                text(ctx, "%s  %d/%d" % (dm.MODE_NAMES[p.mode], 1 + len(p.guests), dm.MODE_MAX[p.mode]),
-                     0, 44, 11, cockpit.YELLOW)
+                if dm.in_game_server(p):        # a game on: its waiting room (build 265)
+                    text(ctx, "%s: IN GAME, WAIT" % dm.MODE_NAMES[p.mode], 0, 44, 11, cockpit.YELLOW)
+                else:
+                    text(ctx, "%s  %d/%d" % (dm.MODE_NAMES[p.mode], 1 + len(p.guests), dm.MODE_MAX[p.mode]),
+                         0, 44, 11, cockpit.YELLOW)
             others = d.lobby()
             upd = self._update_line(d)
             if upd:                     # someone is on another version: first, it is why
@@ -1711,11 +1716,25 @@ class AceCommander(PLATFORM.App):
                      cockpit.YELLOW)
                 text(ctx, "F: stop", 0, 80, 12, cockpit.GREY)
         else:
-            text(ctx, "JOINING", 0, -82, 16, cockpit.WHITE)
+            text(ctx, "WAITING ROOM" if d.waiting_room() else "JOINING", 0, -82, 16, cockpit.WHITE)
             o = d.host_p
             if o is None or o.t >= dm.GONE:
                 text(ctx, o.name if o is not None else "?", 0, -40, 17, cockpit.GREY)
                 text(ctx, "HOST GONE", 0, 0, 14, cockpit.RED)
+            elif d.waiting_room():      # a server's game is on (build 265): the next one
+                text(ctx, o.name, 0, -60, 15, cockpit.ship_rgb(o.colour))
+                text(ctx, "GAME IN PROGRESS: " + dm.MODE_NAMES[o.mode], 0, -38, 11, cockpit.YELLOW)
+                text(ctx, "you play in the next game", 0, -22, 11, cockpit.GREY)
+                w = d.waiters()
+                text(ctx, "WAITING: %d" % (len(w) + 1), 0, 0, 12, cockpit.GREEN)
+                names = ", ".join([d.name] + [p.name for p in w[:4]]) + ("..." if len(w) > 4 else "")
+                text(ctx, names[:30], 0, 16, 10, cockpit.GREY)
+                if d.can_rejoin():      # the game we left: back in (not if we were out)
+                    text(ctx, "C: REJOIN GAME", 0, 52, 13, cockpit.GREEN)
+                elif d.rejoining:
+                    text(ctx, "rejoining" + dots, 0, 52, 11, cockpit.GREEN)
+                else:
+                    text(ctx, "waiting" + dots, 0, 52, 11, cockpit.GREEN)
             elif d.accepted():
                 text(ctx, dm.MODE_NAMES[o.mode], 0, -64, 14, cockpit.GREEN)
                 y = -46
