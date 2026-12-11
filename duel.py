@@ -105,7 +105,7 @@ NPC_BIT = 0x80              # a missile's target: one of the host's ships
 NPC_SRC = 254               # a hit or a kill by the host's pirates
 NOBODY = 255                # killed by nobody (the sun, a crash...); no flag carrier
 DQ_SRC = 253                # KILLED's by: left the playing field (DENSE's sphere, build 231)
-EDGE_WARN = 1500            # DENSE: "FIELD EDGE" within this of the sphere (field.SPHERE_R)
+EDGE_WARN = 1500            # Capture Flag: "FIELD EDGE" within this of the sphere (field.sphere_r)
 EDGE_TIME = 10.0            # and outside it, this long to come back, or out of the match
 
 BEAM_CONE = 0.98            # their laser drawn at you when their nose is this close to you
@@ -2808,10 +2808,11 @@ class Duel:
         return g.over or (self.result != 0 and self.result_t > 0)
 
     def _edge_step(self, g, dt):
-        """DENSE (build 231): the sphere is the playing field's edge, never drawn. Near it a
-        warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at 0 we are out of the
-        match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
-        if (self.field_size not in (1, FIELD_HUGE) or self.mode != CTF or self.is_server or g.over
+        """Capture Flag (DENSE since build 231; every field since build 264, Brian: "the out
+        of bounds did not trip"): the sphere (field.sphere_r) is the playing field's edge,
+        never drawn. Near it a warning; outside it RETURN TO FIELD and a count of EDGE_TIME; at
+        0 we are out of the match (KILLED by DQ_SRC, sent by the usual path above next frame)."""
+        if (self.mode != CTF or self.is_server or g.over
                 or self.result or self._is_out(self.slot)):
             self.edge = 0
             self.edge_t = EDGE_TIME
@@ -3079,6 +3080,16 @@ class Duel:
             self.notice = self.ended
             self.notice_t = NOTICE_FOR
         self.ended = None
+        # a party (build 264, Brian: "when party mode on when player/server quit game should
+        # return to the server lobby"): the host hosts again, a guest asks its host again
+        # (unless it has gone), instead of the MULTIPLAYER page
+        back = None
+        if self.party_game:
+            h = self.host_p
+            if self.role == JOIN and h is not None and h.t < GONE:
+                back = h
+            elif self.role == HOST:
+                back = self.mode
         if g is not None:
             if self.held:
                 g.god = self.god_was
@@ -3104,6 +3115,10 @@ class Duel:
         self.by_id = {}
         self._match_reset()
         self.leave()
+        if isinstance(back, Player):
+            self.join(back)
+        elif back is not None:
+            self.host(back)
 
     def flight_step(self, g, dt):
         """Each flight frame, after Game.step (paused too, so the link stays up)."""
