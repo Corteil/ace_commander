@@ -149,7 +149,7 @@
           register: ac_desk_files
 
         - name: Trusted, so they start without asking (needs the Pi's desktop session)
-          ansible.builtin.command: gio set "{{ item.dest }}" metadata::trusted true
+          ansible.builtin.command: gio set "{{ ac_desk }}/{{ item.item.file }}.desktop" metadata::trusted true
           loop: "{{ ac_desk_files.results | selectattr('changed') | list }}"
           loop_control:
             label: "{{ item.item.name }}"
@@ -167,6 +167,7 @@
     - name: The version on this Pi
       ansible.builtin.command: git -C "{{ ac_dir }}" log -1 "--format=%h %cd" --date=short
       register: ac_version
+      check_mode: false         # it only reads: run it in --check too
       changed_when: false
       failed_when: false
       tags: [version, always]
