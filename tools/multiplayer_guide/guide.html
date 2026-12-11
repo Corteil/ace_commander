@@ -1,0 +1,123 @@
+<!doctype html><meta charset=utf-8><title>Ace Commander Multiplayer</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box}
+body{margin:0;font:9.5pt/1.4 "IBM Plex Sans",sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{page-break-after:always;break-after:page}
+.page:last-child{break-after:auto}
+h1,h2,h3{font-family:"Chakra Petch",sans-serif;margin:0;line-height:1.1}
+h1{font-size:20pt}
+h2{font-size:15pt;margin:0 0 3mm;border-bottom:2px solid #111;padding-bottom:1mm}
+h3{font-size:11.5pt;margin-bottom:1mm}
+p{margin:0 0 1.5mm}
+.sub{color:#555;margin:1mm 0 3mm}
+.shot{position:relative;line-height:0}
+.shot img{width:100%;display:block;border-radius:2mm}
+.pin{position:absolute;transform:translate(-50%,-50%);width:5.5mm;height:5.5mm;border-radius:50%;background:#ffd83a;color:#000;font:700 8.5pt/5.5mm "Chakra Petch";text-align:center;box-shadow:0 0 0 .7mm #000}
+.legend{columns:2;column-gap:7mm;margin-top:3mm}
+.it{break-inside:avoid;display:grid;grid-template-columns:6.5mm 1fr;padding:1.2mm 0;border-top:.3mm solid #ccc}
+.it b{width:5mm;height:5mm;border-radius:50%;background:#ffd83a;font:700 8pt/5mm "Chakra Petch";text-align:center;border:.3mm solid #000}
+.tops{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:3mm}
+.tops img{width:100%;height:11mm;object-fit:cover;object-position:top;background:#000;border-radius:1mm;display:block}
+.tops div{font-size:8pt;color:#333;margin-top:1mm}
+.mode{display:grid;grid-template-columns:62mm 1fr;gap:5mm;padding:2.6mm 0;border-top:.3mm solid #ccc;break-inside:avoid}
+.mode img{width:100%;border-radius:1.5mm;display:block}
+.mode img+img{margin-top:1.5mm}
+.tag{font-size:8pt;color:#555;margin-left:1.5mm;font-family:"IBM Plex Sans";font-weight:400}
+.win{font-weight:600}
+ul{margin:0;padding-left:4mm}
+li{margin-bottom:.6mm}
+table{border-collapse:collapse;width:100%;font-size:10pt}
+th,td{text-align:left;padding:1.8mm 2mm;border-bottom:.3mm solid #ccc;vertical-align:top}
+th{background:#111;color:#fff}
+.k{display:inline-block;padding:0 1.4mm;border:.3mm solid #777;border-bottom-width:.7mm;border-radius:1mm;font-size:9pt;background:#f2f2f2;white-space:nowrap;line-height:1.35}
+.note{color:#555;font-size:8.5pt;margin-top:3mm}
+.red{color:#d8261c}.blue{color:#2c63d8}
+</style>
+
+<section class="page">
+<h1>Ace Commander multiplayer on the Pi</h1>
+<p class="sub">The flight screen (Elite layout), the eight game modes and the keys.</p>
+<div class="shot"><img src="img/ctf_home.png">
+<span class="pin" style="left:50%;top:3.5%">1</span>
+<span class="pin" style="left:24%;top:14%">2</span>
+<span class="pin" style="left:46%;top:37%">3</span>
+<span class="pin" style="left:62%;top:30%">4</span>
+<span class="pin" style="left:19.5%;top:76%">5</span>
+<span class="pin" style="left:20%;top:96%">6</span>
+<span class="pin" style="left:25.5%;top:82%">7</span>
+<span class="pin" style="left:44%;top:83%">8</span>
+<span class="pin" style="left:76.8%;top:72%">9</span>
+<span class="pin" style="left:68%;top:95%">10</span>
+<span class="pin" style="left:97.5%;top:83%">11</span>
+</div>
+<div class="legend">
+<div class="it"><b>1</b><p><strong>Score line.</strong> Changes with the mode (below). With a TIME limit the clock is here too.</p></div>
+<div class="it"><b>2</b><p><strong>Messages.</strong> Flag news, warnings (MISSILE IN ECM RANGE, FIELD EDGE, RETURN TO FIELD), the 3-2-1-GO countdown and the round result.</p></div>
+<div class="it"><b>3</b><p><strong>Sights.</strong> Lasers fire along the cross. A diamond marks the ship in your sights.</p></div>
+<div class="it"><b>4</b><p><strong>Ships, rings, rocks.</strong> Players in their own colour, named underneath. Capture Flag rings in the team's colour, grey once the flag is taken.</p></div>
+<div class="it"><b>5</b><p><strong>Left bars.</strong> SH shield, FU fuel, CT cabin temperature, LT laser temperature, AL altitude. With the shield gone, hits take your energy banks.</p></div>
+<div class="it"><b>6</b><p><strong>Team colour.</strong> Your side, <span class="red">red</span> or <span class="blue">blue</span>, in team modes.</p></div>
+<div class="it"><b>7</b><p><strong>Missiles.</strong> One lamp per missile: green ready, yellow armed, red locked on.</p></div>
+<div class="it"><b>8</b><p><strong>Scanner.</strong> Players in their colours, pirates red, rocks as dim dots, rings as hollow squares.</p></div>
+<div class="it"><b>9</b><p><strong>Compass.</strong> Capture Flag: the enemy's ring, or your own when carrying. Convoy and station modes: what you guard.</p></div>
+<div class="it"><b>10</b><p><strong>Lamps.</strong> F lit in the colour of the flag you carry; S safe zone; E the E.C.M.</p></div>
+<div class="it"><b>11</b><p><strong>Right bars.</strong> SP speed, RL roll, DC dive/climb, energy banks 1-4. Out of energy, you're destroyed.</p></div>
+</div>
+<div class="tops">
+<div><img src="img/top_ffa.png"><div>Duel, Free for all: your kills, then the leader's.</div></div>
+<div><img src="img/top_teams.png"><div>Teams, Capture Flag: <span class="red">red</span> left, <span class="blue">blue</span> right.</div></div>
+<div><img src="img/top_convoy.png"><div>Convoy: freighter energy, time left.</div></div>
+<div><img src="img/top_station.png"><div>Station: energy, shield, pirates docked (over 3 loses).</div></div>
+</div>
+</section>
+
+<section>
+<h2>Keys on the Pi</h2>
+<table>
+<tr><th>Action</th><th>Keyboard</th><th>Game pad</th></tr>
+<tr><td>Pitch / roll</td><td><span class="k">W</span> <span class="k">S</span> <span class="k">A</span> <span class="k">D</span> or arrows</td><td>Right stick</td></tr>
+<tr><td>Yaw</td><td>—</td><td>Left stick ← →</td></tr>
+<tr><td>Fire lasers (hold)</td><td><span class="k">Space</span> <span class="k">F</span> <span class="k">Enter</span></td><td>RT</td></tr>
+<tr><td>Speed up / down</td><td><span class="k">+</span> <span class="k">−</span> or <span class="k">E</span> <span class="k">Q</span></td><td>Left stick ↑ ↓</td></tr>
+<tr><td>Fire missile</td><td><span class="k">M</span></td><td>LT</td></tr>
+<tr><td>E.C.M.</td><td><span class="k">R</span> or <span class="k">F2</span></td><td>LB</td></tr>
+<tr><td>Views: front, rear, left, right</td><td><span class="k">1</span> <span class="k">2</span> <span class="k">3</span> <span class="k">4</span></td><td>D-pad; R3 next view</td></tr>
+<tr><td>Next round (Duel, when destroyed)</td><td><span class="k">Enter</span></td><td></td></tr>
+<tr><td>Back to the lobby</td><td><span class="k">Esc</span> twice</td><td></td></tr>
+</table>
+<p class="note">In multiplayer the E.C.M. is always by hand and Hardcore's rules don't apply.</p>
+</section>
+<section>
+<h2 style="margin-top:7mm">The game modes</h2>
+<div class="mode"><div><img src="img/ffa_1.png"></div><div>
+<h3>Duel <span class="tag">2 players</span></h3>
+<p><span class="win">Win:</span> last pilot with lives left, first to 10 kills, or most kills when TIME runs out. Destroyed: <span class="k">Enter</span> for the next round.</p>
+<h3 style="margin-top:2mm">Free for all <span class="tag">2 to 8 players</span></h3>
+<p>Every other ship is a target. <span class="win">Win:</span> first to 10 kills, or most at the end of the TIME.</p>
+</div></div>
+<div class="mode"><div><img src="img/teams_1.png"></div><div>
+<h3>Teams <span class="tag">red v blue, up to 4 a side</span></h3>
+<p>The same fight in two teams. <span class="win">Win:</span> first team to 10 kills. With FRIENDLY FIRE off, your lasers pass through your own side.</p>
+</div></div>
+<div class="mode"><div><img src="img/ctf_carry.png"></div><div>
+<h3>Capture Flag <span class="tag">red v blue</span></h3>
+<p>Fly through the enemy's ring to take their flag, then back through your own to score. A destroyed carrier's flag goes home. <span class="win">Win:</span> first team to 3 captures.</p>
+<ul><li>RINGS: NEAR, NORMAL, FAR (3,000 / 5,000 / 7,500 apart); a server sets any 2,500-10,000.</li>
+<li>Thick FIELDs have an edge: FIELD EDGE, then RETURN TO FIELD with 10 s to get back, or DISQUALIFIED (and the flag is lost).</li></ul>
+</div></div>
+<div class="mode"><div><img src="img/convoy_1.png"></div><div>
+<h3>Convoy co-op <span class="tag">everyone together</span></h3>
+<p>Escort a freighter through waves of pirates (growing to PIRATES MAX). <span class="win">Win:</span> it's still flying when the trip clock runs out.</p>
+<h3 style="margin-top:2mm">Convoy raid <span class="tag"><span class="red">red</span> defends, <span class="blue">blue</span> raids</span></h3>
+<p>The pirates are players, trying to destroy the freighter before it arrives.</p>
+</div></div>
+<div class="mode"><div><img src="img/station_1.png"></div><div>
+<h3>Station co-op <span class="tag">everyone together</span></h3>
+<p>Hold the station for 2, 3 or 5 minutes. Pirates must shoot its shield down before they can dock. <span class="win">Lost</span> if it's destroyed or more than 3 pirates dock. Destroyed defenders launch again from the station after 10 s.</p>
+<h3 style="margin-top:2mm">Station raid <span class="tag"><span class="red">red</span> defends, <span class="blue">blue</span> raids</span></h3>
+<p>Blue attacks the station and tries to get ships docked.</p>
+</div></div>
+</section>
+

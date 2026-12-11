@@ -71,7 +71,8 @@ host a game with no ship for up to four badges or computers, or watch one: a dir
 map, the scores; R records a match), --replay [FILE] (play a recorded match back; --export makes
 an MP4 with ffmpeg), --hd (thin smooth lines). Every player needs the same version (else UPDATE REQUIRED). Keys: arrows steer, F1-F6 are the badge's buttons A-F, and the
 rest are Elite's keys; a game pad works too (PAD_GUIDE.pdf draws its buttons and what they do;
---pad micro gives any pad the 8BitDo Micro's layout, --pad standard none). Every key: KEY_GUIDE.pdf. Saves go in ~/.local/share/ace_commander/.
+--pad micro gives any pad the 8BitDo Micro's layout, --pad standard none). Every key: KEY_GUIDE.pdf. The
+screen, keys and game modes in multiplayer: MULTIPLAYER_GUIDE.pdf. Saves go in ~/.local/share/ace_commander/.
 A desktop shortcut: Exec=python3 /path/to/ace_commander/hosts/pi/run.py
 
 On Windows (tested on Windows 11): install Python 3 from python.org (tick "Add python.exe to
@@ -212,6 +213,8 @@ def build_pi(v):
     make_key_guide.make("cardputerzero", os.path.join(stage, "KEY_GUIDE_CARDPUTERZERO.pdf"))
     make_key_guide.make("server", os.path.join(stage, "SERVER_GUIDE.pdf"))   # (build 246)
     pad_guide(stage)
+    import make_multiplayer_guide       # the screen, keys and modes (2026-12-10)
+    make_multiplayer_guide.make(os.path.join(stage, "MULTIPLAYER_GUIDE.pdf"))
     pi_smoke(stage)
     path = os.path.join(OUT, "ace_commander-pi-%s.zip" % v)
     zip_dir(path, stage, "ace_commander")
