@@ -223,6 +223,60 @@ check("shots: the spectator counts every one, a few lost poses too", st.counted 
       and st.shots() == fired and dropped[0] > 0, (st.lasers, fired, dropped[0]))
 check("shots: none for the one not firing", M.s.tally.stats[0].lasers == 0)
 
+# build 265: a player leaves a server's game part-way and is let back in: the spectator
+# (the server's own view) takes it out, then back in at its old slot
+import random as _r                                         # noqa: E402
+from spectate_rig import SHIPS, rules                       # noqa: E402
+air9 = Air()
+srv9 = duel.Duel(Link(air9, b"\x02\x00\x00\x00\x05\x01"), "SERVER", 1)
+srv9.is_server = True
+srv9.host(duel.FFA)
+ps9 = [duel.Duel(Link(air9, bytes([2, 0, 0, 0, 5, i + 2])), "Q%d" % i, i + 2) for i in range(2)]
+sp9 = spectate.Spectator(Link(air9, b"\x07" * 6))
+every = [srv9] + ps9
+
+
+def tick9(n, gs9):
+    for _ in range(n):
+        for d_, g_ in zip(every, gs9):
+            if g_ is not None and d_.flying:
+                g_.step(DT, 0.0, 0.0, -1.0, False, False)
+                d_.flight_step(g_, DT)
+            else:
+                d_.lobby_step(DT)
+        sp9.step(DT)
+        for i, d_ in enumerate(every):
+            if d_.go and not d_.flying:
+                _r.seed(90 + i)
+                gs9[i] = game.Game(SHIPS)
+                gs9[i].rules = rules.GameRules(False)
+                d_.start(gs9[i])
+
+
+gs9 = [None, None, None]
+tick9(10, gs9)
+for d_ in ps9:
+    d_.join([h for h in d_.hosts() if h.id == srv9.link.id][0])
+    tick9(10, gs9)
+assert srv9.start_game()
+_r.seed(89)
+gs9[0] = game.Game(SHIPS)
+gs9[0].rules = rules.GameRules(False)
+srv9.start(gs9[0])
+tick9(int(2.0 / DT), gs9)
+q9 = ps9[0]
+s9 = q9.slot
+check("265: the spectator watches the server's game, both players in", sp9.flying and s9 in sp9.roster)
+q9.stop(gs9[1])
+gs9[1] = None
+tick9(int(1.5 / DT), gs9)
+check("265: a player leaves part-way: the spectator takes it out", s9 not in sp9.roster)
+q9.rejoin()
+tick9(int(3.0 / DT), gs9)
+check("265: back in: the spectator has it at its old slot",
+      q9.flying and sp9.roster.get(s9) is not None and sp9.roster[s9].id == q9.link.id,
+      (q9.flying, sorted(sp9.roster)))
+
 if fails:
     print("FAILED: %d" % len(fails))
     raise SystemExit(1)

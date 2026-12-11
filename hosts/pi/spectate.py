@@ -456,6 +456,8 @@ class Spectator:
         (_, _, role, colour, mode, target, name, ids, pref, opts,
          teams, opts2, dcol, topt, rounds, laser, _copt, fseed, dev, ship,
          _hlaser, hship, hship2) = struct.unpack_from(duel.FMT, msg, 0)
+        if role == duel.REJOIN:     # (build 265: a JOIN asking to go back in)
+            role = duel.JOIN
         p = self.players.get(hid)
         if p is None:
             p = self.players[hid] = Seen(hid)
@@ -497,6 +499,8 @@ class Spectator:
             elif (p.slot is not None and p.slot != self.host_slot and role != duel.FLYING
                   and not (role == duel.JOIN and p.target == self.host_id)):
                 self._drop(p, "LEFT")   # (a JOIN from before START isn't leaving)
+            elif p.slot is None and role == duel.FLYING and p.target == self.host_id:
+                self._readmit(p)        # let back in part-way (build 265)
         elif hosting_flight and self.want in (None, hid):
             self.host_ship = hship if hship <= len(duel.NET_SHIPS) else 0
             self.host_ship2 = hship2 if hship2 <= len(duel.NET_SHIPS) else 0
@@ -504,6 +508,24 @@ class Spectator:
             self.field_size = (dev >> duel.FIELD_SHIFT) & 3     # (a FLYING host says its game's)
             self.ring_dist = self._ring_heard(dev, _copt)
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
+
+    def _readmit(self, p):
+        """p left the game part-way and the server let it back in (build 265, duel's
+        REJOIN): its old slot again, from the host's list of guests."""
+        h = self.players.get(self.host_id)
+        ids = list(getattr(h, "guests", ()) or ())
+        if p.id not in ids:
+            return
+        slot = ids.index(p.id) + 1
+        if slot in self.roster:
+            return
+        p.slot = slot
+        self.roster[slot] = p
+        p.last_seq = None
+        p.shots = None
+        if self.tally is not None:
+            self.tally.player(slot, p.name, self.team_of(slot))
+        self.say(p.name + " REJOINED")
 
     def _drop(self, p, word):
         if p.slot == self.host_slot:

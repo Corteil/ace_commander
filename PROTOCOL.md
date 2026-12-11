@@ -120,7 +120,7 @@ END says "I'm leaving".
 |---|---|---|---|---|
 | 0 | 2 | 2s | "AM" | |
 | 2 | 1 | B | Kind: 2, 3 or 4 | |
-| 3 | 1 | B | Role: 0 LOBBY, 1 HOST, 2 JOIN, 3 FLYING, 4 SERVER | sender |
+| 3 | 1 | B | Role: 0 LOBBY, 1 HOST, 2 JOIN, 3 FLYING, 4 SERVER, 5 REJOIN (a JOIN asking to go back into the game on, HELLO only; build 265) | sender |
 | 4 | 1 | B | Ship colour (`cockpit.SHIP_COLOURS` number) | sender |
 | 5 | 1 | B | Mode: 0 DUEL, 1 FREE FOR ALL, 2 TEAMS, 3 CAPTURE FLAG, 4 CONVOY CO-OP, 5 CONVOY RAID, 6 STATION CO-OP, 7 STATION RAID | host |
 | 6 | 6 | 6s | Target id: the host a guest joins (JOIN, FLYING); a host's own id (FLYING); else zeros | sender |
@@ -360,6 +360,12 @@ everyone sees it explode.
 7. **Game end.** After ROUNDS matches, STATE says FINAL; the last result shows 12 s, then
    everyone goes back to the lobby. A server sends RESULTS.
 8. **Leaving.** END 3 times. Others take the player out.
+9. **Waiting room (build 265).** While a server's game is on (its HELLO: FLYING, SERVED), a
+   player may JOIN it: the server keeps the JOINs in the order heard and lists them first in
+   its next lobby. A player who left that game part-way (its id still in the server's
+   guests) and wasn't out of the match may send REJOIN: the server puts it back in its old
+   slot (guest index + 1) and sends START again; the others, already flying, ignore START and
+   take it back in when they hear its FLYING HELLO.
 
 ## 6. Who decides what
 
