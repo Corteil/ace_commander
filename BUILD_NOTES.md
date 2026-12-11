@@ -3511,3 +3511,22 @@ what is now `ace.py` (renamed in build 50).
   - **Then** (Brian: "the pi does not need the border and drop the team label"): the Pi has no
     frame round its view (the Tufty keeps it) and the swatch under its left-hand bars is just the
     colour, from the labels' edge to the bars' end, no TM or name.
+- **Build 264** (2026-12-11, Brian: "when party mode on when player/server quit game should
+  return to the server lobby. on the capture the flag the out of bounds did not trip when I
+  flew out of bounds"):
+  - **A party's game left or ended: back in the host's lobby.** `Duel.stop` in a party game:
+    a guest asks its host again (`join(host_p)`, unless the host hasn't been heard for `GONE`:
+    then the MULTIPLAYER page as before); a host hosts again in the same mode, PARTY still on
+    (a server already did). Esc twice, the host or server ending it, or the last round: all
+    the same path. Not a party: unchanged. `ace._party_next`: after a party's game the PLAYER
+    page for the next player opens once the host has us back (the lobby's own ask), not twice;
+    hosting, at once as before.
+  - **Capture Flag's edge in every field.** It was DENSE and HUGE only (build 231), and FIELD
+    is NORMAL by default, so flying off in a NORMAL (or NONE: a badge or Tufty playing) game did
+    nothing. Now every Capture Flag game has the sphere `field.sphere_r` (10,000, more for FAR
+    or far server rings) as its edge: FIELD EDGE, RETURN TO FIELD and the 10 s count, then
+    DISQUALIFIED. NORMAL's rocks are all inside it (measured: at most 6,792 at 5,000 rings,
+    11,875 at 10,000 against an edge of 14,000), and every start is inside the warning.
+  - Tests (test_field): the edge on NORMAL and NONE; a party guest who leaves asks its host
+    again and is back in its lobby; the host hosts again; not a party, the lobby; a host gone,
+    the lobby. Tried only on the PC, not on badges or the Pi 500s.

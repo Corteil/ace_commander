@@ -33,8 +33,9 @@ FIELD_SMALL = 12
 # DENSE (Pi-only games: duel.DENSE_DEVICES; build 227, a sphere since build 231, Brian):
 # every rock wholly inside a sphere of SPHERE_R round the middle (the rings at 5000, the starts
 # at 6500 inside it), the large ones within LARGE_K of it, the medium MEDIUM_K, the small all
-# of it. The sphere is also the playing field's edge in a DENSE game (duel.py: a warning, then
-# RETURN TO FIELD, then out of the match), never drawn.
+# of it. The sphere is also the playing field's edge in every Capture Flag game (DENSE since
+# build 231, every field since 264; duel.py: a warning, then RETURN TO FIELD, then out of the
+# match), never drawn.
 SPHERE_R = 10000
 DENSE_LARGE = 12
 DENSE_MEDIUM = 36

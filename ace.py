@@ -818,8 +818,7 @@ class AceCommander(PLATFORM.App):
             if confirm or cancel or self.mr_t <= 0:
                 self.mode = "duel"
                 if self.mr_party:           # a party's game: the next players, who?
-                    self.pl_asked = None
-                    self._ask_player()
+                    self._party_next()
         elif self.mode == "player":
             if self.duel is not None:
                 self.duel.lobby_step(dt)    # still heard in the lobby meanwhile
@@ -938,8 +937,7 @@ class AceCommander(PLATFORM.App):
                     self.mr_party = party_over
                     self.mode = "mresults"
                 elif party_over:            # a party's game is over: the next players, who?
-                    self.pl_asked = None
-                    self._ask_player()
+                    self._party_next()
             elif self.mode != "flight" and self.mode != "mlaunch":  # we left the flight: practice's again
                 self.duel.stop(self.game)
                 self.dueling = False
@@ -1283,6 +1281,15 @@ class AceCommander(PLATFORM.App):
 
     def _mp_ship_title(self):
         return self._ship_title(ships.play_ship(None, self.mp_ship))
+
+    def _party_next(self):
+        """A party's game is over: the next player on this device, who? Back in our host's
+        lobby (build 264) the PLAYER page opens once it has us again (_update_duel), so
+        only once; hosting, at once."""
+        from . import duel as dm
+        self.pl_asked = None
+        if self.duel is None or self.duel.role != dm.JOIN:
+            self._ask_player()
 
     def _ask_player(self):
         """A party (the host's PARTY): a new player, so the PLAYER page, starting fresh."""

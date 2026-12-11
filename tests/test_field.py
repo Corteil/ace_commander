@@ -55,7 +55,7 @@ def flight(seed):
     return g
 
 
-def ctf(n=2, devices=None, dense=False, rings=5000):
+def ctf(n=2, devices=None, dense=False, rings=5000, party=False):
     air = Air()
     ds = [duel.Duel(Link(air, bytes([2, 0, 0, 0, 7, i + 1])), "P%d" % i, i + 1) for i in range(n)]
     for i, d_ in enumerate(ds):
@@ -63,6 +63,7 @@ def ctf(n=2, devices=None, dense=False, rings=5000):
     ds[0].host(duel.CTF)
     ds[0].field_pick = 1 if dense else 0
     ds[0].rings_pick = rings
+    ds[0].set_party(party)
     for _ in range(8):
         for d_ in ds:
             d_.lobby_step(DT)
@@ -812,11 +813,46 @@ fly(ds, gs, int(duel.EDGE_TIME / DT) + 6)
 t1 = ds[0].team_of(ds[1].slot)
 check("edge: a team all out of the field loses (LIVES off)", ds[0].result == 1 + (1 - t1), ds[0].result)
 
-# NORMAL has no edge
-ds, gs = ctf(2, [PI, BADGE], dense=True)
-put(gs[1], 0.0, R + 5000, 0.0)
-fly(ds, gs, int((duel.EDGE_TIME + 1) / DT))
-check("edge: NORMAL field: no edge, no count", ds[1].edge == 0 and not gs[1].over and not ds[1].dq)
+# build 264 (Brian: "the out of bounds did not trip"): NORMAL and NONE have the edge too
+for devs, want in (([PI, PI], 0), ([PI, BADGE], duel.FIELD_NONE)):
+    ds, gs = ctf(2, devs)
+    check("264: the field is %s" % duel.FIELD_NAMES[want], ds[1].field_size == want, ds[1].field_size)
+    r_ = field.sphere_r(ds[1].field_size, ds[1].ring_z())
+    gs[1].god = True
+    put(gs[1], 0.0, r_ - duel.EDGE_WARN + 300, 0.0)
+    fly(ds, gs, 2)
+    check("264: %s field: near the edge, FIELD EDGE" % duel.FIELD_NAMES[want],
+          ds[1].edge == 1 and "FIELD EDGE" in gs[1].msg, gs[1].msg)
+    put(gs[1], 0.0, r_ + 500, 0.0)
+    fly(ds, gs, int((duel.EDGE_TIME + 1) / DT))
+    check("264: %s field: outside too long, disqualified" % duel.FIELD_NAMES[want],
+          gs[1].over and ds[1]._is_out(ds[1].slot))
+
+# build 264: a party's game left (Esc twice) or ended: back in the host's lobby, not the
+# MULTIPLAYER page; not a party: the MULTIPLAYER page as before
+for party in (True, False):
+    ds, gs = ctf(2, [PI, PI], party=party)
+    hp = ds[1].host_p
+    ds[1].stop(gs[1])                   # the guest leaves (ace._to_lobby)
+    w = "party" if party else "no party"
+    check("264 %s: a guest who leaves: %s" % (w, "asks its host again" if party else "the lobby"),
+          (ds[1].role == duel.JOIN and ds[1].host_p is hp) if party
+          else (ds[1].role == duel.LOBBY and ds[1].host_p is None), (ds[1].role, ds[1].host_p))
+    ds[0].stop(gs[0])                   # the host ends it
+    check("264 %s: the host: %s" % (w, "hosting again, same mode" if party else "the lobby"),
+          (ds[0].role == duel.HOST and ds[0].mode == duel.CTF and ds[0].party_on) if party
+          else ds[0].role == duel.LOBBY, ds[0].role)
+    if party:
+        for _ in range(10):
+            for d_ in ds:
+                d_.lobby_step(DT)
+        check("264: the host has the guest back in its lobby", ds[1].accepted() and ds[1] .host_party())
+ds, gs = ctf(2, [PI, PI], party=True)
+for _ in range(int(duel.GONE / DT) + 10):   # the host has gone (LOST): nobody to ask
+    ds[1].lobby_step(DT)
+    ds[1].host_p.t = duel.GONE + 1
+ds[1].stop(gs[1])
+check("264: the host gone: the guest goes to the lobby", ds[1].role == duel.LOBBY)
 
 # build 233 (the badge's speed): a rock smaller than ROCK_WIRE on screen is a diamond or a dot,
 # drawn without draw_ship, all in one go; one to be filled is still drawn in full
@@ -986,7 +1022,7 @@ for ri, name in ((1, "NEAR"), (2, "FAR")):
                        for r in f) or not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 300
                                               for p in ends for r in f):
                 ok_r = False
-            if kind and not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, rz) - duel.EDGE_WARN
+            if not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, rz) - duel.EDGE_WARN
                                 for p in ends):
                 ok_r = False            # (no FIELD EDGE warning at the start)
         check("261: %s rings, %s field: rocks clear of the rings (1000), starts (300) and tubes"
@@ -1056,7 +1092,7 @@ for z in range(duel.RING_MIN, duel.RING_MAX + 1, 500):
                 ok_c = False
             if not all(math.dist(p, (r.x, r.y, r.z)) > r.far + 300 for p in ends for r in f):
                 ok_c = False
-            if kind and not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, z) - duel.EDGE_WARN for p in ends):
+            if not all(math.dist(p, (0, 0, 0)) < field.sphere_r(kind, z) - duel.EDGE_WARN for p in ends):
                 ok_c = False
 check("262: every server distance, every field: rocks clear, starts inside the edge", ok_c)
 
