@@ -34,7 +34,6 @@ photo_shot.NPC_RGB = cockpit.COLOUR["npc"]
 RATES = (8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125)
 RATE_NAMES = ("8X", "4X", "2X", "FULL SPEED", "1/2 SPEED", "1/4 SPEED", "1/8 SPEED", "1/16 SPEED", "1/32 SPEED")
 FULL = RATES.index(1.0)
-BEAM_LEN = photo_shot.REACH # a laser that hits nothing: this far
 TURN = 1.0                  # radians a second while a turning key is held
 MOVE = 0.35                 # a MOVE button held: this much of its distance from the camera a second
 TAP = 0.1                   # and a tap: as this many seconds held
@@ -63,7 +62,7 @@ HELP = (
              ("Q E", "yaw"), ("+ -", "its speed"), ("SPACE / M", "laser / missile"),
              ("CLICK A SHIP", "fly that one instead"))),
     ("ACTION", (("T, THEN CLICK", "its target (Y: face it)"),
-                ("F / M", "laser / missile"), ("SHIFT + F / M", "destroys / only hits"), ("CTRL + F", "a laser that misses"),
+                ("F / M", "laser / missile"), ("SHIFT + F / M", "destroys / only hits"),
                 ("X", "destroy it"), ("BACKSPACE", "take back the last shot"))),
     ("VIEW", (("V", "the next: free, chase, ship's"), ("1 2 3 4", "its front, rear, left, right"),
               ("C / 0", "chase / free"), ("RIGHT DRAG, WHEEL", "round it, nearer"),
@@ -291,41 +290,21 @@ class PhotoScene(sv.Scene):
     def _draw_beams(self, ctx, cam_p, skip=None):
         shot, t = self.shot, self.t
         lines = []
-        for it, to, view, past in shot.beaming(t):
+        for it, _, view, far in shot.beaming(t):
             p, m = it.pose(t)
-            ahead = netplay.view_dir(m, view)
-            if to is not None:
-                end = to.at(min(t, shot.died(to, t) or t))
-                if self.types.kind(to) == "globe":      # stopping at its surface
-                    d = math.dist(p, end)
-                    end = lerp(p, end, max(0.0, 1 - self.types.radius(to) / max(d, 1.0)))
-            elif past is not None:                      # beside its target, and on
-                end = lerp(p, past, max(2.0, BEAM_LEN / max(math.dist(p, past), 1.0)))
-            else:
-                end = tuple(p[i] + ahead[i] * BEAM_LEN for i in (0, 1, 2))
             ctx.line_width = 2.5
             ctx.rgb(*self.laser_colour(it))
             if self.inside == (it, view):       # your own, as the game draws it: from both sides
-                x, y = 0.0, 0.0                 # to the crosshair, or to the target set
-                if to is not None or past is not None:
-                    q = self._cam_point(*end)
-                    if q[2] > cockpit.NEAR and abs(q[0]) < q[2] and abs(q[1]) < q[2]:
-                        x, y = q[0] * cockpit.FOCAL / q[2], -q[1] * cockpit.FOCAL / q[2]
-                ctx.begin_path()
+                ctx.begin_path()                # to the crosshair
                 for side in (-60, 60):
                     ctx.move_to(side * SUB, 125 * SUB)
-                    ctx.line_to(x, y)
+                    ctx.line_to(0.0, 0.0)
                 ctx.stroke()
                 continue
-            bp = self.types.bp(it)
-            way = game._unit(*(end[i] - p[i] for i in (0, 1, 2)))
-            if sum(way[i] * m[6 + i] for i in (0, 1, 2)) > 0.5 and bp.gun < len(bp.verts):
-                v = bp.verts[bp.gun]
-                p = tuple(p[i] + v[0] * m[i] + v[1] * m[3 + i] + v[2] * m[6 + i] for i in (0, 1, 2))
-            else:       # not from its front: from the side it fires from
-                p = tuple(p[i] + way[i] * bp.radius for i in (0, 1, 2))
-            if past is not None:        # (past it from the gun, not from the ship's middle)
-                end = lerp(p, past, max(2.0, BEAM_LEN / max(math.dist(p, past), 1.0)))
+            way = netplay.view_dir(m, view)     # from outside: down the line of its sight
+            side, _, nose = photo_shot.box(self.types.bp(it))
+            out = (nose[1], -nose[0], -side[0], side[1])[view]
+            p, end = (tuple(p[i] + way[i] * d for i in (0, 1, 2)) for d in (out, max(far, out)))
             ctx.begin_path()
             self._line(ctx, p, end)
             ctx.stroke()
@@ -858,7 +837,7 @@ class Photo:
             i.fill = None
         self.say("COLOUR FILL " + ("ON" if on else "OFF"))
 
-    def fire(self, what, deadly, miss=False):
+    def fire(self, what, deadly):
         it = self.sel
         self.shot.bake(self.t)
         f = int(round(self.t))
@@ -873,27 +852,16 @@ class Photo:
             return
         self.remember()
         view = self.view if what == "laser" and self.view in (1, 2, 3) else 0
-        at = None if view else it.target
-        self.shot.fire(f, what, it, deadly, at, view, self._side(it, at, f, view) if miss else None)
+        self.shot.fire(f, what, it, deadly, it.target if what == "missile" else None, view)
         how = {"laser": "LASER", "missile": "MISSILE AWAY", "boom": "DESTROYED"}[what]
         if what == "laser":
             self.shot.bake(f)
             to = next((to for i, to, _, _ in self.shot.beaming(f) if i is it), None)
             how += ": HITS " + self.called(to) if to is not None else ": MISSES"
-        self.say(how
-                 + " AT FRAME %d" % f + ("" if self.play else "   SPACE: PLAY"))
-
-    def _side(self, it, at, f, view):
-        """Which side of its target a laser that misses passes, so that it looks like a miss from
-        the camera: not in front of it or behind it."""
-        to = self.shot.get(at) if at is not None else self.shot.ahead(it, f, view, True)
-        if to is None:
-            return 0.0
-        (p, m), q = it.pose(f), to.at(f)
-        n, a, b = photo_shot.across(p, m, q)
-        w = photo_shot.cross(n, tuple(q[i] - self.cam.pos[i] for i in (0, 1, 2)))
-        s = -1.0 if (f // photo_shot.BEAM_F) % 2 else 1.0       # (one side, then the other)
-        return math.atan2(s * sum(w[i] * b[i] for i in (0, 1, 2)), s * sum(w[i] * a[i] for i in (0, 1, 2)))
+        tip = "SPACE: PLAY"
+        if "MISSES" in how and it.target is not None and not view and it.film is None:
+            tip = "Y: FACE ITS TARGET"
+        self.say(how + " AT FRAME %d" % f + ("" if self.play else "   " + tip))
 
     def take_back(self):
         """Undo the last thing fired, by when it was fired."""
@@ -1185,11 +1153,11 @@ class Photo:
                         cells.append(("CLEAR FLIGHT", self.unfly))
                     row(*cells)
                 if not self.fly:
+                    row(("SET TARGET", lambda: self._target(), self.mode == "target"),
+                        *([] if it.film is not None else [("FACE TARGET", self.face)]))
                     row(("FIRE LASER", lambda: self.fire("laser", False)),
-                        ("LASER MISS", lambda: self.fire("laser", False, True)))
-                    row(("MISSILE", lambda: self.fire("missile", True)),
-                        ("DESTROY", lambda: self.fire("boom", True)))
-                    row(("SET TARGET", lambda: self._target(), self.mode == "target"))
+                        ("MISSILE", lambda: self.fire("missile", True)))
+                    row(("DESTROY", lambda: self.fire("boom", True)))
             if not placing:
                 row(("FILL ON" if self.shot.filled(it) else "FILL OFF", self.toggle_fill, self.shot.filled(it)),
                     ("FILL ALL", self.toggle_fills, self.shot.fill))
@@ -1280,11 +1248,6 @@ class Photo:
                 pass
             elif k == pygame.K_z:
                 self.undo()
-            elif k == pygame.K_f:
-                if self.sel is None:
-                    self.say("CLICK SOMETHING FIRST   N: ADD ONE")
-                else:
-                    self.fire("laser", False, True)
             elif k == pygame.K_n:
                 self.remember()
                 self.starter()

@@ -386,8 +386,8 @@ laser's and missiles' colours and its colour fill, fire, launch a missile, destr
 - **Moving and turning:** MOVE / TURN (it opens by itself for a thing just added) has a button for each way, which
   goes on while it is held down. Or drag it with the mouse; Ctrl + drag turns it, Shift + drag brings it nearer.
   From the chase view the camera stays where it was, so you see the ship move; C goes behind it again.
-- **Lasers:** at the target set with T; with none, straight ahead, hitting only what is in the way. LASER MISS
-  (Ctrl + F) goes just past.
+- **Lasers** go straight down the middle of the ship's sight and hit only what is in the way. To hit the target
+  set with T, face it first (FACE TARGET, or Y); to miss, point a little to one side.
 - **Flying:** Enter (or FLY IT) takes a ship's controls and records the flight into the shot: W / S / A / D or
   the arrows, Q / E yaw, + / - speed, Space the laser, M a missile; Enter lets go. Go back to the
   start, click another ship and fly that one alongside. A game pad flies too (Start takes the controls).

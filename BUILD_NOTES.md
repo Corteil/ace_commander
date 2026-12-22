@@ -3671,6 +3671,7 @@ what is now `ace.py` (renamed in build 50).
   - MOVE / TURN: buttons for each way, going on while held; up by themselves after adding something. Ctrl + drag (or DRAG
     TURNS) turns it with the mouse. LEVEL puts it straight.
   - REMOVE is there while flying too; the planet and sun can be selected, so removed, from the chase view.
-  - A laser with no target hit anything within 14 degrees. Now it goes straight ahead and hits only what it crosses (the box
-    round the shape), at any time while it shows; so in recorded games too. With a target it hits, or with LASER MISS / Ctrl + F
-    passes 1.5 radii from it, on a side where it looks like a miss from the camera. Missiles still find what is within 14 degrees.
+  - A laser went to its target whichever way the ship pointed, or to anything within 14 degrees. Now it always goes straight
+    down the middle of the ship's sight (Brian: "the laser should be inline with the centre of the ships target sight") and
+    hits only what it crosses (the box round the shape), at any time while it shows; so in recorded games too. FACE TARGET
+    (Y), then fire, to hit. Missiles still find what is within 14 degrees.

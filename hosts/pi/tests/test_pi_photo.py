@@ -129,6 +129,7 @@ check("and at the end", v.t == photo.END and v.play == 0)
 # ---- the laser
 v = view()
 me, foe = v.shot.items[0], v.shot.items[1]
+key(v, pygame.K_y)
 key(v, pygame.K_f)
 v.shot.bake()
 check("a laser hits and doesn't destroy", v.shot.hit(foe, 3) and not v.shot.dead)
@@ -602,67 +603,56 @@ for _ in range(2):
     key(v, pygame.K_TAB)
 check("Tab reaches the planet from the chase view", v.sel is planet and v.view == "free")
 
-# ---- lasers that miss (build 277)
+# ---- lasers go down the sight, and can miss (build 277)
+def beams(v):
+    """The beams as drawn: [(from, to)] in the world."""
+    drawn, line = [], v.scene._line
+    v.scene._line = lambda ctx, a, b: (drawn.append((a, b)), line(ctx, a, b))
+    v.draw()
+    del v.scene._line
+    return drawn
+
+
 for off, hits in ((0, True), (400, False), (-400, False)):
     v = view()
     v.shot.load({"items": [], "events": []})
     me = v.shot.add("VIPER", (0, 0, 0), m0)
     foe = v.shot.add("SIDEWINDER", (off, 0, 3000), m0)      # (400: well inside the old 14 degrees)
+    me.target = foe.id                                      # (a target set makes no difference)
     v.sel = me
     key(v, pygame.K_f, SH)
     v.shot.bake()
     b = list(v.shot.beaming(5))
-    check("no target, %d to the side: %s" % (off, "hit" if hits else "missed"),
+    check("%d to the side: %s" % (off, "hit" if hits else "missed"),
           (foe.id in v.shot.dead) == hits and len(b) == 1 and (b[0][1] is foe) == hits
           and v.shot.hit(foe, 5) == hits and ("HITS" if hits else "MISSES") in v.note, (b, v.note))
-    v.t = 5.0
-    v.draw()
-me.target = foe.id
-for t, what in ((0.0, "FIRE LASER"), (60.0, "LASER MISS")):
-    v.t = t
-    button(v, what)
+v.t = 0.0
+check("FACE TARGET", button(v, "FACE TARGET"))
+v.t = 5.0
 v.shot.bake()
-check("FIRE LASER hits the target set, LASER MISS doesn't", v.shot.hit(foe, 5) and not v.shot.hit(foe, 65), v.shot.flashes)
-for where in ((-400, 0, 3000), (2000, 0, 0), (0, 1500, 0), (0, 0, -2000), (300, 900, -700)):
-    foe.pos = list(where)
-    foe.speed = me.speed = 0.0
-    v.shot.changed()
-    v.shot.bake()
-    (_, to, _, past), = v.shot.beaming(65)
-    n = photo.game._unit(*past)
-    q = foe.at(65)
-    along = sum(q[i] * n[i] for i in (0, 1, 2))
-    gap = math.dist(q, [along * c for c in n])
-    check("it goes by, near, target at %s" % (where,), to is None and
-          v.types.radius(foe) < gap < 2 * v.types.radius(foe), gap)
-foe.pos = [300.0, 200.0, 1500.0]
-v.shot.changed()
-v.t, v.view = 60.0, "free"
-v.shot.events.pop()
-v.cam.pos = (420.0, 260.0, -700.0)
-v.look_at((60, 20, 400))
-key(v, pygame.K_f, CT)
-v.t = 65.0
-drawn, line = [], v.scene._line
-v.scene._line = lambda ctx, a, b: (drawn.append((a, b)), line(ctx, a, b))
-v.draw()
-del v.scene._line
-a, b = drawn[-1]
-n, q = photo.game._unit(*(b[i] - a[i] for i in (0, 1, 2))), foe.at(65)
-along = sum((q[i] - a[i]) * n[i] for i in (0, 1, 2))
-gap = math.dist(q, [a[i] + along * n[i] for i in (0, 1, 2)])
-check("and as drawn, from the gun", gap > 1.2 * v.types.radius(foe), gap / v.types.radius(foe))
-(ax, ay, az), (bx, by, bz), (qx, qy, qz) = (photo.to_cam(v.cam, c) for c in (a, b, q))
-ax, ay, bx, by, qx, qy = ax / az, ay / az, bx / bz, by / bz, qx / qz, qy / qz
-gap = abs((bx - ax) * (qy - ay) - (by - ay) * (qx - ax)) / math.hypot(bx - ax, by - ay)
-check("and it looks like a miss from the camera", gap > 1.1 * v.types.radius(foe) / qz, gap * qz / v.types.radius(foe))
-key(v, pygame.K_f, CT)
-check("Ctrl + F: the same", v.shot.events[-1][6] is not None and "MISSES" in v.note)
-v.finish()
-w = view(v.path)
-check("a miss is kept in the file", w.shot.data() == v.shot.data())
-v.shot.load({"items": v.shot.data()["items"], "events": [[0, "laser", me.id, None, False, 0]]})
-check("and a shot kept before there were misses opens", v.shot.events == [[0, "laser", me.id, None, False, 0, None]])
+check("and it hits", v.shot.hit(foe, 5))
+for n in v.types.names:                     # every ship, turned any way, from outside
+    if v.types.all[n][1] == "globe":
+        continue
+    v.shot.load({"items": [], "events": []})
+    me = v.sel = v.shot.add(n, (100, 50, 0), m, speed=10)
+    v.shot.add("VIPER", (0, 0, 9000), m0)
+    v.cam.pos = tuple(-3000.0 * m[6 + i] + 4000.0 * m[i] + 500 * m[3 + i] for i in (0, 1, 2))
+    v.look_at((0, 0, 0))
+    for w_ in (0, 1, 2, 3):
+        v.shot.events = []
+        v.shot.fire(0, "laser", me, False, None, w_)
+        v.view, v.t = "free", 4.0
+        p, way = me.at(4), photo.netplay.view_dir(me.axes(4), w_)
+        got = beams(v)
+        ok = len(got) == 1 and all(math.dist(c, [p[i] + way[i] * math.dist(c, p) for i in (0, 1, 2)]) < 1e-3
+                                   for c in got[0]) and math.dist(*got[0]) > 1000
+        if not ok:
+            check("%s, view %d: the beam is on the line of its sight" % (n, w_), False, (got, p, way))
+check("every ship's beam is on the line of its sight, in each view", True)
+v.shot.events = []
+v.shot.load({"items": v.shot.data()["items"], "events": [[0, "laser", me.id, None, False, 0, None]]})
+check("a kept shot opens", v.shot.events == [[0, "laser", me.id, None, False, 0]])
 v.shot.load({"items": [], "events": []})
 me = v.shot.add("VIPER", (0, 0, 0), m0)
 foe = v.shot.add("SIDEWINDER", (-150, 0, 1500), m0)
