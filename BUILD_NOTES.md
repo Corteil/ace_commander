@@ -3635,3 +3635,15 @@ what is now `ace.py` (renamed in build 50).
   beside it (`make_key_guide.py --platform picosystem`). `build_picosystem.py --uf2` downloads Pimoroni's
   firmware itself (checksum fixed). The licences of the firmware's parts go on the .uf2's drive
   (`FIRMWARE_LICENSES.txt`). DEBUG stays on. The game is build 273's.
+- **Build 275** (2026-12-22, Brian: "For the raspberry pi version, I would like a photo mode, where I can
+  select and position ships and other objects. Launch missiles and fire lasers, play each shot in slow motion,
+  and play forwards and backwards at a frame a time"): `run.py --photo`, `hosts/pi/photo.py`, and an "AC: Photo
+  Mode" shortcut (`setup_pi.sh`). Pi and PC only; the game, the badges and the packets are unchanged.
+  - A shot is a set-up and a list of events on a 20 s bar, 60 frames a second. The events are worked out once into
+    paths, so backwards and slow motion (to 1/32, drawn between frames) are look-ups, the same every time.
+  - Moving or turning something at a later frame changes the set-up so that it is there then.
+  - F / M hit the target set with T, else the nearest thing straight ahead. Missiles destroy, lasers only hit;
+    Shift swaps each. Stations, the freighter, rings, the planet and the sun can't be destroyed.
+  - The 3D is worked out at 4 times the game's 240 lines while it draws (`SUB`): corners are whole pixels, which
+    would jump about in slow motion.
+  - About 3 ms a frame at 1280 x 720 on a cloud PC, no display. **Not yet run on a Pi.** No game pad controls.

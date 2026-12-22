@@ -379,6 +379,14 @@ start, E saves it as a video (MP4, next to the replay). `--replay FILE --export 
 the video with no window. Video needs ffmpeg (`sudo apt install ffmpeg`). Missiles and explosions
 are worked out again as it plays, so small details can differ from the live match.
 
+**Photo mode:** `python3 hosts/pi/run.py --photo` (or the "AC: Photo Mode" shortcut) sets up a
+shot: add ships, stations, rocks, a planet and a sun (N), drag them into place and turn them, and
+look from anywhere. Lasers (F) and missiles (M) go off at the moment you are at on the bar along
+the bottom. Then play it: Space, or Shift + Space backwards; `-` / `=` from full speed to 1/32; left / right
+a frame at a time. F12 saves the picture without the writing, 2160 pixels high, in `~/Pictures/Ace Commander/`.
+H shows every key. The shot is kept when you leave (`--photo FILE` keeps it in a file of your
+own). It needs a mouse and a keyboard. The seconds shown are the shot's, not real time.
+
 The spectator sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 

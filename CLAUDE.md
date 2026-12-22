@@ -107,6 +107,10 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   `~/Videos/Ace Commander/`; `run.py --replay [FILE]` plays it in the spectator's views (`Player`,
   `ReplayLink`), `--export` / E make an MP4 through ffmpeg. A packet format change makes old
   replays unplayable (refused by the header's envelope version and player count).
+  **Build 275:** photo mode (`hosts/pi/photo.py`, `run.py --photo [FILE]`): `Shot` is a set-up at
+  frame 0 plus timed events, `bake()` works them out (missile paths, beams, explosions, deaths) and
+  frame t is then looked up, so it plays backwards and between frames; `PhotoScene` is
+  `spectate_view.Scene` fed from it, drawn at `SUB` times the cockpit's whole pixels.
   **Build 208:** the server's results (`plans/MULTIPLAYER_EXTRAS.md`): `hosts/pi/tally.py` (per-round
   counts fed by the spectator, match score, Elite rating, awards) and `hosts/pi/results_pane.py`
   (the table and kill table, after each round over the views and after the game in the lobby).

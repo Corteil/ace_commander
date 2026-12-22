@@ -1260,7 +1260,7 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
     finish = getattr(view, "finish", None)
     if finish is not None:
         finish()                    # (a recording under way is saved)
-    print("spectator: ended (%s) after %d frames" % (why, n), flush=True)
+    print("%s: ended (%s) after %d frames" % (getattr(view, "name", "spectator"), why, n), flush=True)
     close = getattr(link, "close", None)
     if close is not None:
         close()
