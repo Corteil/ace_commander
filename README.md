@@ -380,6 +380,31 @@ start, E saves it as a video (MP4, next to the replay). `--replay FILE --export 
 the video with no window. Video needs ffmpeg (`sudo apt install ffmpeg`). Missiles and explosions
 are worked out again as it plays, so small details can differ from the live match.
 
+**Photo mode:** `python3 hosts/pi/run.py --photo` (or the "AC: Photo Mode" shortcut) sets up a
+shot: add ships, stations, rocks, a planet and a sun (N), drag them into place and turn them, and
+look from anywhere. Click one and the buttons down the right change its type, its colour, its
+laser's and missiles' colours and its colour fill, fire, launch a missile, destroy it or take it out (REMOVE).
+- **Moving and turning:** MOVE / TURN (it opens by itself for a thing just added) has a button for each way, which
+  goes on while it is held down. Or drag it with the mouse; Ctrl + drag turns it, Shift + drag brings it nearer.
+  From the chase view the camera stays where it was, so you see the ship move; C goes behind it again.
+- **Lasers** go straight down the middle of the ship's sight and hit only what is in the way. To hit the target
+  set with T, face it first (FACE TARGET, or Y); to miss, point a little to one side.
+- **History:** HISTORY (F5) lists every laser, missile and explosion, with what it hit: click one to go to its frame, X
+  removes it. Or click a laser or missile in the picture, then Delete. UNDO and REDO (Ctrl + Z, Ctrl + Y) are beside it.
+- **Flying:** Enter (or FLY IT) takes a ship's controls and records the flight into the shot: W / S / A / D or
+  the arrows, Q / E yaw, + / - speed, Space the laser, M a missile; Enter lets go. Go back to the
+  start, click another ship and fly that one alongside. A game pad flies too (Start takes the controls).
+- **Views:** V goes round free, chase and the ship's own front, rear, left and right views (1-4). In
+  those, a click on another ship moves to that one.
+- **Playing:** Space, or Shift + Space backwards; `-` / `=` from 8x to 1/32; left / right a frame at a time.
+- **Recorded games:** Ctrl + O (or GAMES, or `--photo FILE.acr`) opens a game recorded with R in the server
+  or spectator, to play the same way. Its ships fly as they did, but can be coloured, filled,
+  destroyed, seen from and copied, and your own things put among them.
+
+F12 saves the picture without the writing, 2160 pixels high, in `~/Pictures/Ace Commander/`. H shows
+every key. The shot is kept when you leave (`--photo FILE` keeps it in a file of your own). It needs a
+mouse and a keyboard.
+
 The spectator sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 
