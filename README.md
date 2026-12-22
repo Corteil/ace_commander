@@ -61,7 +61,8 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
   menu's **RETURN TO LOBBY** leaves it for the lobby. The modes:
   - **DUEL**: two players, 8000 apart and facing. Destroyed: C starts the next round, both
     back at their ends with full shields, missiles and E.C.M.; the score is kept.
-  - **FREE FOR ALL**: everyone against everyone; 10 kills wins.
+  - **FREE FOR ALL**: everyone against everyone; the first to the host's KILLS TO WIN
+    (3 to 50, 10 to start with) wins.
   - **TEAMS**: red against blue; no friendly fire; 10 team kills wins.
   - **CAPTURE FLAG**: red and blue teams, each with a ring in its colour. Fly through the
     other team's ring to take its flag (the ring goes grey and your name shows *FLAG*), then

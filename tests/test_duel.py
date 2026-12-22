@@ -658,6 +658,7 @@ check("player: SHIP picks the ship (build 240), and the others hear it", ship_no
 # and everyone again after GAME OVER
 f.duel.host(duel.FFA)
 f.d_row = f._host_rows(f.duel).index("party")
+f.mp_name = None                        # (never named here)
 bs.tick(f, fresh=["JOYRIGHT"])
 check("party: PARTY on the HOSTING page: on, the host is asked, fresh", f.duel.party_on
       and f.mode == "player" and f.mp_name == "" and f.mp_colour == cockpit_.RAINBOW[0]
@@ -675,6 +676,13 @@ f.pl_sel = 4
 bs.tick(f, fresh=["CONFIRM"])
 check("party: DONE: back to HOSTING, as ZED", f.mode == "duel" and f.duel.role == duel.HOST
       and f.duel.name == "ZED")
+f.mp_colour, f.mp_laser = cockpit_.RAINBOW[2], cockpit_.RAINBOW[3]
+f._party_next()                         # GAME OVER: asked again (build 279, Brian: the name
+check("party: asked again with the name and colours kept", f.mode == "player" and f.mp_name == "ZED"
+      and f.mp_colour == cockpit_.RAINBOW[2] and f.mp_laser == cockpit_.RAINBOW[3])     # stays)
+f.pl_sel = 4
+bs.tick(f, fresh=["CONFIRM"])
+check("party: DONE again: still ZED", f.mode == "duel" and f.duel.name == "ZED")
 check("party: no PARTY MODE in Options any more", not any(i.startswith("PARTY") for i in f._settings(True)))
 # a guest joining ZED's party is asked
 air6 = Air()

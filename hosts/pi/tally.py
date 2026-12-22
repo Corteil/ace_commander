@@ -97,11 +97,13 @@ class Stat:
         n = self.shots()
         return min(1.0, self.hits / n) if n > 0 else 0.0
 
-    def kd(self):
-        """K/D as shown: kills / deaths to one place, or the kills and a star (no deaths)."""
+    def kd(self, kills=None):
+        """K/D as shown: kills (or those given) / deaths to one place, or the kills and a
+        star (no deaths)."""
+        k = self.kills if kills is None else kills
         if self.deaths == 0:
-            return "%d*" % self.kills if self.kills else "-"
-        return "%.1f" % (self.kills / float(self.deaths))
+            return "%d*" % k if k else "-"
+        return "%.1f" % (k / float(self.deaths))
 
     def score(self):
         return (self.kills * PTS_KILL + self.pirates * PTS_PIRATE + self.takes * PTS_TAKE
@@ -122,14 +124,15 @@ class Stat:
 class Line:
     """One player's results, as shown."""
 
-    def __init__(self, st, awards, order, nemesis=None):
+    def __init__(self, st, awards, order, nemesis=None, coop=False):
         self.slot = st.slot
         self.nemesis = nemesis      # (name, times) of who destroyed them most, or None
         self.name = st.name
         self.team = st.team
-        self.kills = st.kills
+        self.coop = coop            # co-op: the kills are pirates (build 279)
+        self.kills = st.pirates if coop else st.kills
         self.deaths = st.deaths
-        self.kd = st.kd()
+        self.kd = st.kd(self.kills)
         self.points = st.score()
         self.rating = st.rating()
         self.rank = RANK_NAMES[self.rating]
@@ -189,7 +192,7 @@ class Tally:
         if k is None or by == victim:
             v.crashes += 1          # a crash, the sun, the station: nobody's kill
             return
-        if self._teamed() and k.team == v.team:
+        if duel.COOPED[self.mode] or (self._teamed() and k.team == v.team):
             k.team_kills += 1       # (not a kill: TRAITOR, and points off)
             return
         k.kills += 1
@@ -222,6 +225,14 @@ class Tally:
             k.pirates += 1
             if near_guarded:
                 k.guard += 1
+
+    def host_scores(self, scores):
+        """Co-op: the pirates each player destroyed, as the host scores them (build 279: the
+        same numbers as on the players' screens)."""
+        if duel.COOPED[self.mode]:
+            for s, st in self.stats.items():
+                if s < len(scores):
+                    st.pirates = scores[s]
 
     def missile(self, shooter, target):
         """A missile launched; target ("p", slot) or ("n", npc id)."""
@@ -326,6 +337,7 @@ class Tally:
         rng = rng or random
         sts = [self.stats[s] for s in sorted(self.stats)]
         guarded = duel.GUARDED[self.mode]
+        coop = duel.COOPED[self.mode]
         rules = (       # award, value (more wins), qualifies
             (GRIM_REAPER, lambda s: s.kills, lambda s: s.kills > 0),
             (SITTING_DUCK, lambda s: s.slow_deaths, lambda s: s.slow_deaths > 0),
@@ -342,7 +354,7 @@ class Tally:
             (TRAITOR, lambda s: s.team_kills, lambda s: s.team_kills > 0),
             (GHOST, lambda s: s.alive, lambda s: s.taken == 0 and s.deaths == 0
              and s.alive >= GHOST_MIN),
-            (MOSTLY_HARMLESS, lambda s: -s.kills, lambda s: s.alive > 0),
+            (MOSTLY_HARMLESS, lambda s: -(s.pirates if coop else s.kills), lambda s: s.alive > 0),
             (SLOTH, lambda s: -s.mean_speed(), lambda s: s.alive >= SLOTH_MIN),
             (MARATHON, lambda s: s.flown, lambda s: s.flown > 0),
             (BARN_DOOR, lambda s: -s.accuracy(), lambda s: s.shots() >= SPRAY_SHOTS),
@@ -393,6 +405,7 @@ class Tally:
         rng: the random order the awards are picked in (tests give a seeded one)."""
         order = sorted(self.stats)
         aw = self._awards(rng)
-        lines = [Line(self.stats[s], aw[s], order, self.nemesis(s)) for s in order]
+        lines = [Line(self.stats[s], aw[s], order, self.nemesis(s),
+                      duel.COOPED[self.mode]) for s in order]
         lines.sort(key=lambda l: (-l.points, -l.kills, l.slot))
         return lines

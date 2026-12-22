@@ -1121,6 +1121,8 @@ class AceCommander(PLATFORM.App):
                     d.step_time(step)
                 elif row == "waves":
                     d.set_growing(not d.growing)
+                elif row == "kills":        # free for all's KILLS TO WIN (build 279)
+                    d.step_kills(step)
                 elif row == "rounds":
                     d.step_rounds(step)
                 elif row == "ff":
@@ -1294,10 +1296,12 @@ class AceCommander(PLATFORM.App):
             self._ask_player()
 
     def _ask_player(self):
-        """A party (the host's PARTY): a new player, so the PLAYER page, starting fresh."""
-        self.mp_name = ""
-        self.mp_colour = cockpit.RAINBOW[0]
-        self.mp_laser = 255
+        """A party (the host's PARTY): the PLAYER page, fresh the first time; after that with
+        the name and colours it had, till the player changes them (build 279, Brian)."""
+        if self.mp_name is None:
+            self.mp_name = ""
+            self.mp_colour = cockpit.RAINBOW[0]
+            self.mp_laser = 255
         self.pl_sel = 0
         self.mode = "player"
 
@@ -1500,6 +1504,8 @@ class AceCommander(PLATFORM.App):
         if dm.RAIDED[d.mode]:           # the defenders' colour
             teams.append("colour")
         rules_ = ["time", "lives", "rounds"]    # every mode (Brian, build 182)
+        if d.mode == dm.FFA:            # KILLS TO WIN (build 279, Brian)
+            rules_.insert(0, "kills")
         if dm.TEAMED[d.mode] or dm.COOPED[d.mode]:  # FRIENDLY FIRE (build 219): team-mates
             rules_.append("ff")
         kit = ["hship", "lasers", "fit"]    # SHIP, LASER, FITTED (builds 240, 243): everyone's
@@ -1535,26 +1541,47 @@ class AceCommander(PLATFORM.App):
         dcol = d.defend_colour if d.role == dm.HOST else (
             d.host_p.defend_colour if d.host_p is not None else dm.DEFEND_COLOUR)
         devs = d.devices()
-        rows = [0, 0]
         size = 11 if step >= 14 else 10
+        cols = ([], [])
         for i, (name, colour, slot, t) in enumerate(d.party()):
             if dm.TEAMED[mode] and t == dm.UNKNOWN:    # PICK RANDOM: drawn at the start
                 rgb = cockpit.GREY
-                name = name + "?"
-                col = 0 if rows[0] <= rows[1] else 1
+                name = name[:9] + "?"
+                col = 0 if len(cols[0]) <= len(cols[1]) else 1
             elif dm.TEAMED[mode]:
                 rgb = dm.raid_rgb(dcol, t) if dm.RAIDED[mode] else dm.TEAM_RGB[t]
                 col = t & 1
             else:
                 rgb = cockpit.ship_rgb(colour)
                 col = i & 1
-            x = -100 if col == 0 else 6
-            y = top + rows[col] * step
-            rows[col] += 1
             dev = devs[i] if i < len(devs) else None
             tag = dm.DEV_TAGS[dev] if dev is not None and dev < len(dm.DEV_TAGS) else "?"
-            w = cockpit.dev_tag(ctx, tag, x, y, size - 2)
-            text(ctx, name[:10], x + w + 3, y, size, rgb, -1)
+            cols[col].append((tag, name[:10], rgb))
+        for col, side in enumerate(cols):   # each column's tiles in the middle of its half
+            if not side:                    # (build 279, Brian), their left edges in line
+                continue
+            wide = (max(len(e[1]) for e in side) * size * (0.35 if config.wide else 0.7)
+                    + 2 * (size - 2) * 0.62 + 7)    # (a wide host spreads the page, not its text)
+            mid = 30 if isinstance(ctx, _Shifted) else 51   # (closer beside a party's keys: they
+            x = int((-mid if col == 0 else mid) - wide / 2)     # need the width on a 4:3 screen)
+            y = top
+            for tag, name, rgb in side:
+                w = cockpit.dev_tag(ctx, tag, x, y, size - 2)
+                text(ctx, name, x + w + 3, y, size, rgb, -1)
+                y += step
+
+    @staticmethod
+    def _party_rows(d):
+        """How many lines _draw_party takes: its longer column."""
+        from . import duel as dm
+        who = d.party()
+        mode = d.mode if d.role == dm.HOST else (d.host_p.mode if d.host_p is not None else 0)
+        if not dm.TEAMED[mode]:
+            return (len(who) + 1) // 2
+        n = [len([1 for e in who if e[3] == t]) for t in (0, 1)]
+        if sum(n) < len(who):               # PICK RANDOM: not drawn yet
+            return (len(who) + 1) // 2
+        return max(n)
 
     def _draw_mresults(self, ctx):
         """YOUR RESULTS (build 221, Brian): after a server's game, the rating, score, kills
@@ -1668,6 +1695,8 @@ class AceCommander(PLATFORM.App):
                     v = "TIME: " + dm.time_name(d.time_limit())
                 elif row == "waves":
                     v = "WAVES: " + ("GROWING" if d.growing else "STEADY")
+                elif row == "kills":
+                    v = "KILLS TO WIN: %d" % d.kills_to_win
                 elif row == "rounds":
                     v = "ROUNDS: " + dm.rounds_name(d.rounds)
                 elif row == "party":
@@ -1716,8 +1745,9 @@ class AceCommander(PLATFORM.App):
                      cockpit.YELLOW)
                 text(ctx, "F: stop", 0, 80, 12, cockpit.GREY)
         else:
-            text(ctx, "WAITING ROOM" if d.waiting_room() else "JOINING", 0, -82, 16, cockpit.WHITE)
             o = d.host_p
+            if not d.accepted() or o is None or o.t >= dm.GONE or d.waiting_room():  # (else below)
+                text(ctx, "WAITING ROOM" if d.waiting_room() else "JOINING", 0, -82, 16, cockpit.WHITE)
             if o is None or o.t >= dm.GONE:
                 text(ctx, o.name if o is not None else "?", 0, -40, 17, cockpit.GREY)
                 text(ctx, "HOST GONE", 0, 0, 14, cockpit.RED)
@@ -1736,51 +1766,59 @@ class AceCommander(PLATFORM.App):
                 else:
                     text(ctx, "waiting" + dots, 0, 52, 11, cockpit.GREEN)
             elif d.accepted():
-                text(ctx, dm.MODE_NAMES[o.mode], 0, -64, 14, cockpit.GREEN)
-                y = -46
                 t = d.my_team()
-                if t is not None and dm.TEAMED[o.mode]:     # sizes, and how teams are picked
+                teamed = t is not None and dm.TEAMED[o.mode]
+                lines = []          # (text, size, rgb, the room it takes), then placed (build 279)
+                if teamed:          # sizes, and how teams are picked
                     sz = dm.SIDES_CHOICES[o.teamopt & 15] if (o.teamopt & 15) < len(dm.SIDES_CHOICES) else None
-                    text(ctx, "SIDES: %s  %s" % ("ANY" if sz is None else "%d v %d" % sz,
-                                                 "RANDOM" if o.teamopt & dm.RANDOM_TEAMS else "CHOOSE"),
-                         0, y, 10, cockpit.GREY)
-                    y += 13
+                    lines.append(("SIDES: %s  %s" % ("ANY" if sz is None else "%d v %d" % sz,
+                                                     "RANDOM" if o.teamopt & dm.RANDOM_TEAMS else "CHOOSE"),
+                                  10, cockpit.GREY, 14))
                 if t == dm.UNKNOWN:
-                    text(ctx, "TEAMS DRAWN AT THE START", 0, y, 11, cockpit.YELLOW)
-                    y += 16
+                    lines.append(("TEAMS DRAWN AT THE START", 11, cockpit.YELLOW, 15))
                 elif t is not None:     # left / right asks for the other team
-                    text(ctx, "< YOU: %s >" % dm.team_label(o.mode, t), 0, y, 13,
-                         dm.raid_rgb(o.defend_colour, t) if dm.RAIDED[o.mode] else dm.TEAM_RGB[t])
-                    y += 16
+                    lines.append(("< YOU: %s >" % dm.team_label(o.mode, t), 13,
+                                  dm.raid_rgb(o.defend_colour, t) if dm.RAIDED[o.mode] else dm.TEAM_RGB[t], 15))
                 if dm.GUARDED[o.mode]:
                     on = o.opts & dm.OPT_PIRATES or dm.COOPED[o.mode]
-                    text(ctx, "PIRATES: " + (dm.LEVEL_NAMES[min(2, (o.opts >> 1) & 3)] if on else "OFF"),
-                         0, y, 11, cockpit.GREY)
-                    y += 14
+                    lines.append(("PIRATES: " + (dm.LEVEL_NAMES[min(2, (o.opts >> 1) & 3)] if on else "OFF"),
+                                  10, cockpit.GREY, 12))
                 if dm.STATIONED[o.mode]:    # the host's station and waves
-                    text(ctx, "%s  %s" % (dm.station_name((o.opts >> 6) & 3),
-                                          "GROWING" if o.opts & dm.OPT_GROW else "STEADY"),
-                         0, y, 10, cockpit.GREY)
-                    y += 12
+                    lines.append(("%s  %s" % (dm.station_name((o.opts >> 6) & 3),
+                                              "GROWING" if o.opts & dm.OPT_GROW else "STEADY"),
+                                  10, cockpit.GREY, 12))
                 times = dm.mode_times(o.mode)   # the host's TIME, LIVES, ROUNDS (build 182)
                 secs = times[min(len(times) - 1, (o.opts >> 3) & 3)]
-                text(ctx, "TIME %s  LIVES %s  ROUNDS %s" % (
+                lines.append(("TIME %s  LIVES %s  ROUNDS %s" % (
                     dm.time_name(secs), str(o.opts2) if o.opts2 else "ANY",
-                    dm.rounds_name(o.rounds) if o.rounds else "ANY"), 0, y, 10, cockpit.GREY)
-                y += 14
+                    dm.rounds_name(o.rounds) if o.rounds else "ANY"), 10, cockpit.GREY, 12))
+                if o.mode == dm.FFA:            # KILLS TO WIN (build 279), STARTS (239)
+                    lines.append(("KILLS TO WIN %d%s" % (dm.kills_from(o.copt),
+                                                         "  STARTS 3D" if o.copt & dm.COPT_3D else ""),
+                                  10, cockpit.GREY, 12))
                 more = "LASER %s" % dm.LASER_KIND_NAMES[o.laser_i]     # (build 240)
                 hs = [o.host_ship, getattr(o, "host_ship2", 0) if dm.TEAMED[o.mode] else 0]
                 if any(hs):                     # the host's SHIP, one a side (builds 243, 245)
                     more = " / ".join(self._ship_title(dm.NET_SHIPS[h - 1]) if h else "ANY"
                                       for h in (hs if dm.TEAMED[o.mode] else hs[:1])) + "  " + more
-                if o.mode == dm.FFA and o.copt & dm.COPT_3D:    # (build 239: the host's HELLO)
-                    more += "  STARTS 3D"
-                text(ctx, more, 0, y - 2, 10, cockpit.GREY)
-                y += 12
+                lines.append((more, 10, cockpit.GREY, 12))
                 if o.teamopt & dm.PARTY:
-                    text(ctx, "PARTY: B FOR YOUR NAME, SHIP, COLOURS", 0, y - 2, 9, cockpit.YELLOW)
-                    y += 12
-                self._draw_party(ctx, d, y + 2)
+                    lines.append(("PARTY: B FOR YOUR NAME, SHIP, COLOURS", 9, cockpit.YELLOW, 12))
+                # the lines, then the players, above "waiting for the host" at 64: closer
+                # together, and from higher up, when there are many (build 279: in the raids
+                # five or more players ran into it and off the screen)
+                n = self._party_rows(d)
+                tall = sum(l[3] for l in lines) + 14 * n
+                head, y, k, step = -82, -47, 1.0, 14
+                if tall > 100:
+                    head, y, step = -98, -68, 12
+                    k = min(1.0, (118.0 - 12 * n) / (tall - 14 * n))
+                text(ctx, "JOINING", 0, head, 16 if head > -90 else 13, cockpit.WHITE)
+                text(ctx, dm.MODE_NAMES[o.mode], 0, (head + y) // 2, 14 if head > -90 else 13, cockpit.GREEN)
+                for s_, size, rgb, room in lines:
+                    text(ctx, s_, 0, y, size if k > 0.95 else min(size, 11), rgb)
+                    y += room * k
+                self._draw_party(ctx, d, y + 2, step)
                 text(ctx, "waiting for the host" + dots, 0, 64, 11, cockpit.GREEN)
             else:
                 text(ctx, o.name, 0, -40, 17, cockpit.ship_rgb(o.colour))

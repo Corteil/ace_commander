@@ -223,6 +223,7 @@ class Spectator:
         self.result = 0
         self.mtime = 0.0
         self.field_size = 0         # NORMAL or DENSE (build 227: duel.FIELD_NAMES)
+        self.kills_to_win = duel.FFA_WIN    # free for all's KILLS TO WIN (build 279)
         self.ring_dist = int(duel.RING_Z)   # the host's RINGS (builds 261-262: duel.ring_from)
         self.host_ship = 0          # the host's SHIP for everyone (build 243; 0: their own)
         self.host_ship2 = 0         # and team 1's in a teamed mode (build 245)
@@ -484,6 +485,7 @@ class Spectator:
                 self.field_seed = fseed
                 self.field_size = (dev >> duel.FIELD_SHIFT) & 3
                 self.ring_dist = self._ring_heard(dev, _copt)
+                self.kills_to_win = duel.kills_from(_copt)  # (free for all's, build 279)
                 self._begin(p, guests, mode, bytes(teams), opts2, served)
             return
         p.role, p.mode, p.target = role, mode, bytes(target)
@@ -507,6 +509,7 @@ class Spectator:
             self.field_seed = fseed
             self.field_size = (dev >> duel.FIELD_SHIFT) & 3     # (a FLYING host says its game's)
             self.ring_dist = self._ring_heard(dev, _copt)
+            self.kills_to_win = duel.kills_from(_copt)  # (free for all's, build 279)
             self._begin(p, guests, mode, bytes(teams), opts2, served)  # arrived mid-game
 
     def _readmit(self, p):
@@ -652,6 +655,8 @@ class Spectator:
             self.match, self.result = match, v[3]
             self.mtime = v[4] / 10.0
             self.scores = list(v[5:5 + n])
+            if self.tally is not None:
+                self.tally.host_scores(self.scores)
             self.team = list(v[5 + n:7 + n])
             self.carrier = list(v[7 + n:9 + n])
             self.hp, self.docked, self.shield = v[9 + n], v[10 + n], v[11 + n]

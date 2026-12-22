@@ -303,6 +303,22 @@ check("pirates: credited, not after NPC_CREDIT", t.stats[0].pirates == 1 and t.s
 check("the defenders get points for the convoy", t.stats[0].defended == 1)
 check("PIRATE HUNTER and GUARDIAN", {"PIRATE HUNTER", "GUARDIAN"} <= ever(t)["ANN"], ever(t))
 
+# build 279 (Brian: "co-op games show pirate kills"): the results' kills are pirates in co-op
+t = tally.Tally(duel.SCOOP)
+t.player(1, "ANN", 0)
+t.player(2, "BEN", 0)
+t.host_scores([0, 4, 7])                # (as the host scores them, by slot)
+t.kill(2, 1)                            # friendly fire: TRAITOR, no kill, no points
+t.end(True)
+ln = {l.name: l for l in t.results()}
+check("co-op: kills are pirates, as the host has them", (ln["ANN"].kills, ln["BEN"].kills) == (4, 7)
+      and ln["BEN"].kd == "7.0" and ln["ANN"].kd == "4*", [(l.name, l.kills, l.kd) for l in ln.values()])
+check("co-op: a team-mate shot down is a team kill", t.stats[1].team_kills == 1 and t.stats[1].kills == 0)
+t = tally.Tally(duel.SRAID)
+t.player(1, "ANN", 0)
+t.host_scores([0, 4])
+check("a raid's kills are players, as before", t.stats[1].pirates == 0 and t.results()[0].kills == 0)
+
 # ---- from a real game: what the spectator hears ----------------------------------------
 M = Match(duel.DUEL, 2)
 M.fly(5)
