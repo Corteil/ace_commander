@@ -212,8 +212,8 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   the app store takes `.mpy` in a release.
 - `tools/make_release.py V [--commit] [--push]` - **the release (0.4.0 on)**: the badge app
   compiled (build_mpy, no Elite files) committed onto the `release` branch and tagged there
-  (the app store installs GitHub's tarball of the tagged commit), plus the Tufty and Pi zips
-  in `build/release/` to attach to the GitHub release. Change the version in `tildagon.toml`
+  (the app store installs GitHub's tarball of the tagged commit), plus the Tufty, Presto and Pi zips
+  and the PicoSystem's `.uf2` (firmware and game; build 274) in `build/release/` to attach to the GitHub release. Change the version in `tildagon.toml`
   and `metadata.json` on main first. `app.py` removes old .py files that a .mpy replaces (the
   store's update deletes nothing).
 - `tools/badge_log.py`, `deploy.bat` - copy to the badge, restart it, save its serial output
@@ -491,7 +491,7 @@ After the escape pod (crash or Esc) the docking scene flies the ESCAPE POD in, t
 67: `_fly_in(pod=True)` / `_pick_tunnel(pod)`). The ship you fly is `_ship_name()` (always the Cobra
 Mk III until ship types are built): the tunnels, the Repair Shop and the chase view (`Game.ship_name`)
 all ask there.
-The printable key guides are `tools/make_key_guide.py` (`--platform badge|pi|tufty|all`: key_guide.pdf,
+The printable key guides are `tools/make_key_guide.py` (`--platform badge|pi|tufty|picosystem|all`: key_guide.pdf,
 key_guide_pi.pdf (two pages), key_guide_tufty.pdf, gitignored; `make_release.py` puts the Pi's and the
 Tufty's in their zips as KEY_GUIDE.pdf): change them when a key changes. The number row is f0-f9:
 in flight 1-4 the views, 5 galactic chart, 6 local chart, 7 the target's (or here's) system data, 8

@@ -2,7 +2,7 @@
 Keyboard Hexpansion), the Raspberry Pi (keyboard and game pad), the Tufty 2350
 (its five buttons and the Qw/ST Pad) and the M5 CardputerZero (its keyboard).
 
-Usage: python tools/make_key_guide.py [--platform badge|pi|server|tufty|all] [out.pdf]
+Usage: python tools/make_key_guide.py [--platform badge|pi|server|tufty|picosystem|all] [out.pdf]
 With no file given: key_guide.pdf (the badge), key_guide_pi.pdf, key_guide_tufty.pdf
 in the repo folder (gitignored). tools/make_release.py puts the Pi's and the
 Tufty's guide in their zips as KEY_GUIDE.pdf, and the server's (the spectator and the
@@ -455,6 +455,75 @@ def tufty():
         device="the Pimoroni Tufty 2350")
 
 
+# ---- the PicoSystem (build 274; keys: hosts/picosystem/pico_ace.py) ------------------------
+
+def picosystem():
+    H = ["Action", "Keys"]
+    A2, B2 = W * 0.52, W * 0.48
+    left = [
+        section("FLYING", table([
+            ["Steer: climb, dive, roll", "D-pad"],
+            ["Fire the laser", k("A")],
+            ["Fire a missile (the diamond is green)", k("B")],
+            ["Faster / slower", k("X") + " / " + k("Y")],
+            ["Menu (the game stops)", k("X") + " + " + k("Y") + " together"],
+        ], [A2, B2], H)),
+        Paragraph("Keep a ship in the crosshair to lock a missile: the diamond round it is red, then "
+                  "green. The E.C.M. works by itself. If up and down feel the wrong way round, change "
+                  "PITCH on the title screen.", note),
+        section("TITLE SCREEN", table([
+            ["Pick a line", "D-pad " + k("↑", "↓")],
+            ["Change it", "D-pad " + k("←", "→")],
+            ["Fly", k("A")],
+        ], [A2, B2], H)),
+        Paragraph("The lines are the game, how many pilots, your ship, the level, the volume and "
+                  "the pitch.", note),
+        section("MENU  (X + Y IN FLIGHT)", table([
+            ["Pick a line", "D-pad " + k("↑", "↓")],
+            ["Choose it", k("A")],
+            ["Change the volume", "D-pad " + k("←", "→")],
+            ["Fly on", k("B") + ", " + k("X") + " or " + k("Y")],
+        ], [A2, B2], H)),
+        section("AFTER A GAME", table([
+            ["Fly again", k("A")],
+            ["Title screen", k("B")],
+        ], [A2, B2], H)),
+    ]
+    right = [
+        section("THE GAMES", table([
+            ["PRACTICE", "Waves of ships, more each time. Collect what they drop."],
+            ["DUEL", "You against one pilot: first to 3."],
+            ["FREE FOR ALL", "Everyone for themselves: first to 6."],
+            ["TEAMS", "Two or three a side: first to 10."],
+            ["CAPTURE FLAG", "Fly through their ring for the flag, then home through yours: "
+             "first to 3."],
+        ], [W * 0.32, W * 0.68], ["Game", "How to win"])),
+        Paragraph("Matches last up to 3 minutes. Shot down, you are back in 3 seconds. To score a "
+                  "flag, your own must be at home.", note),
+        section("THE DASHBOARD", table([
+            ["SP · LA · MI", "Speed, laser heat, missiles"],
+            ["SH · EN", "Shields, then energy: none left and you are shot down"],
+            ["Scanner", "Red: enemies. Blue: your side. Hollow squares: the rings"],
+            ["Yellow square", "An energy bomb: use it from the menu (practice)"],
+            ["Battery", "On the title screen and under the menu. Red: charge it"],
+            ["The light", "Red when you are hit"],
+        ], [W * 0.32, W * 0.68], ["On screen", "Means"])),
+        section("DEBUG  (ON THE MENU)",
+            Paragraph("Cheats for trying things out: " + k("A") + " does or changes a line, " + k("B")
+                      + " goes back, " + k("X") + " or " + k("Y") + " flies on. A flight with a cheat "
+                      "in it sets no best score. FRAME RATE shows frames a second.", note)),
+    ]
+    return dict(
+        heading="ACE COMMANDER · KEY GUIDE · PICOSYSTEM",
+        sub="Combat practice, and matches against computer pilots.",
+        pages=[(left, right)],
+        footer=["Install: hold X while switching on, plug it in, and copy the .uf2 file to the RPI-RP2 "
+                "drive (a computer or an Android phone).",
+                "This erases what is on the PicoSystem, best scores included. The game then starts at "
+                "switch-on."],
+        device="the Pimoroni PicoSystem")
+
+
 # ---- the server, the spectator and the director's desk (Pi and computers) ---------------
 
 def server():
@@ -557,6 +626,7 @@ def server():
 PLATFORMS = {"badge": (badge, "key_guide.pdf"), "pi": (pi, "key_guide_pi.pdf"),
              "server": (server, "key_guide_server.pdf"),
              "tufty": (tufty, "key_guide_tufty.pdf"),
+             "picosystem": (picosystem, "key_guide_picosystem.pdf"),
              "cardputerzero": (cardputerzero, "key_guide_cardputerzero.pdf")}
 
 
