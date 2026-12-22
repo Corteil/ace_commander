@@ -1,59 +1,77 @@
-# Handover for the next session (updated 2026-12-04, after build 232)
+# Handover for the next session (updated 2026-12-22, after build 274)
 
-Read CLAUDE.md first (files, rules, the badge workflow), then the builds named here in
-BUILD_NOTES.md.
+For the Claude session on Brian's Raspberry Pi, from a cloud session that couldn't reach any device.
+Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in BUILD_NOTES.md.
 
-**Rule:** copy / reset / REPL on the badge or the Tufty only after Brian says OK.
+**Rules:**
+- Copy / reset / REPL on the badge, the Tufty, the Presto or the PicoSystem only after Brian says OK.
+- Pushing the release branch and tag, and publishing the GitHub release, are public: ask Brian first.
+- Never publish Elite-derived files (`ship_data.py`, `game_data.py`, `elite_sfx.py`): no `--elite` build
+  goes in a release.
 
 ## Where things stand
-- **Released:** v0.11.0 (2026-12-03), builds up to 207: the badge app on the `release` branch,
-  with the Pi and Tufty zips, the key guide and the pad guide attached to the GitHub release.
-- **On main since then** (PRs #102-#109, 2026-12-04):
-  - Builds 208-214: the server's results and awards (server only, `hosts/pi/tally.py`,
-    `results_pane.py`). 18 awards, at most 2 each, passed to the runner-up, ties at random.
-  - Builds 215-218: the end screens with each player's round and game tallies and their nemesis
-    (badge app: `duel.py`, `cockpit.py`).
-  - **Build B, builds 219-222 (envelope 0xA4: every device must be updated together, older
-    ones show UPDATE REQUIRED; older replays can't be played):**
-    - 219: FRIENDLY FIRE on the HOSTING / SETUP page (bit 128 of the team set-up byte).
-    - 220: the laser shots counted in bits 2-4 of the pose's flags; exact accuracy awards.
-    - 221: RESULTS from the server at a game's end, and the YOUR RESULTS page after the game over
-      screen (`awards.py`, new).
-    - 222: win / lose / draw tunes on the game over screen (`sfx.TUNES`, our own melodies).
-- **Build C, build 223** (PR #110; the convoy; also under 0xA4): CONVOY
-  EASY / NORMAL / HARD (9000 / 4500 / 2250), PIRATES MAX 2-8, escorts in a V, each wave's first
-  half from ahead and the rest 5 s later from any side, the convoy solid (players and pirates
-  bounce off). One more byte at the end of HELLO / START.
-- **Build D, builds 224-226** (Capture Flag; under 0xA4): 24 indestructible rocks (`field.py`,
-  `rock_ships.py`, nine original shapes) from the host's seed (a 16-bit `H` at the end of HELLO /
-  START); solid, they stop lasers and missiles and block lock; the radar shows everything (rocks as
-  dim dots); a big rock filled only with something behind it (`FILLS_MAX` 3), always on the Pi's
-  spectator / server. The flag lamp (badge left of the radar, Pi and Tufty dashboards) and rings as
-  hollow squares on the radar. Build 226: a large lump always blocks the line between the rings
-  (no direct flight), and the fills go to the nearest big rocks with something behind them.
-  Build 227: DENSE (a sphere since build 231) for Pi-only games: HELLO says each
-  player's device (`duel.DEV_*`), the host's FIELD line offers it when everyone is on a
-  `DENSE_DEVICES` device ((DEV_PC, DEV_ZERO) since build 236); DEBUG > DISPLAY > TEST
-  FIELD flies a field alone, for timing. Build 228: rings are never filled (seen through).
-  Build 229: the badge's three fills go first to rocks hiding a ring or a ship. Build 230: a
-  rock partly behind you is cut at the near plane (drawn and filled; ships unchanged).
-  Build 231: DENSE is a sphere (108 rocks inside `field.SPHERE_R`, 10000), and the sphere is
-  the playing field's edge, never drawn: FIELD EDGE near it, RETURN TO FIELD and a 10 s count
-  outside it, then destroyed and out of the match (`duel.DQ_SRC` in KILLED, `Duel.dq`).
-- **Build 232:** no energy bomb and no escape pod in a multiplayer game (`Game.net` set).
-  Renders: `python3 tests/render_field.py`.
-- **The awards table:** BUILD_NOTES builds 208-214 and the table in `plans/MULTIPLAYER_EXTRAS.md`.
-- **Pi install:** `hosts/pi/setup_pi.sh` (PR #100) installs or updates in one line, with desktop
-  shortcuts "AC: Play" and "AC: Server / Watch". The README has the curl line.
-- **Tests:** `python3 tests/run_all.py` takes about 20 s. In a cloud session, without the Elite
-  files, the tests that need them fail: test_game, app, commander, galaxy, market, equipment,
-  shipyard, find, equip_effects, describe, missions, and part of leds. test_game hasn't run
-  since build 223 changed `Game._collide` (the solid box): run it on the Pi first.
+- **main is version 1.3.0, not released yet.** The latest release is v1.2.0 (builds up to 265).
+- Merged on 2026-12-22, PRs #141 and #142:
+  - 266: Adafruit's Mini I2C Gamepad (seesaw) on the Tufty (`hosts/i2c_pads.py`).
+  - 267: the Presto (`hosts/presto/`), everything but multiplayer.
+  - 268-273: the PicoSystem (`hosts/picosystem/`), fighting only, with computer pilots.
+  - 274: the PicoSystem is released as a `.uf2`, with its key guide.
+- The badge game, the Pi's and the multiplayer packets (envelope 0xA5) are unchanged since 1.2.0.
 
-## Confirmed (2026-12-03)
-Brian tested builds 201-207 on badge 7c4fad and the Pi, with no errors in the log. That
-included a three-round duel with the Pi as host. `MISSILE_RANGE` stays at 10,000 ("is fine").
-Player against player on the Pis "works great". See BUILD_NOTES build 203.
+## Job 1: release 1.3.0
+1. `git checkout main && git pull`; the tree must be clean.
+2. Install littlefs-python for the Python that runs `make_release.py` (new: the PicoSystem's `.uf2` needs it).
+   As before it also needs ReportLab, the DejaVu fonts, pygame, the badge's mpy-cross 1.28 and
+   MicroPython 1.29's (`~/.local/share/venvs/mpycross129`). Pimoroni's firmware is downloaded the first time
+   into `build/firmware/` and its checksum looked at.
+3. `python3 tests/run_all.py`. **The whole suite was last run at build 269, in the cloud without the
+   Elite files:** 14 files failed, the same 14 as on 1.2.0's code: test_app, commander, describe,
+   equip_effects, equipment, find, galaxy, game, leds, market, missions, shipyard, test_pi_fill and
+   test_pi_wide. Most need the Elite files, so they should pass here. **Look at test_pi_wide**: it failed on
+   a "lobby keys at" check, not for want of the Elite files.
+4. `python3 tools/make_release.py 1.3.0` (publishes nothing). **It hasn't been run whole since build 274
+   changed it**: only its PicoSystem and Presto parts, with test version numbers. In `build/release/` there should be:
+   - `ace_commander-tufty-1.3.0.zip`, `ace_commander-presto-1.3.0.zip`, `ace_commander-pi-1.3.0.zip`
+   - `ace_commander-picosystem-1.3.0.uf2` (about 1.3 MB) and `ace_commander-picosystem-1.3.0-KEY_GUIDE.pdf`
+5. With Brian's OK: `python3 tools/make_release.py 1.3.0 --push` (the `release` branch and tag v1.3.0).
+6. The other guides, as 1.2.0 had them:
+
+       python3 tools/make_key_guide.py --platform badge build/release/Ace_Commander_Key_Guide.pdf
+       python3 tools/make_key_guide.py --platform server build/release/Ace_Commander_Server_Guide.pdf
+       python3 tools/make_pad_guide.py build/release/Ace_Commander_Pad_Guide.pdf
+       python3 tools/make_multiplayer_guide.py build/release/Ace_Commander_Multiplayer_Guide.pdf
+
+7. With Brian's OK: the GitHub release on tag v1.3.0, called "Ace Commander 1.3.0", with the notes in
+   `plans/RELEASE_1.3.0.md` and those nine files. If the Presto or the gamepad has been tried by then, change the
+   notes: they say neither has.
+8. Check the badge's app store offers 1.3.0.
+
+## Job 2: first runs on real hardware
+- **Presto** (Brian didn't have it to hand on 2026-12-22): firmware v2.0.0 and a pad on the Qw/ST connector.
+  `python3 hosts/presto/build_presto.py --mpy --copy PORT`, then Ace Commander in its launcher. Look at: does
+  it start, the frame rate, the text's size, the buzzer (GPIO 43), the back LEDs, both pads, the save after a
+  restart. Only ever run on a PC with stand-ins.
+- **Adafruit gamepad on the Tufty**: found at start-up and when plugged in later, the stick's directions and
+  how it steers, START as + and SELECT as -, and the Qw/ST Pad still working.
+- Then change "not yet run" in README.md, `hosts/presto/README.md` and CLAUDE.md, and add to BUILD_NOTES.md.
+
+## The PicoSystem: what Brian has said
+- It runs on Brian's, installed from an Android phone with the `.uf2`. "seems better, working well fps is reported as 20"
+  (build 272); "seems to be working ok" (build 273). Which mode the 20 was in isn't known.
+- **Decided:** fighting only, no radio multiplayer; released as a `.uf2`; DEBUG stays on; an update may wipe the
+  best scores ("don't worry about saving scores").
+- Still to hear: the frame rate with 3 A SIDE, whether HARD is fair now (`PUNCH`, `RELOAD` in `pico_match.py`), and the
+  voltage at which BATTERY LOW comes up and how long it lasts after (`BARS` in `pico_ace.py` is a guess from
+  lithium batteries in general).
+- The emulator used in the cloud isn't in the repo: rp2040js, with the buttons' pads set to their reset value
+  (0x56) and the end of each screen transfer supplied by hand. Its 20 frames a second matched the real one.
+
+---
+
+# Older, written 2026-12-04 (build 232)
+
+Not looked at again since: releases up to 1.2.0 have come out, so some of this will be done. Check
+BUILD_NOTES.md and ask Brian before acting on any of it. The whole old handover is in git (1b569fd).
 
 ## Not yet tried with real players
 Nothing since build 214 has run on a badge, the Pi or the Tufty. All of it needs every device
@@ -84,13 +102,6 @@ updated at once (0xA4). With Brian's OK to copy:
   second for four players), whether E's MP4 plays, and whether the results pane shows in a
   replay.
 
-## Next: the multiplayer extras plan (`plans/MULTIPLAYER_EXTRAS.md`)
-Builds A (208-214), B (219-222), C (223) and D (224-225, on the PC) are done. Still to do:
-1. **Build D's last step: done (builds 233-235, 2026-12-04).** Measured on the badge (BUILD_NOTES
-   233): too slow even with diamonds; Brian: no rocks on the badge or the Tufty (build 235, FIELD
-   NONE whenever one is in the game). The CardputerZero plays DENSE (build 236).
-2. Then a release with every badge updated: older ones show UPDATE REQUIRED.
-
 ## Still open from before
 - Build 195 (fake pilots not clumping) hasn't been watched with a badge. Build 200 (the ECM
   range warning) hasn't been tried on the badge. Builds 193-194 (the AtomS3 bridge LED) aren't
@@ -106,9 +117,3 @@ Builds A (208-214), B (219-222), C (223) and D (224-225, on the PC) are done. St
 - Pi: KMS without a desktop, and the HyperPixel Round.
 - Replays don't record the server's own countdown.
 - A spectator view setting per pane (today one V switches every pane), if Brian wants it.
-
-## Questions for Brian at the start
-- OK to copy builds 215-223 to the badges (and the Tufty) to try them?
-- How do the tunes sound? Any changes?
-- Should a team kill with FRIENDLY FIRE on cost a point (today it scores nothing)?
-- Build D next, or test and release 0.12.0 first?
