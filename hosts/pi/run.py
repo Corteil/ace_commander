@@ -3,6 +3,7 @@
     python3 hosts/pi/run.py                   as last time (first time: the badge's round screen)
     python3 hosts/pi/run.py --layout elite    a 3D view over an Elite-style dashboard
     python3 hosts/pi/run.py --full            full screen (--window: in a window)
+    python3 hosts/pi/run.py --photo           photo mode: set up a shot and play it (photo.py)
     python3 hosts/pi/run.py --no-wide         the Elite layout's screens 240 square in the middle
                                               (by default they use the window's width: Brian)
 
@@ -577,11 +578,21 @@ def main(argv=None):
     ap.add_argument("--export", metavar="OUT", nargs="?", const="", default=None,
                     help="with --replay: make a video of it (OUT, default the replay's name .mp4), "
                          "with no window; needs ffmpeg")
+    ap.add_argument("--photo", metavar="FILE", nargs="?", const="", default=None,
+                    help="photo mode: place ships and other things, fire lasers and missiles, play the "
+                         "shot slowly, backwards or a frame at a time, and save pictures; FILE keeps the "
+                         "shot (default photo.json in the data folder), or is a recorded game (.acr) to open")
     args = ap.parse_args(argv)
     if args.fill:
         fill_pref.update(fill=args.fill)
     if args.players:
         CONFIG["max_players"] = args.players    # (set before the game is imported)
+    if args.photo is not None:      # build 275
+        ace = load_game(data_dir(), args.debug)
+        import photo
+        fill_pref.apply(sys.modules[PKG + ".cockpit"], fill_pref.read_mode())
+        photo.run(ace, data_dir(), args.photo or None, full=bool(args.full), frames=args.frames)
+        return
     if args.replay is not None:     # build 207: a recorded match
         ace = load_game(data_dir(), args.debug)
         import replay

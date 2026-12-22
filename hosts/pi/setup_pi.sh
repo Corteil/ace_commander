@@ -129,6 +129,9 @@ EOF
     shortcut ace-commander-desk "AC: Server (2 screens)" \
         "The server with a director's desk here and the match alone on a second screen or window" \
         "--hd --spectate --duel --two-screens"
+    shortcut ace-commander-photo "AC: Photo Mode" \
+        "Place ships, fire lasers and missiles, play it slowly or a frame at a time, save pictures" \
+        "--photo"
     if [ $BRIDGE = 1 ]; then
         shortcut ace-commander-bridge "AC: Play with Badges" \
             "Play with badges (ESP-NOW Link badge on USB) and computers; one Pi a game" \

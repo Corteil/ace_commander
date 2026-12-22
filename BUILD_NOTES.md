@@ -3635,3 +3635,47 @@ what is now `ace.py` (renamed in build 50).
   beside it (`make_key_guide.py --platform picosystem`). `build_picosystem.py --uf2` downloads Pimoroni's
   firmware itself (checksum fixed). The licences of the firmware's parts go on the .uf2's drive
   (`FIRMWARE_LICENSES.txt`). DEBUG stays on. The game is build 273's.
+- **Build 275** (2026-12-22, Brian: "For the raspberry pi version, I would like a photo mode, where I can
+  select and position ships and other objects. Launch missiles and fire lasers, play each shot in slow motion,
+  and play forwards and backwards at a frame a time"): `run.py --photo`, `hosts/pi/photo.py`, and an "AC: Photo
+  Mode" shortcut (`setup_pi.sh`). Pi and PC only; the game, the badges and the packets are unchanged.
+  - A shot is a set-up and a list of events on a 20 s bar, 60 frames a second. The events are worked out once into
+    paths, so backwards and slow motion (to 1/32, drawn between frames) are look-ups, the same every time.
+  - Moving or turning something at a later frame changes the set-up so that it is there then.
+  - F / M hit the target set with T, else the nearest thing straight ahead. Missiles destroy, lasers only hit;
+    Shift swaps each. Stations, the freighter, rings, the planet and the sun can't be destroyed.
+  - The 3D is worked out at 4 times the game's 240 lines while it draws (`SUB`): corners are whole pixels, which
+    would jump about in slow motion.
+  - About 3 ms a frame at 1280 x 720 on a cloud PC, no display. **Not yet run on a Pi.** No game pad controls.
+- **Build 276** (2026-12-22, Brian: "Add controls for the ships including first person mode and their other view
+  points, swap between ships by clicking on them. Should be able to select colours of ships and weapons, and type of
+  ship on the fly also add a destroy button and able to turn on/off colour fill on shops and object plus play back
+  mode for recorded games"): photo mode; still Pi and PC only, nothing in the game changed.
+  - Flying: Enter takes the selected ship's controls (the game's turn rates) and the clock starts at the first
+    touch. The controls are kept frame by frame, so moving or turning the ship later moves its whole flight. Flown
+    again from the middle, the rest of that flight goes, with the shots fired in it.
+  - Views: free, chase, front, rear, left, right. A laser from a side view goes that way. The crosshair isn't in the picture.
+  - Buttons down the right side (F4 hides them): type, colours, speed, views, fly, fire, missile, destroy, fill.
+  - Colour fill: each face in its own shade, lit from the sun in the shot (from above left with none). Off is
+    the SHIP FILL setting, as before.
+  - Recorded games: the spectator plays one through once, a little a frame, and the places are kept (48 bytes a
+    thing a frame). Recorded ships can't be moved or flown: copy one (B) to fly the copy.
+  - Camera down is Z now (V is the next view).
+  - On a cloud PC: a Capture Flag game with the NORMAL field about 11 ms a frame at 1280 x 720, HUGE 30 ms
+    (more with everything filled). **Not yet run on a Pi, nor with a game pad.**
+- **Build 277** (2026-12-22, Brian, after trying photo mode on the Pi: "when add a ship or object, need to be able to
+  change the position of the selected ship and its rotation in the 3rd person. should be able to remove objects, lasers
+  should be able to miss"): photo mode only.
+  - The chase camera went and turned with the ship, so turning it showed nothing, and it couldn't be dragged there.
+    Now moving or turning it leaves the camera where it is (C goes behind it again).
+  - MOVE / TURN: buttons for each way, going on while held; up by themselves after adding something. Ctrl + drag (or DRAG
+    TURNS) turns it with the mouse. LEVEL puts it straight.
+  - REMOVE is there while flying too; the planet and sun can be selected, so removed, from the chase view.
+  - A laser went to its target whichever way the ship pointed, or to anything within 14 degrees. Now it always goes straight
+    down the middle of the ship's sight (Brian: "the laser should be inline with the centre of the ships target sight") and
+    hits only what it crosses (the box round the shape), at any time while it shows; so in recorded games too. FACE TARGET
+    (Y), then fire, to hit. The beam is drawn from the middle of the ship, and under it (Brian, build 278). Missiles still find what is within 14 degrees.
+- **Build 278** (2026-12-22, Brian: "also should be able to remove lasers added when selected, also add a history"): photo mode only.
+  - A click on a laser or a missile in flight selects it (white, not in the saved picture); Delete or REMOVE takes it out.
+  - HISTORY (F5): what was fired, by frame, with what it hit; a click goes there, X removes it. It isn't a list of every
+    change: for those, UNDO and now REDO (Ctrl + Y).

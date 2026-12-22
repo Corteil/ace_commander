@@ -1203,6 +1203,8 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
     present = getattr(view, "present", None)
     clock = pygame.time.Clock()
     pads = {}
+    if hasattr(view, "pads"):       # (photo mode flies with the sticks: build 276)
+        view.pads = pads
     if sdl_controller is not None:
         try:
             sdl_controller.init()
@@ -1236,7 +1238,7 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
                 except Exception:
                     pass
             elif sdl_controller is not None and e.type == pygame.CONTROLLERBUTTONDOWN:
-                key = pad_key(e.button)
+                key = getattr(view, "pad_key", pad_key)(e.button)
             if key is not None:
                 if key == pygame.K_F11:
                     view.full = not view.full
@@ -1260,7 +1262,7 @@ def loop(view, link, full=False, frames=None, size=(960, 540)):
     finish = getattr(view, "finish", None)
     if finish is not None:
         finish()                    # (a recording under way is saved)
-    print("spectator: ended (%s) after %d frames" % (why, n), flush=True)
+    print("%s: ended (%s) after %d frames" % (getattr(view, "name", "spectator"), why, n), flush=True)
     close = getattr(link, "close", None)
     if close is not None:
         close()
