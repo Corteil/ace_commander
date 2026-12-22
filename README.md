@@ -392,8 +392,8 @@ Work in progress: see `hosts/pi/PLAN.md`.
   DUEL, FREE FOR ALL, TEAMS and CAPTURE FLAG against computer pilots; the rest doesn't fit in
   its memory.
 
-The Presto and PicoSystem versions and the Adafruit gamepad have been tried only in tests on a
-PC so far, not on the devices.
+The PicoSystem version runs on a real one. The Presto version and the Adafruit gamepad have been
+tried only in tests on a PC so far.
 
 ## For developers
 

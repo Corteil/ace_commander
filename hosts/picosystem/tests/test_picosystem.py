@@ -180,6 +180,9 @@ frame(n=20)
 shot("title")
 check("the title: the ship, level and settings", "KESTREL" in words() and "NORMAL" in words()
       and "VOLUME 3" in words() and "PITCH NORMAL" in words() and "BEST 0" in words(), words())
+# build 271: the PITCH line ran into BEST and "A: fly" on Brian's PicoSystem
+rows = sorted(set(t[2] for t in pico.texts))
+check("the title's lines keep clear of the bottom one", rows[-1] - rows[-2] >= 11 and rows[-1] <= 110, rows)
 for want in ("DUEL", "FREE FOR ALL", "TEAMS", "CAPTURE FLAG", "PRACTICE"):
     press(RIGHT)
     if want == "FREE FOR ALL":

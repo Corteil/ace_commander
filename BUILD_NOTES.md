@@ -3612,3 +3612,6 @@ what is now `ace.py` (renamed in build 50).
     starts, shows the title and flies. Practice 20-37 frames a second with one ship about, TEAMS 20 at the
     start. The emulator doesn't time the flash memory, so a real one will be slower. Its drive was also
     read and written by MicroPython 1.29's littlefs. **Not yet run on a PicoSystem.**
+- **Build 271** (2026-12-22, Brian: "it working on the pico, menu text is cliping the boton line"): **the
+  PicoSystem build runs on a real one**, from build 270's .uf2 put on with an Android phone. The title's
+  settings moved up 6 pixels and BEST and "A: fly" 2 (the y lost its tail), its ship a little smaller and higher.

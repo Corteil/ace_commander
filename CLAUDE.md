@@ -272,7 +272,7 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   star system, a docking computer, another player, another view or rocks). **After changing game.py
   or cockpit.py run `hosts/picosystem/tests/test_picosystem.py`**: it plays the cut game against the
   whole one step for step, and says if a name in trim.py has gone or something kept needs
-  something cut. Neither host has run on its device yet (2026-12-22): copy only after Brian says OK.
+  something cut. The PicoSystem build runs on Brian's (build 270, `build_picosystem.py --uf2`); the Presto one has not run on a Presto yet (2026-12-22): copy only after Brian says OK.
 
 The repo folder must be called `ace_commander`: the tests import the app as that package, and
 it installs to `/apps/ace_commander/` on the badge.

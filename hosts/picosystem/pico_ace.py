@@ -42,7 +42,7 @@ SAVE = "/ace_commander.json"
 LEVELS = ("EASY", "NORMAL", "HARD")
 LINES = ("mode", "size", "ship", "level", "volume", "pitch")
 MENU = ("RESUME", "ENERGY BOMB", "VOLUME", "END FLIGHT")
-TOP_LINE = 65           # the title screen's first line of settings
+TOP_LINE = 59           # the title screen's first line of settings
 
 
 class App:
@@ -297,9 +297,9 @@ class App:
         c.cy = 60               # the badge's title, at half size
         letters.draw_name(c)
         s = self.show
-        z = max(200.0, s.bp.size * cockpit.FOCAL / 50)
+        z = max(200.0, s.bp.size * cockpit.FOCAL / 40)
         s.z = z
-        s.y = 28 * z / cockpit.FOCAL
+        s.y = 32 * z / cockpit.FOCAL
         ca = math.cos(self.angle)
         sa = math.sin(self.angle)
         s.m = [ca, -sa * 0.34, sa * 0.94, 0.0, 0.94, 0.34, -sa, -ca * 0.34, ca * 0.94]
@@ -311,9 +311,9 @@ class App:
             self.row("< " + s + " >" if on else s, TOP_LINE + i * 8, on, True)
         s = "" if self.kind else "BEST %d" % self.best[self.level]
         pen(15, 13, 3)
-        text(s, 2, 112)
+        text(s, 2, 110)
         pen(11, 11, 12)
-        text("A: fly", 118 - measure("A: fly")[0], 112)
+        text("A: fly", 118 - measure("A: fly")[0], 110)
 
     @staticmethod
     def row(s, y, on, can):

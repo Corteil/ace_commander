@@ -16,8 +16,7 @@ the pilots fire and how hard they hit you.
 
 The PicoSystem's whole Python memory is 204 KB, so the galaxy, trading and docking are left out,
 and so is playing other people (it has no radio). The fighting, ships and 3D view are the
-badge game's own code. **Built and tested on a PC only: not yet run on a PicoSystem, and its
-speed there isn't known.**
+badge game's own code. It runs on a real PicoSystem (build 270); its frame rate there hasn't been measured.
 
 You need the PicoSystem MicroPython firmware v2.0.0 (the MicroPython one, not the C++ games').
 
