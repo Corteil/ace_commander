@@ -14,6 +14,7 @@ import time
 
 import controls_tufty
 import fit_core
+import i2c_pads
 import platform_tufty
 from ctx_tufty import Ctx
 from layout_tufty import TuftyLayout
@@ -46,9 +47,9 @@ ASPECT = SCREEN_W / SCREEN_H    # at most this much wider than tall: the game's 
 HINT_SIZE = 11          # the hint row's game text size
 SMALL = 11              # fitted screens: no smaller font than this size's (Brian: the smallest,
                         # "desert", is almost unreadable; there is room for the next one up)
-# Qw/ST Pad: I2C0 on GP4 / GP5 at 0x21 (G1, 2026-11-19). Never GP6 / GP7: BUTTON_A
+# Qw/ST Pad (0x21) or Adafruit Mini I2C Gamepad (0x50): I2C0 on GP4 / GP5 (G1, 2026-11-19). Never GP6 / GP7: BUTTON_A
 # is GPIO7, and opening I2C there dropped the Tufty off USB.
-PAD_SDA, PAD_SCL, PAD_ADDR = 4, 5, 0x21
+PAD_SDA, PAD_SCL = 4, 5
 
 
 def _module(name):
@@ -69,7 +70,7 @@ class Host:
     def __init__(self, screen, badge, color, shape, font, rect, buttons, pad=None,
                  data_dir=DATA_DIR, buzzer=None):
         """buttons: {"A": BUTTON_A, "B": ..., "C": ..., "UP": ..., "DOWN": ...}
-        (Badgeware's constants). pad: a qwstpad.QwSTPad, or None."""
+        (Badgeware's constants). pad: a qwstpad.QwSTPad or an i2c_pads.SeesawPad, or None."""
         self.screen = screen
         self.badge = badge
         self.color = color
@@ -77,6 +78,10 @@ class Host:
         self.buttons = buttons
         self.pad = pad
         self.real_pad = pad     # the Pad found at start
+        # the hints with its buttons' own names (START for +, on the Adafruit pad)
+        self.pad_labels = i2c_pads.named(controls_tufty.PAD_LABELS, pad)
+        self.pad_labels_off = i2c_pads.named(controls_tufty.PAD_LABELS_OFF, pad)
+        self.pad_typing_hints = i2c_pads.named(controls_tufty.PAD_TYPING_HINTS, pad)
         self.buzzer = buzzer    # a buzzer found at start (_buzzer: SparkFun or Modulino), or None
         self.pad_off = False    # DEBUG > GAMEPAD OFF: the Pad ignored in combat practice
         self.waits = {}         # button -> when it went down alone (PAIR_WAIT), on self.clock
@@ -163,24 +168,30 @@ class Host:
         for name in held:
             keys.add(m[name])
         if self.pad_last:           # the hints name what was pressed last (Brian, build 126)
-            self.ctx.labels = controls_tufty.PAD_LABELS if flying else controls_tufty.PAD_LABELS_OFF
+            self.ctx.labels = self.pad_labels if flying else self.pad_labels_off
         else:
             self.ctx.labels = controls_tufty.LABELS if flying else controls_tufty.LABELS_OFF
         practising = a is not None and a.mode == "flight" and not a.career
+        steer = None                # an analogue stick, flying (the Adafruit pad's)
         if self.pad is not None and not (self.pad_off and practising):  # (GAMEPAD OFF: practice)
             try:
                 pads = self.pad.read_buttons()
+                if hasattr(self.pad, "steer") and i2c_pads.steering(a, fit_core.SCREENS):
+                    steer = self.pad.steer()
                 if self.stale_pad:      # held when the picker closed: not until let go
                     self.stale_pad = set(k for k in self.stale_pad if pads.get(k))
                 for k, v in pads.items():
                     pm = controls_tufty.PAD_MAP if in_flight else controls_tufty.PAD_MAP_OFF
-                    if k in self.stale_pad:
+                    if k in self.stale_pad or (steer is not None and k in "UDLR"):
                         continue
                     if v and k in pm:
                         keys.add(pm[k])
                         self.pad_last = True    # the Pad used: its names in the hints
             except Exception:
                 self.pad = None             # unplugged: carry on with the Tufty's buttons
+                steer = None
+        if a is not None:
+            a.analog = steer
         return keys
 
     def _typing(self, d, ms):
@@ -204,7 +215,7 @@ class Host:
                         self.pad_last = True
             except Exception:
                 self.pad = None
-        d.hints = controls_tufty.PAD_TYPING_HINTS if self.pad_last else controls_tufty.TYPING_HINTS
+        d.hints = self.pad_typing_hints if self.pad_last else controls_tufty.TYPING_HINTS
         for name in ("UP", "DOWN", "A", "B", "C"):
             if name in down and name not in self.typed:
                 d.press(name)
@@ -441,11 +452,7 @@ def _text(ctx, s, x, y, size, rgb):
 def _pad():
     try:
         from machine import I2C, Pin
-        import qwstpad
-        i2c = I2C(0, sda=Pin(PAD_SDA), scl=Pin(PAD_SCL), freq=400000)
-        if PAD_ADDR not in i2c.scan():
-            return None
-        return qwstpad.QwSTPad(i2c, PAD_ADDR)
+        return i2c_pads.open_pad(I2C(0, sda=Pin(PAD_SDA), scl=Pin(PAD_SCL), freq=400000))
     except Exception:
         return None
 

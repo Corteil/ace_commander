@@ -19,10 +19,13 @@ Made in build/release/ (gitignored):
     badge/ace_commander/              what the release branch holds
     ace_commander-badge-V.tar         the tarball as GitHub would make it (checked < 600 KB)
     ace_commander-tufty-V.zip         unzip into the TUFTY drive's apps/ folder
+    ace_commander-presto-V.zip        copy what is in it to the Presto (its README.md says how)
+    ace_commander-picosystem-V.zip    and to the PicoSystem (combat practice only)
     ace_commander-pi-V.zip            unzip anywhere; python3 ace_commander/hosts/pi/run.py
 Each zip holds its device's key guide as ace_commander/KEY_GUIDE.pdf (tools/make_key_guide.py;
 needs ReportLab and the DejaVu fonts).
-The GitHub release itself (notes, the two zips) is made afterwards, with gh.
+(The Presto's and the PicoSystem's have a README.md with their controls instead.)
+The GitHub release itself (notes, the zips) is made afterwards, with gh.
 """
 import argparse
 import io
@@ -186,6 +189,21 @@ def build_tufty(v):
     return path
 
 
+def build_small(host, v):
+    """The Presto's or the PicoSystem's: its compiled build and its README."""
+    script = os.path.join(REPO, "hosts", host, "build_%s.py" % host)
+    args = [sys.executable, script] + (["--mpy"] if host == "presto" else [])
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("build_%s failed:\n%s%s" % (host, r.stdout, r.stderr))
+    folder = os.path.join(REPO, "build", host)
+    shutil.copy2(os.path.join(REPO, "hosts", host, "README.md"), folder)
+    path = os.path.join(OUT, "ace_commander-%s-%s.zip" % (host, v))
+    zip_dir(path, folder, "ace_commander-%s" % host)
+    print("%s: %s, %d KB" % (host, os.path.basename(path), os.path.getsize(path) // 1024))
+    return path
+
+
 def build_pi(v):
     """The game as source (the Pi runs CPython) and hosts/pi, the CardputerZero's
     host on top of it and the hosts' shared fit_core.py, less their tests; then a
@@ -292,6 +310,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     badge = build_badge(a.version)
     build_tufty(a.version)
+    build_small("presto", a.version)
+    build_small("picosystem", a.version)
     build_pi(a.version)
     if a.commit or a.push:
         commit_release(a.version, badge)

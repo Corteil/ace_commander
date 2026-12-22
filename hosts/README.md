@@ -17,8 +17,12 @@ runs the same game files on another device:
   the bottom, the rest spread over the width; the game's `config.wide` pages), shared by the
   Pi (`pi/fit_pygame.py`), the CardputerZero and the Tufty; plain Python that runs on
   MicroPython. On by default everywhere but the badge (the Pi's `--no-wide` turns it off).
-- `presto/`: the Pimoroni Presto (RP2350, 4" square touchscreen, buzzer): a plan only so far,
-  `presto/PLAN.md` (2026-11-22).
+- `presto/`: the Pimoroni Presto (RP2350, 4" square touchscreen, buzzer), with a Qw/ST Pad or
+  Adafruit's Mini I2C Gamepad (build 267). See `presto/README.md`.
+- `picosystem/`: the Pimoroni PicoSystem (RP2040, 120 x 120, 204 KB of heap): combat practice
+  only, the game cut down as it is built (build 268). See `picosystem/README.md`.
+- `i2c_pads.py`: finds and reads the Qw/ST Pad or Adafruit's Mini I2C Gamepad with seesaw
+  (build 266), shared by the Tufty and the Presto. `sim_pads.py`: its stand-ins for tests.
 
 How a host works (for now): the game imports a few Tildagon firmware modules (`app`,
 `events.input`, `events.joystick`, `events.keyboard`, `frontboards.common`, `system.eventbus`,

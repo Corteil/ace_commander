@@ -1,7 +1,10 @@
 # Plan: Ace Commander on the Pimoroni Presto
 
-Status: **plan only, 2026-11-22** (Brian: "just plan for it for now, you can add a presto
-folder"). Nothing built yet. Written against `main` at c5300c3 (builds up to 144) and Pimoroni's
+Status: **built 2026-12-22 (build 267), tried on a PC only.** What was built differs from this plan:
+played with a Qw/ST Pad or Adafruit's Mini I2C Gamepad (Brian's choice), no touch controls yet
+(choice 1), the badge's round layout at 240x240 (choice 2A), PicoGraphics with its own fonts, no
+PicoVector, no multiplayer. `README.md` says how to use it; the bench questions at the end are
+still open. The plan as it was, 2026-11-22: written against `main` at c5300c3 (builds up to 144) and Pimoroni's
 Presto firmware **v2.0.0** (github.com/pimoroni/presto, released 2026-08-26). Sister hosts:
 `hosts/tufty/` (the closest: RP2350, MicroPython, Qw/ST Pad) and `hosts/pi/`.
 

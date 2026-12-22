@@ -382,6 +382,18 @@ are worked out again as it plays, so small details can differ from the live matc
 The spectator sends nothing, so it works with any player on 0.8 (`plans/SPECTATOR.md`).
 Work in progress: see `hosts/pi/PLAN.md`.
 
+## On Pimoroni's Tufty 2350, Presto and PicoSystem
+
+- **Tufty 2350** (`hosts/tufty/`): the whole game. Best with a Qw/ST Pad or Adafruit's Mini I2C
+  Gamepad with seesaw; without either, combat practice.
+- **Presto** ([`hosts/presto/`](hosts/presto/README.md)): the whole game but multiplayer, with a
+  Qw/ST Pad or the same Adafruit gamepad.
+- **PicoSystem** ([`hosts/picosystem/`](hosts/picosystem/README.md)): combat practice only; the
+  rest doesn't fit in its memory.
+
+The Presto and PicoSystem versions and the Adafruit gamepad have been tried only in tests on a
+PC so far, not on the devices.
+
 ## For developers
 
 - `python3 tests/run_all.py` runs the PC test suite, with stand-ins for the badge firmware

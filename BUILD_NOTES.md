@@ -3558,3 +3558,31 @@ what is now `ace.py` (renamed in build 50).
     others take it back, disqualified can't, the next lobby takes the waiting room first, a
     player's game isn't listed); test_pi_spectate (the spectator takes it out and back in).
     Tried only on the PC, not on the Pi 500s or badges.
+- **Build 266** (2026-12-22, Brian: "The adafruit controller should also be adding to the tufty
+  build"): Adafruit's Mini I2C Gamepad with seesaw (5743) on the Tufty as well as the Qw/ST Pad.
+  - `hosts/i2c_pads.py`: looks for a Pad (0x21, 0x23, 0x25, 0x27), then a gamepad (0x50-0x53, its
+    chip and product number checked, so nothing else at those addresses is taken for one). START
+    is +, SELECT is -; the stick past half way is the D-pad in menus, and in flight steers in
+    proportion through `AceCommander.analog`, as the Pi's game pads do. Hints name START / SELECT.
+    The driver is ours, from the seesaw's registers.
+  - Tests: `tests/test_i2c_pads.py` and a section of test_tufty_host, on a stand-in I2C bus. Not
+    yet tried with a real gamepad.
+- **Build 267** (2026-12-22, Brian: "Write two new versions of ace commander, one for the Pimoroni
+  presto and the Pimoroni Pico system. The presto will use Pimoroni i2c joypad or the adafruit"
+  gamepad): `hosts/presto/`. The whole game but multiplayer on the platform layer, the badge's
+  round layout at 240 x 240, sound on the buzzer (GPIO 43), the LED ring on the 7 back LEDs, "PLUG IN A
+  PAD" until there is one (either can be swapped while it runs). No touch controls. The compiled
+  build (331 KB) played in real MicroPython 1.29 on the PC with the firmware's calls stubbed: 475 KB
+  of heap. Not yet run on a Presto.
+- **Build 268** (2026-12-22): `hosts/picosystem/`, combat practice only. Asked, Brian chose to leave
+  multiplayer out (it has no radio, and no room).
+  - The firmware's heap is 204,160 bytes (from its link map), about 197 KB of it usable; the game's
+    modules alone take more than that. `trim.py` cuts them as the build is made (game.py 150 to
+    91 KB of source, cockpit.py 101 to 30), all compiled; 25 of the 31 ships are read one a line.
+  - Measured in a 32-bit MicroPython 1.29: modules 76 KB, with the ships 122 KB, at most 168 KB in
+    18,000 frames of three bots' fights (every ship flown, Thargoids, high waves), one of them in a
+    178 KB heap.
+  - Its own app: title (ship, level, volume, pitch), dashboard under a 120 x 92 view, menu on
+    X + Y, best scores. Sounds are one `Voice` each, not `sfx.py`'s tunes.
+  - Not yet run on a PicoSystem. **Its frame rate is the open question**: the RP2040 has no
+    floating point hardware, and the firmware collects garbage every frame.
