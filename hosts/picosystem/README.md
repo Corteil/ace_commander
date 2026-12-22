@@ -47,23 +47,20 @@ switched off.
 
 ### One file, from a phone or a computer
 
-`ace_commander-picosystem.uf2` holds Pimoroni's MicroPython firmware (v2.0.0) and the game.
+`ace_commander-picosystem-...uf2`, on the releases page, holds Pimoroni's MicroPython firmware (v2.0.0) and the game.
 **It erases what is on the PicoSystem.** Switch the PicoSystem off, hold X while switching it on, and
 plug it in: it is a USB drive called RPI-RP2. Copy the file there. It restarts by itself, and the game
 starts each time it is switched on. An error at the very end of the copy is usual: the drive goes away.
 
-To make the file, from the source, with `pip install 'mpy-cross==1.29.*' littlefs-python` and
-`pimoroni-picosystem-v2.0.0-micropython.uf2` from
-[Pimoroni's releases](https://github.com/pimoroni/picosystem/releases/tag/v2.0.0):
+To make the file from the source, with `pip install 'mpy-cross==1.29.*' littlefs-python` (it downloads
+[Pimoroni's firmware](https://github.com/pimoroni/picosystem/releases/tag/v2.0.0) the first time):
 
-    python3 hosts/picosystem/build_picosystem.py --uf2 pimoroni-picosystem-v2.0.0-micropython.uf2
+    python3 hosts/picosystem/build_picosystem.py --uf2
+
+The firmware's licences are in `FIRMWARE_LICENSES.txt`, on the PicoSystem too. The printable key guide:
+`python3 tools/make_key_guide.py --platform picosystem`.
 
 ### Beside what is already on it
-
-From a download (`ace_commander-picosystem-...zip`): copy `ace_commander.py` and the folder
-`ace_app` to the PicoSystem's root, with Thonny or:
-
-    mpremote fs cp -r ace_app ace_commander.py :
 
 From the source, with `pip install mpremote 'mpy-cross==1.29.*'`:
 

@@ -9,8 +9,8 @@
     ... --main      # it starts at switch-on: also written as main.py. With --copy this
                     # replaces a main.py already on the PicoSystem
 
-    ... --uf2 pimoroni-picosystem-v2.0.0-micropython.uf2
-                    # one file with that firmware (Pimoroni's own release) and the game on its
+    ... --uf2       # one file with Pimoroni's firmware (their release, downloaded once into
+                    # build/firmware/, or --uf2 FILE: one you have) and the game on its
                     # drive, starting at switch-on: build/ace_commander-picosystem.uf2, to copy to the
                     # RPI-RP2 drive, from a phone too. IT ERASES what is on the PicoSystem
 
@@ -23,6 +23,7 @@ Needs mpy-cross for MicroPython 1.29 (the PicoSystem's v2.0.0 firmware), as the 
 the Presto's builds: pip install 'mpy-cross==1.29.*'. --uf2 also needs littlefs-python.
 """
 import argparse
+import hashlib
 import importlib.util
 import json
 import math
@@ -31,6 +32,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOSTS = os.path.dirname(HERE)
@@ -43,6 +45,10 @@ import trim             # noqa: E402
 OUT = os.path.join(REPO, "build", "picosystem")
 APP = "ace_app"
 START = "ace_commander.py"
+LICENSES = "FIRMWARE_LICENSES.txt"      # goes with the firmware, on the .uf2's drive
+FIRMWARE = "pimoroni-picosystem-v2.0.0-micropython.uf2"
+FIRMWARE_URL = "https://github.com/pimoroni/picosystem/releases/download/v2.0.0/" + FIRMWARE
+FIRMWARE_SHA256 = "2cca1de9412e99a44e7b3a50aec4aad72a3ab18c62d51ffccc9ccd08cbfc77cf"
 HOST_FILES = ("pico_ace.py", "ctx_pico.py", "dash_pico.py", "sound_pico.py", "pico_match.py")
 # what combat practice never shows: the stations, their craft, a mined rock's splinters
 NOT_HERE = ("CORIOLIS", "DODO", "SHUTTLE", "TRANSPORTER", "SPLINTER", "PLATE")
@@ -160,8 +166,26 @@ def drive(folder):
     return {DRIVE + a: data[a:a + 256] for a in range(0, len(data), 256)}
 
 
-def one_file(firmware):
-    """The firmware's .uf2 with the build (OUT) on its drive."""
+def fetch_firmware():
+    """Pimoroni's firmware, downloaded the first time; its checksum looked at every time."""
+    path = os.path.join(REPO, "build", "firmware", FIRMWARE)
+    if not os.path.exists(path):
+        print("downloading", FIRMWARE_URL)
+        with urllib.request.urlopen(FIRMWARE_URL, timeout=60) as r:
+            data = r.read()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+    with open(path, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != FIRMWARE_SHA256:
+            raise SystemExit("%s isn't Pimoroni's v2.0.0 file: delete it and try again" % path)
+    return path
+
+
+def one_file(firmware=None):
+    """The firmware's .uf2 (Pimoroni's if none is given) with the build (OUT) on its drive."""
+    firmware = firmware or fetch_firmware()
+    shutil.copy2(os.path.join(HERE, LICENSES), OUT)
     with open(firmware, "rb") as f:
         pages = uf2_pages(f.read())
     if min(pages) != 0x10000000 or max(pages) >= DRIVE:
@@ -190,10 +214,11 @@ def main():
     ap.add_argument("--elite", action="store_true", help="your own Elite ships (ship_data.py)")
     ap.add_argument("--main", action="store_true", help="also as main.py: starts at switch-on")
     ap.add_argument("--copy", metavar="PORT", help="copy with mpremote (auto, or the port)")
-    ap.add_argument("--uf2", metavar="FIRMWARE", help="one .uf2 with this firmware and the game")
+    ap.add_argument("--uf2", metavar="FIRMWARE", nargs="?", const="",
+                    help="one .uf2: Pimoroni's firmware (or this file) and the game")
     a = ap.parse_args()
-    build(a.elite, a.main or bool(a.uf2))
-    if a.uf2:
+    build(a.elite, a.main or a.uf2 is not None)
+    if a.uf2 is not None:
         one_file(a.uf2)
     if a.copy:
         copy(a.copy)

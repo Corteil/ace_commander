@@ -3630,3 +3630,8 @@ what is now `ace.py` (renamed in build 50).
   firmware's `battery()` is the voltage on a straight line (2.8 to 4.1 V), so 46 is 3.4 V, nearly empty: the
   bars start at 3.45, 3.6, 3.75 and 3.9 V (`pico_ace.BARS`; from how lithium batteries usually
   discharge, not measured on a PicoSystem).
+- **Build 274** (2026-12-22, Brian: "Pico will release as a uf2 file. No need to turn off the debug menu"):
+  `make_release.py` makes `ace_commander-picosystem-V.uf2` in place of its zip, and its key guide as a PDF
+  beside it (`make_key_guide.py --platform picosystem`). `build_picosystem.py --uf2` downloads Pimoroni's
+  firmware itself (checksum fixed). The licences of the firmware's parts go on the .uf2's drive
+  (`FIRMWARE_LICENSES.txt`). DEBUG stays on. The game is build 273's.
