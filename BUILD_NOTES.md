@@ -3623,3 +3623,5 @@ what is now `ace.py` (renamed in build 50).
   - The pilots hit too hard: `PUNCH` 1.6 / 1.9 / 2.2 to 1.2 on every level, `RELOAD` 0.55 / 0.4 to 0.6 / 0.5
     on NORMAL / HARD. A player who does nothing in a duel, from the first hit to the end (median of 60):
     NORMAL 18 to 32 s, HARD 3.3 to 16 s, EASY 73 to 113 s. Build 269's bots were seldom hit, so hid it.
+  - On Brian's PicoSystem (2026-12-22): "seems better, working well fps is reported as 20" (which game mode
+    not said). The emulator (build 270's note) showed 20 in TEAMS too, so it is a fair guide to the speed.
