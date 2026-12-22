@@ -86,7 +86,9 @@ a.menu = a.choices().index("NEW COMMANDER")
 press(pad, "A")
 press(pad, "A")
 assert a.mode == "docked", a.mode
-assert os.path.exists(os.path.join(DATA, "commander.json")), "saved in the data folder"
+# (commander_elite.json when the Elite data files are here, else commander.json)
+SAVE = os.path.basename(sys.modules["ace_commander.ace"].SAVE_PATH)
+assert os.path.exists(os.path.join(DATA, SAVE)), "saved in the data folder"
 shot("presto_docked")
 for i, tab in enumerate(("MARKET", "EQUIP SHIP", "GALACTIC CHART", "LOCAL CHART", "SYSTEM DATA")):
     a.dock.open(tab)
