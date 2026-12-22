@@ -22,5 +22,7 @@ pad_guide.pdf
 # made by tools/build_mpy.py
 build/
 hosts/tufty/tests/shots/
+hosts/presto/tests/shots/
+hosts/picosystem/tests/shots/
 elite_sfx.py
 hosts/pi/ansible/inventory.ini

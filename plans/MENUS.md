@@ -272,9 +272,9 @@ Buttons as the rest of that mode (`controls_tufty.py`): UP / DOWN pick a line, A
 (left / right), B changes it too, A + C together goes back (the badge's F). In flight the pause
 menu (UP + DOWN together) gets an OPTIONS line to reach it.
 
-### 3.6 Pimoroni Presto (planned, `hosts/presto/PLAN.md`, nothing built)
+### 3.6 Pimoroni Presto (built, build 267: `hosts/presto/`)
 
-As the Tufty with a Pad, plus touch picking lines when the host is built. Listed so the menu's
+As the Tufty with a Pad, plus touch picking lines one day. Listed so the menu's
 data stays device-free: the Presto then only declares what it has.
 
 ### 3.7 Spectator / server (Pi `--spectate`)

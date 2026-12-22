@@ -3558,3 +3558,75 @@ what is now `ace.py` (renamed in build 50).
     others take it back, disqualified can't, the next lobby takes the waiting room first, a
     player's game isn't listed); test_pi_spectate (the spectator takes it out and back in).
     Tried only on the PC, not on the Pi 500s or badges.
+- **Build 266** (2026-12-22, Brian: "The adafruit controller should also be adding to the tufty
+  build"): Adafruit's Mini I2C Gamepad with seesaw (5743) on the Tufty as well as the Qw/ST Pad.
+  - `hosts/i2c_pads.py`: looks for a Pad (0x21, 0x23, 0x25, 0x27), then a gamepad (0x50-0x53, its
+    chip and product number checked, so nothing else at those addresses is taken for one). START
+    is +, SELECT is -; the stick past half way is the D-pad in menus, and in flight steers in
+    proportion through `AceCommander.analog`, as the Pi's game pads do. Hints name START / SELECT.
+    The driver is ours, from the seesaw's registers.
+  - Tests: `tests/test_i2c_pads.py` and a section of test_tufty_host, on a stand-in I2C bus. Not
+    yet tried with a real gamepad.
+- **Build 267** (2026-12-22, Brian: "Write two new versions of ace commander, one for the Pimoroni
+  presto and the Pimoroni Pico system. The presto will use Pimoroni i2c joypad or the adafruit"
+  gamepad): `hosts/presto/`. The whole game but multiplayer on the platform layer, the badge's
+  round layout at 240 x 240, sound on the buzzer (GPIO 43), the LED ring on the 7 back LEDs, "PLUG IN A
+  PAD" until there is one (either can be swapped while it runs). No touch controls. The compiled
+  build (331 KB) played in real MicroPython 1.29 on the PC with the firmware's calls stubbed: 475 KB
+  of heap. Not yet run on a Presto.
+- **Build 268** (2026-12-22): `hosts/picosystem/`, combat practice only. Asked, Brian chose to leave
+  multiplayer out (it has no radio, and no room).
+  - The firmware's heap is 204,160 bytes (from its link map), about 197 KB of it usable; the game's
+    modules alone take more than that. `trim.py` cuts them as the build is made (game.py 150 to
+    91 KB of source, cockpit.py 101 to 30), all compiled; 25 of the 31 ships are read one a line.
+  - Measured in a 32-bit MicroPython 1.29: modules 76 KB, with the ships 122 KB, at most 168 KB in
+    18,000 frames of three bots' fights (every ship flown, Thargoids, high waves), one of them in a
+    178 KB heap.
+  - Its own app: title (ship, level, volume, pitch), dashboard under a 120 x 92 view, menu on
+    X + Y, best scores. Sounds are one `Voice` each, not `sfx.py`'s tunes.
+  - Not yet run on a PicoSystem. **Its frame rate is the open question**: the RP2040 has no
+    floating point hardware, and the firmware collects garbage every frame.
+- **Build 269** (2026-12-22, Brian: "The Pico system version, what if the single player mode was
+  dropped, only combat and some of the multiplayer modes with computer pilots"): DUEL, FREE FOR ALL,
+  TEAMS and CAPTURE FLAG on the PicoSystem against 1 to 5 computer pilots (`pico_match.py`).
+  - Not duel.py (170 KB of source, for keeping several devices in step) nor `hosts/pi/bots.py` (a Game
+    a pilot): the pilots are ordinary ships in one Game, whose AI can already hunt another ship
+    (`Obj.prey`). `Match` picks targets, credits kills (`Fight.now`: whose turn it is), brings back
+    whoever was shot down and runs the flags. One pilot a side goes for the flag; everyone goes for
+    whoever has theirs. Its rules are simpler than duel.py's (no lives, rounds or settings but MODE
+    and how many); CONVOY and STATION are not there.
+  - Pilots were too tame with practice's gunnery (a player sitting still was hardly ever shot down).
+    `RELOAD`, `PUNCH` and `AIM` measured with bots on the PC, 4 matches each: a clumsy player's duels go
+    3:0 on EASY, mostly won on NORMAL, lost on HARD. To be tuned by a person.
+  - Lines are now cut 300 pixels off the screen (a shot from close by was 3000 pixels long).
+  - 32-bit MicroPython 1.29: modules 85 KB, with the ships 134 KB, at most 171 KB in 21,000 frames of
+    every mode, one run in a 180 KB heap. Not yet run on a PicoSystem.
+- **Build 270** (2026-12-22, Brian: "Android phone, make the single file for the PicoSystem"):
+  `build_picosystem.py --uf2 FIRMWARE`: one .uf2 with Pimoroni's own v2.0.0 firmware, unchanged, and a
+  new littlefs drive (from 0x10100000) holding the game, its `main.py` and a `launcher.py`. Copied to
+  the RPI-RP2 drive (X held at switch-on). It erases what was there. Made on a PC, not in git (`build/`).
+  - `launcher.py` (which the firmware's boot.py imports if A is held at switch-on) is one of Pimoroni's
+    examples, not part of the firmware: without it, holding A stopped at a blank screen, and the README
+    said to hold A. The one file has a do-nothing one, and the README is put right.
+  - Tried in an emulator (rp2040js, with the end of each screen transfer supplied by hand): the whole file
+    starts, shows the title and flies. Practice 20-37 frames a second with one ship about, TEAMS 20 at the
+    start. The emulator doesn't time the flash memory, so a real one will be slower. Its drive was also
+    read and written by MicroPython 1.29's littlefs. **Not yet run on a PicoSystem.**
+- **Build 271** (2026-12-22, Brian: "it working on the pico, menu text is cliping the boton line"): **the
+  PicoSystem build runs on a real one**, from build 270's .uf2 put on with an Android phone. The title's
+  settings moved up 6 pixels and BEST and "A: fly" 2 (the y lost its tail), its ship a little smaller and higher.
+- **Build 272** (2026-12-22, Brian: "added the debug menu, plus in dual, shield and Energy. Seem to go very
+  quick"): on the PicoSystem:
+  - DEBUG on the X + Y menu (`pico_ace.CHEATS`): INVINCIBLE, DAMAGE HALF / NORMAL / DOUBLE, FULL SHIELDS,
+    MISSILES, ADD A BOMB, KILL ENEMIES, ADD AN ENEMY, NEXT WAVE, FRAME RATE (with the memory free). No best
+    score from a flight with a cheat. Take "DEBUG" out of `pico_ace.MENU` for a release without it.
+  - The pilots hit too hard: `PUNCH` 1.6 / 1.9 / 2.2 to 1.2 on every level, `RELOAD` 0.55 / 0.4 to 0.6 / 0.5
+    on NORMAL / HARD. A player who does nothing in a duel, from the first hit to the end (median of 60):
+    NORMAL 18 to 32 s, HARD 3.3 to 16 s, EASY 73 to 113 s. Build 269's bots were seldom hit, so hid it.
+  - On Brian's PicoSystem (2026-12-22): "seems better, working well fps is reported as 20" (which game mode
+    not said). The emulator (build 270's note) showed 20 in TEAMS too, so it is a fair guide to the speed.
+- **Build 273** (2026-12-22, Brian: "Is there a way to tell the battery status on the Pico"): bars on the
+  PicoSystem's title screen, bars and voltage under the X + Y menu, and BATTERY LOW in flight. The
+  firmware's `battery()` is the voltage on a straight line (2.8 to 4.1 V), so 46 is 3.4 V, nearly empty: the
+  bars start at 3.45, 3.6, 3.75 and 3.9 V (`pico_ace.BARS`; from how lithium batteries usually
+  discharge, not measured on a PicoSystem).

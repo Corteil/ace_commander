@@ -21,7 +21,8 @@ missions (build 54). Phase 6's ship types are done (builds 78-84: Shipyard, Hang
 ranges, stolen ships), with NPC escape pods (86), finding a system by name (88) and a
 commander name (89); released as v0.3.0 (2026-11-18), latest release v0.3.2 (2026-11-19,
 builds 93-95). Hardcore Mode, the keyboard and the four views are merged (see below).
-Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`hosts/tufty/`).
+Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tufty/`), the Presto
+(build 267) and the PicoSystem (builds 268-269, fighting only).
 **The plan for the next session is `hosts/NEXT_SESSION.md`.**
 
 ## Files
@@ -255,6 +256,23 @@ Other devices are in `hosts/`: the Pi, and the Tufty 2350 since build 109 (`host
   `hosts/tufty/tests/test_tufty_host.py` on strict v3 stand-ins (`sim_badgeware.py`).
   API reference: `~/Code/tufty2350` and `~/Code/picovector-micropython` (newer than the Tufty's
   v3.1.1 in places: check calls on the Tufty).
+
+  `hosts/i2c_pads.py` (build 266; the Tufty and the Presto): `open_pad(i2c)` finds a Qw/ST Pad or
+  Adafruit's Mini I2C Gamepad (seesaw, 5743, 0x50-0x53), both read as the Pad's button names
+  (START = +, SELECT = -); the Adafruit's stick also steers in proportion (`Steer`,
+  `AceCommander.analog`). Tests: `tests/test_i2c_pads.py`, stand-ins `hosts/sim_pads.py`.
+  `hosts/presto/` (build 267): firmware v2.0.0, 240 x 240 PicoGraphics, the badge's round layout,
+  the Tufty's controls and buzzer code; no multiplayer, no touch. `fonts_presto.py` is made by
+  `tools/make_presto_fonts.py`. `build_presto.py [--elite] [--mpy] [--copy PORT]`; saves in
+  `/state/ace_commander`. Test: `hosts/presto/tests/test_presto_host.py`.
+  `hosts/picosystem/` (build 268): **fighting only (Brian, 2026-12-22)**: 204 KB of heap in
+  all. Combat practice, and since build 269 DUEL, FREE FOR ALL, TEAMS and CAPTURE FLAG against computer
+  pilots (`pico_match.py`: `Fight`, a Game subclass, and `Match`; not duel.py, no radio). Its own small app (`pico_ace.py`, not ace.py) on game.py / cockpit.py / ships.py cut
+  down at build time by `trim.py` (ROOTS: what must stay; CUT: what is only reached behind a
+  star system, a docking computer, another player, another view or rocks). **After changing game.py
+  or cockpit.py run `hosts/picosystem/tests/test_picosystem.py`**: it plays the cut game against the
+  whole one step for step, and says if a name in trim.py has gone or something kept needs
+  something cut. The PicoSystem build runs on Brian's (build 270, `build_picosystem.py --uf2`); the Presto one has not run on a Presto yet (2026-12-22): copy only after Brian says OK.
 
 The repo folder must be called `ace_commander`: the tests import the app as that package, and
 it installs to `/apps/ace_commander/` on the badge.

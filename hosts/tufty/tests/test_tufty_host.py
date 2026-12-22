@@ -383,4 +383,48 @@ a._change("SOUND: ON", False)
 assert fb.stopped == 1, "MUTED stops it"
 a._change("SOUND: MUTED", False)
 print("Tufty: a buzzer plays the game's sounds, VOLUME, MUTED: ok")
+# ---- an Adafruit Mini I2C Gamepad instead (hosts/i2c_pads.py): START / SELECT as the Qw/ST
+# Pad's + / -, and its stick steers as an analogue one in flight, a D-pad elsewhere
+import i2c_pads             # noqa: E402
+from sim_pads import SeesawBus      # noqa: E402
+bus = SeesawBus()
+sp = i2c_pads.open_pad(bus)
+h, a, data = make(sp)
+frames(3)
+
+
+def bus_press(name, n=2):
+    bus.down.add(name)
+    frames(2)
+    bus.down.discard(name)
+    frames(n)
+
+
+assert "NEW COMMANDER" in a.choices(), "the whole game, as with the Qw/ST Pad"
+bus.y = -1.0
+frames(2)
+bus.y = 0.0
+frames(2)
+assert a.menu == 1 and a.analog is None, "off the flight the stick is the D-pad"
+assert h.ctx.labels["A"] == "START", "the hints name its buttons"
+a.menu = a.choices().index("COMBAT PRACTICE")
+bus_press("A"); bus_press("A")
+assert a.mode == "flight" and not a.paused
+g = a.game
+assert not sys.modules["ace_commander.config"].auto_missiles, "B fires the missiles"
+bus.x = 0.45
+frames(6)
+part = g.stick_roll
+bus.x = 1.0
+frames(12)
+assert 0 < part < g.stick_roll, ("part way over rolls slower", part, g.stick_roll)
+bus.x = 0.0
+bus_press("START")
+assert a.paused and a.analog is None, "START: the pause menu"
+bus_press("START")
+assert not a.paused and h.ctx.labels["B"] == "SELECT", h.ctx.labels
+bus.plugged = False
+frames(2)
+assert h.pad is None and a.analog is None, "pulled out: the Tufty's own buttons carry on"
+print("Tufty with an Adafruit Mini I2C Gamepad: analogue steering, START, unplugging: ok")
 print("ALL TUFTY HOST TESTS PASSED")
