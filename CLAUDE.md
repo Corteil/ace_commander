@@ -22,7 +22,7 @@ ranges, stolen ships), with NPC escape pods (86), finding a system by name (88) 
 commander name (89); released as v0.3.0 (2026-11-18), latest release v0.3.2 (2026-11-19,
 builds 93-95). Hardcore Mode, the keyboard and the four views are merged (see below).
 Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tufty/`), the Presto
-(build 267) and the PicoSystem (build 268, combat practice only).
+(build 267) and the PicoSystem (builds 268-269, fighting only).
 **The plan for the next session is `hosts/NEXT_SESSION.md`.**
 
 ## Files
@@ -265,8 +265,9 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   the Tufty's controls and buzzer code; no multiplayer, no touch. `fonts_presto.py` is made by
   `tools/make_presto_fonts.py`. `build_presto.py [--elite] [--mpy] [--copy PORT]`; saves in
   `/state/ace_commander`. Test: `hosts/presto/tests/test_presto_host.py`.
-  `hosts/picosystem/` (build 268): **combat practice only, no multiplayer (Brian, 2026-12-22)**: 204 KB
-  of heap in all. Its own small app (`pico_ace.py`, not ace.py) on game.py / cockpit.py / ships.py cut
+  `hosts/picosystem/` (build 268): **fighting only (Brian, 2026-12-22)**: 204 KB of heap in
+  all. Combat practice, and since build 269 DUEL, FREE FOR ALL, TEAMS and CAPTURE FLAG against computer
+  pilots (`pico_match.py`: `Fight`, a Game subclass, and `Match`; not duel.py, no radio). Its own small app (`pico_ace.py`, not ace.py) on game.py / cockpit.py / ships.py cut
   down at build time by `trim.py` (ROOTS: what must stay; CUT: what is only reached behind a
   star system, a docking computer, another player, another view or rocks). **After changing game.py
   or cockpit.py run `hosts/picosystem/tests/test_picosystem.py`**: it plays the cut game against the

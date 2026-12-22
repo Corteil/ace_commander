@@ -41,7 +41,7 @@ def check(name, ok, got=""):
 # names that only look the same: (user, the dropped thing)
 SAME_NAME = {("game", "config.practice_upgrades"), ("pico_ace", "config.practice_upgrades"),
              ("pico_ace", "cockpit.draw"), ("pico_ace", "cockpit.fly"),
-             ("pico_ace", "letters.draw_ship"),
+             ("pico_ace", "letters.draw_ship"), ("pico_match", "cockpit.fly"),
              ("cockpit", "game.view_dust")}     # (only in the other views)
 sources, dropped = {}, {}
 for f in sorted(os.listdir(APP)):
@@ -62,7 +62,7 @@ def steer(g):
     """Stick (pitch, roll) towards the nearest ship, or the upgrade canister."""
     t = None
     for o in g.objs:
-        if not o.dead and (o.upgrade or (o.kind == "ship" and o.state != "drift")):
+        if not o.dead and (o.upgrade or (o.kind == "ship" and o.state != "drift" and not o.friend)):
             if t is None or o.upgrade or o.x * o.x + o.y * o.y + o.z * o.z < \
                     t.x * t.x + t.y * t.y + t.z * t.z:
                 t = o
@@ -136,7 +136,7 @@ check("six bots' fights go the same, step for step, in both", same == 6, same)
 check("with ships destroyed", top > 50, top)
 allv = set(e[0] for e in build_picosystem.ships())
 check("every ship the build takes is met, or is one to fly",
-      allv - met <= set(cut[1].PLAY_SHIPS), allv - met)
+      allv - met <= set(cut[1].PLAY_SHIPS) | {"RING"}, allv - met)
 want = set(n for t in cut[0].TIERS for n in t) | set(cut[0].ROCKS) | set(cut[1].PLAY_SHIPS)
 check("and it takes every one the waves and the pilot need", want <= allv, want - allv)
 
@@ -180,6 +180,19 @@ frame(n=20)
 shot("title")
 check("the title: the ship, level and settings", "KESTREL" in words() and "NORMAL" in words()
       and "VOLUME 3" in words() and "PITCH NORMAL" in words() and "BEST 0" in words(), words())
+for want in ("DUEL", "FREE FOR ALL", "TEAMS", "CAPTURE FLAG", "PRACTICE"):
+    press(RIGHT)
+    if want == "FREE FOR ALL":
+        shot("title_mode")
+        press(DOWN)
+        press(RIGHT)
+        five = "< 5 PILOTS >" in words()
+        press(RIGHT)
+        press(UP)
+    check("MODE: " + want, "< " + want + " >" in words() and (want != "FREE FOR ALL" or five),
+          words())
+press(DOWN)
+press(DOWN)
 names = []
 for i in range(len(pico_ace.ships.PLAY_SHIPS)):
     names.append(app.show.bp.title)
@@ -206,7 +219,7 @@ press(DOWN)
 press(RIGHT)
 check("PITCH flipped", app.flip and "PITCH FLIPPED" in words())
 press(DOWN)
-check("down goes round to the ship", app.sel == 0)
+check("down goes round to the mode", app.sel == 0)
 again = pico_ace.App(SAVE)
 check("all kept in the save", (again.ship, again.level, again.sound.volume, again.flip)
       == (0, 0, 5, True))
@@ -364,7 +377,125 @@ for flight in range(18):
 print("  %d frames, %d kills, at most %d drawing calls a frame, longest line %d pixels"
       % (frames, kills, worst, pico.longest))
 check("a long game, every ship, no errors", frames > 3500 and kills > 3, (frames, kills))
-check("no line runs far off the screen", pico.longest <= 2100, pico.longest)
+check("no line runs far off the screen", pico.longest <= 602, pico.longest)
+
+# ---- the matches against computer pilots
+pm = pico_ace.pico_match
+app.ship = 0
+drawn = 0
+for kind, size, level in ((1, 0, 1), (2, 0, 0), (2, 1, 2), (3, 0, 1), (3, 1, 2), (4, 0, 1), (4, 1, 0),
+                          (4, 1, 2)):
+    random.seed(kind * 10 + size)
+    app.kind, app.size, app.level = kind, size, level
+    app.fly()
+    g, m = app.game, app.game.match
+    label = "%s, %s: " % (pm.NAMES[kind], pm.SIZES[kind][size])
+    n = len(m.team)
+    check(label + "the pilots are there", [o.net_slot for o in g.new if o.kind == "ship"]
+          == list(range(1, n)) and n == (2, 4, 4, 4)[kind - 1] + 2 * size, n)
+    said = set()
+    hurt_by = set()
+    lost = lives = 0
+    was_over = False
+    shots = 0
+    i = 0
+    while not m.done and i < 5000:
+        p, r, on = steer(g) if i % 900 < 700 else (0, 0, False)
+        for o in g.objs:
+            if o.friend and o.prey is None and o.state == "attack" and o.beam > 0:
+                hurt_by.add(o.net_slot)
+        if i % 13 == 0:         # drawn now and then (every frame would be slow on a PC)
+            frame(*([A] if on else []))
+            drawn += 1
+            if m.rings is not None and i == 13 * 30:
+                shot("flag")
+            if kind == 3 and size == 1 and any(o.shot > 0 for o in g.objs):
+                shot("teams")
+        else:
+            g.step(0.04, p, r, 1.0 if i % 40 == 0 else 0.0, on, i % 90 == 0)
+            m.step(0.04)
+            g.sounds = []
+        said.add(g.msg)
+        shots += any(o.shot > 0 for o in g.objs)
+        if g.over and not was_over:
+            lost += 1
+        if was_over and not g.over:
+            lives += 1
+        was_over = g.over
+        i += 1
+    frame()
+    check(label + "it ends, won, lost or drawn", m.done and (m.left <= 0 or max(m.score)
+          == pm.TARGET[kind]) and m.result() in words(), (i, m.left, m.score, words()))
+    print("  ", m.score, m.kills, "%d s" % (pm.TIME - m.left), "you lost", lost)
+    check(label + "the score is the kills" if kind != 4 else label + "flags taken by pilots",
+          (sum(m.score) == sum(m.kills) if kind != 4 else any("HAS" in s for s in said)),
+          (m.score, m.kills))
+    check(label + "no team-mate fires at you", not hurt_by, hurt_by)
+    if n > 2:
+        check(label + "pilots fight each other", shots > 0, shots)
+    if lost > 1:
+        check(label + "you come back when shot down", lives >= lost - 1, (lost, lives))
+    check(label + "nothing of practice's: no waves, rocks or canisters", g.wave == pm.AIM
+          and all(o.kind in ("ship", "mark", "missile", "pmissile") for o in g.objs))
+    if kind == 2 and size == 1:
+        shot("result")
+    was = m.score[:]
+    frame(n=5)
+    check(label + "nothing goes on after the end", m.score == was)
+
+# flags by hand
+app.kind, app.size = 4, 0
+app.fly()
+g, m = app.game, app.game.match
+frame()
+for o in g.objs:
+    if o.kind == "ship":
+        o.dead = True
+m.ship = [None] * 4
+m.back = [0.0] * 4
+
+
+def through(r):
+    x, y, z = r.x, r.y, r.z
+    for q in g.objs:
+        q.x -= x
+        q.y -= y
+        q.z -= z
+    frame()
+
+
+through(m.rings[0])
+check("your own ring gives nothing", m.score == [0, 0] and m.carrier == [None, None])
+through(m.rings[1])
+check("through theirs: you have the flag", m.carrier[1] == 0 and "YOU HAVE THE FLAG" in words())
+m.carrier[0] = 2
+through(m.rings[0])
+check("no score while they have yours", m.score == [0, 0] and m.carrier[1] == 0)
+m.drop(2)
+frame()
+check("once it is home, a flag won", m.score == [1, 0] and m.carrier == [None, None], m.score)
+through(m.rings[1])
+g._hurt(500.0)
+g._hurt(500.0)
+frame()
+check("shot down, the flag goes home", m.carrier[1] is None and g.over and "BACK IN" in words(),
+      words())
+frame(n=90)
+check("and you are back near your ring", not g.over and g.hull == 100.0
+      and abs(m.rings[0].z) < 3000, m.rings[0].z)
+frame(X, Y)
+frame()
+press(UP)
+press(A)
+check("END FLIGHT leaves a match", app.mode == "title" and g.match is None and not g.quiet
+      and pm.game.DESPAWN == pm.FAR)
+app.kind = 0
+frame(A)
+frame(n=60)
+check("and practice is as it was", g.match is None and any(o.kind == "ship" for o in g.objs))
+check("game.DESPAWN is what pico_match puts back", whole[0].DESPAWN == pm.FAR)
+print("  %d frames drawn; the longest line %d pixels" % (drawn, pico.longest))
+check("still no line far off the screen", pico.longest <= 602, pico.longest)
 
 # leaving no half-made screen when something goes wrong
 pico_ace.App = lambda: 1 / 0

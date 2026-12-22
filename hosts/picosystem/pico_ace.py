@@ -1,7 +1,7 @@
-"""Ace Commander's combat practice on a Pimoroni PicoSystem (its MicroPython v2.0.0): waves
-of ships to fight, upgrades to scoop, a best score for each level. The rules and the 3D view
+"""Ace Commander's fighting on a Pimoroni PicoSystem (its MicroPython v2.0.0): combat practice's
+waves, or a multiplayer mode against computer pilots (pico_match.py). The rules and the 3D view
 are the game's own (game.py, cockpit.py, ships.py), cut down by trim.py when the build is
-made: the galaxy, trading, docking and multiplayer don't fit in its memory.
+made: the galaxy, trading, docking and the radio's multiplayer don't fit in its memory.
 
 In flight: the D-pad steers, A fires, B fires a missile once locked, X is faster, Y slower,
 X and Y together open the menu. main() runs until the player leaves.
@@ -32,6 +32,7 @@ import ctx_pico
 import dash_pico
 import game
 import letters
+import pico_match
 import ships
 from rules import GameRules
 from sound_pico import Sound, VOLUMES
@@ -39,9 +40,9 @@ from sound_pico import Sound, VOLUMES
 FOLDER = __file__.rsplit("/", 1)[0] + "/" if "/" in __file__ else ""
 SAVE = "/ace_commander.json"
 LEVELS = ("EASY", "NORMAL", "HARD")
-LINES = ("ship", "level", "volume", "pitch")
+LINES = ("mode", "size", "ship", "level", "volume", "pitch")
 MENU = ("RESUME", "ENERGY BOMB", "VOLUME", "END FLIGHT")
-TOP_LINE = 76           # the title screen's first line of settings
+TOP_LINE = 65           # the title screen's first line of settings
 
 
 class App:
@@ -49,12 +50,14 @@ class App:
         self.path = save
         self.ship = 0           # the ship flown: its place in ships.PLAY_SHIPS
         self.level = 1
+        self.kind = 0           # the game: pico_match.NAMES,
+        self.size = 0           # and how many pilots: pico_match.SIZES
         self.flip = False       # PITCH: FLIPPED: up on the D-pad dives
         self.best = [0, 0, 0]   # the best score on each level
         self.sound = Sound()
         self.load()
         self.ctx = ctx_pico.Ctx()
-        self.game = g = game.Game(_ships(), self.level)
+        self.game = g = pico_match.Fight(_ships(), self.level)
         g.practice_upgrades = True
         gc.collect()
         self.show = cockpit._Show(g.types[self.name()])
@@ -76,6 +79,8 @@ class App:
             self.level = int(d["level"]) % 3
             self.sound.volume = int(d["volume"]) % len(VOLUMES)
             self.flip = bool(d["flip"])
+            self.kind = int(d.get("mode", 0)) % len(pico_match.NAMES)
+            self.size = int(d.get("size", 0)) & 1
             self.best = [int(n) for n in d["best"]][:3]
             if len(self.best) < 3:
                 self.best = [0, 0, 0]
@@ -86,7 +91,7 @@ class App:
         try:
             with open(self.path, "w") as f:
                 json.dump({"ship": self.ship, "level": self.level, "volume": self.sound.volume,
-                           "flip": self.flip, "best": self.best}, f)
+                           "flip": self.flip, "mode": self.kind, "size": self.size, "best": self.best}, f)
         except OSError as e:
             print("not saved:", e)
 
@@ -97,6 +102,8 @@ class App:
     def fly(self):
         """A new flight: the ship and level chosen, all as new."""
         g = self.game
+        if g.match is not None:
+            g.match.end()
         g.set_level(self.level)
         g.energy_unit = g.navy = False
         g.bombs = 0
@@ -105,6 +112,8 @@ class App:
         g.ecm = True
         ships.fit_play(g, self.name(), "pulse")
         g.missiles = g.max_missiles
+        if self.kind:
+            pico_match.Match(g, self.kind, self.size)
         g.sounds = []
         self.mode = "flight"
         self.hold = True
@@ -114,12 +123,14 @@ class App:
         """The flight has ended: the best score kept."""
         if not self.saved:
             self.saved = True
-            if self.game.score > self.best[self.level]:
+            if self.game.match is None and self.game.score > self.best[self.level]:
                 self.best[self.level] = self.game.score
                 self.store()
 
     def to_title(self):
         self.over()
+        if self.game.match is not None:
+            self.game.match.end()
         self.mode = "title"
         self.sel = 0
         self.battery = battery()
@@ -130,7 +141,8 @@ class App:
         a = button(A)
         if self.hold and not a:
             self.hold = False
-        if g.over:
+        m = g.match
+        if g.over if m is None else m.done:
             self.over()
             if pressed(A):
                 self.fly()
@@ -138,9 +150,11 @@ class App:
             if pressed(B):
                 self.to_title()
                 return
+            if m is not None:       # a match ends there and then
+                return
         x = button(X)
         y = button(Y)
-        if x and y and (pressed(X) or pressed(Y)) and not g.over:
+        if x and y and (pressed(X) or pressed(Y)) and (m is not None or not g.over):
             self.mode = "paused"
             self.sel = 0
             return
@@ -150,6 +164,8 @@ class App:
         roll = (1.0 if button(RIGHT) else 0.0) - (1.0 if button(LEFT) else 0.0)
         g.step(dt, pitch, roll, (1.0 if x else 0.0) - (1.0 if y else 0.0),
                a and not self.hold, pressed(B))
+        if m is not None:
+            m.step(dt)
         for s in g.sounds:
             self.sound.play(s)
         if g.sounds:
@@ -157,7 +173,11 @@ class App:
 
     # ---- the menus -------------------------------------------------------------
     def change(self, line, by):
-        if line == "ship":
+        if line == "mode":
+            self.kind = (self.kind + by) % len(pico_match.NAMES)
+        elif line == "size":
+            self.size = 1 - self.size
+        elif line == "ship":
             self.ship = (self.ship + by) % len(ships.PLAY_SHIPS)
             self.show.bp = self.game.types[self.name()]
         elif line == "level":
@@ -170,6 +190,10 @@ class App:
         self.store()
 
     def label(self, line):
+        if line == "mode":
+            return pico_match.NAMES[self.kind]
+        if line == "size":
+            return pico_match.SIZES[self.kind][self.size]
         if line == "ship":
             return self.show.bp.title
         if line == "level":
@@ -253,6 +277,8 @@ class App:
         g = self.game
         clip(0, 0, ctx_pico.VIEW_W, ctx_pico.VIEW_H)
         cockpit.draw_world(self.ctx, g)
+        if g.match is not None:
+            dash_pico.lasers(g)
         clip()
         dash_pico.draw(g, self.best[self.level])
         if self.mode == "paused":
@@ -271,9 +297,9 @@ class App:
         c.cy = 60               # the badge's title, at half size
         letters.draw_name(c)
         s = self.show
-        z = max(200.0, s.bp.size * cockpit.FOCAL / 56)
+        z = max(200.0, s.bp.size * cockpit.FOCAL / 50)
         s.z = z
-        s.y = 18 * z / cockpit.FOCAL
+        s.y = 28 * z / cockpit.FOCAL
         ca = math.cos(self.angle)
         sa = math.sin(self.angle)
         s.m = [ca, -sa * 0.34, sa * 0.94, 0.0, 0.94, 0.34, -sa, -ca * 0.34, ca * 0.94]
@@ -282,8 +308,8 @@ class App:
         for i in range(len(LINES)):
             s = self.label(LINES[i])
             on = i == self.sel
-            self.row("< " + s + " >" if on else s, TOP_LINE + i * 9, on, True)
-        s = "BEST %d" % self.best[self.level]
+            self.row("< " + s + " >" if on else s, TOP_LINE + i * 8, on, True)
+        s = "" if self.kind else "BEST %d" % self.best[self.level]
         pen(15, 13, 3)
         text(s, 2, 112)
         pen(11, 11, 12)

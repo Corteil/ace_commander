@@ -388,8 +388,9 @@ Work in progress: see `hosts/pi/PLAN.md`.
   Gamepad with seesaw; without either, combat practice.
 - **Presto** ([`hosts/presto/`](hosts/presto/README.md)): the whole game but multiplayer, with a
   Qw/ST Pad or the same Adafruit gamepad.
-- **PicoSystem** ([`hosts/picosystem/`](hosts/picosystem/README.md)): combat practice only; the
-  rest doesn't fit in its memory.
+- **PicoSystem** ([`hosts/picosystem/`](hosts/picosystem/README.md)): combat practice, and
+  DUEL, FREE FOR ALL, TEAMS and CAPTURE FLAG against computer pilots; the rest doesn't fit in
+  its memory.
 
 The Presto and PicoSystem versions and the Adafruit gamepad have been tried only in tests on a
 PC so far, not on the devices.

@@ -3586,3 +3586,18 @@ what is now `ace.py` (renamed in build 50).
     X + Y, best scores. Sounds are one `Voice` each, not `sfx.py`'s tunes.
   - Not yet run on a PicoSystem. **Its frame rate is the open question**: the RP2040 has no
     floating point hardware, and the firmware collects garbage every frame.
+- **Build 269** (2026-12-22, Brian: "The Pico system version, what if the single player mode was
+  dropped, only combat and some of the multiplayer modes with computer pilots"): DUEL, FREE FOR ALL,
+  TEAMS and CAPTURE FLAG on the PicoSystem against 1 to 5 computer pilots (`pico_match.py`).
+  - Not duel.py (170 KB of source, for keeping several devices in step) nor `hosts/pi/bots.py` (a Game
+    a pilot): the pilots are ordinary ships in one Game, whose AI can already hunt another ship
+    (`Obj.prey`). `Match` picks targets, credits kills (`Fight.now`: whose turn it is), brings back
+    whoever was shot down and runs the flags. One pilot a side goes for the flag; everyone goes for
+    whoever has theirs. Its rules are simpler than duel.py's (no lives, rounds or settings but MODE
+    and how many); CONVOY and STATION are not there.
+  - Pilots were too tame with practice's gunnery (a player sitting still was hardly ever shot down).
+    `RELOAD`, `PUNCH` and `AIM` measured with bots on the PC, 4 matches each: a clumsy player's duels go
+    3:0 on EASY, mostly won on NORMAL, lost on HARD. To be tuned by a person.
+  - Lines are now cut 300 pixels off the screen (a shot from close by was 3000 pixels long).
+  - 32-bit MicroPython 1.29: modules 85 KB, with the ships 134 KB, at most 171 KB in 21,000 frames of
+    every mode, one run in a 180 KB heap. Not yet run on a PicoSystem.

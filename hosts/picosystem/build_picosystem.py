@@ -20,6 +20,7 @@ the Presto's builds: pip install 'mpy-cross==1.29.*'.
 import argparse
 import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -36,7 +37,7 @@ import trim             # noqa: E402
 OUT = os.path.join(REPO, "build", "picosystem")
 APP = "ace_app"
 START = "ace_commander.py"
-HOST_FILES = ("pico_ace.py", "ctx_pico.py", "dash_pico.py", "sound_pico.py")
+HOST_FILES = ("pico_ace.py", "ctx_pico.py", "dash_pico.py", "sound_pico.py", "pico_match.py")
 # what combat practice never shows: the stations, their craft, a mined rock's splinters
 NOT_HERE = ("CORIOLIS", "DODO", "SHUTTLE", "TRANSPORTER", "SPLINTER", "PLATE")
 
@@ -49,7 +50,16 @@ def ships(elite=False):
     spec = importlib.util.spec_from_file_location("ships_source", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    return [e for e in m.SHIPS if e[0] not in NOT_HERE]
+    return [e for e in m.SHIPS if e[0] not in NOT_HERE] + [ring()]
+
+
+def ring(n=12, r=480):
+    """Capture Flag's ring: a flat hoop (every line always seen: its one face has no normal)."""
+    out = [(round(k * math.cos(2 * math.pi * i / n)), round(k * math.sin(2 * math.pi * i / n)), 0)
+           for k in (r, r - 70) for i in range(n)]
+    lines = [(i, (i + 1) % n, 0, 0) for i in range(n)]
+    lines += [(n + a, n + b, 0, 0) for a, b, _, _ in lines] + [(i, n + i, 0, 0) for i in range(0, n, 2)]
+    return ("RING", out, lines, [(0, 0, 0)], None, "RING")
 
 
 def write_sources(app, elite=False):

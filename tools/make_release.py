@@ -20,7 +20,7 @@ Made in build/release/ (gitignored):
     ace_commander-badge-V.tar         the tarball as GitHub would make it (checked < 600 KB)
     ace_commander-tufty-V.zip         unzip into the TUFTY drive's apps/ folder
     ace_commander-presto-V.zip        copy what is in it to the Presto (its README.md says how)
-    ace_commander-picosystem-V.zip    and to the PicoSystem (combat practice only)
+    ace_commander-picosystem-V.zip    and to the PicoSystem (fighting only)
     ace_commander-pi-V.zip            unzip anywhere; python3 ace_commander/hosts/pi/run.py
 Each zip holds its device's key guide as ace_commander/KEY_GUIDE.pdf (tools/make_key_guide.py;
 needs ReportLab and the DejaVu fonts).
