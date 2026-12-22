@@ -605,7 +605,8 @@ for mode_ in (duel.FFA, duel.COOP, duel.SCOOP):
     kinds = [r[0] for r in M.d[1].hud_rows()]
     check("gauges: %s drawn without text" % duel.MODE_NAMES[mode_], len(c.texts) == texts0
           and c.calls.get("rectangle", 0) >= 3, "%s %s" % (kinds, c.calls))
-check("gauges: the station's energy, clock, shield and docked marks", kinds == ["bar", "clock", "bar", "pips"])
+check("gauges: the station's energy, clock, shield, docked marks and your pirates (build 279)",
+      kinds == ["bar", "clock", "bar", "pips", "num"])
 r = M.d[1].hud_rows()
 check("gauges: full energy and shield, none docked", r[0][4] == 1.0 and r[2][4] == 1.0 and r[3][3] == 0
       and r[3][4] == duel.DOCK_LIMIT and 170 <= r[1][3] <= 180, str(r))
@@ -1709,6 +1710,74 @@ for _ in range(int(14 / DT)):
 check("missiles: when B's game says GONE, C's copy goes too", not c_.watched
       and not [o for o in gc.objs if o.kind == "pmissile" and not o.dead])
 check("missiles: C took no harm from it", gc.shield >= e0)
+
+# ---- build 279 (Brian): KILLS TO WIN in free for all, co-op's pirate kills ------------------
+rows_of = ace_commander.ace.AceCommander._host_rows
+hk = duel.Duel(Link(Air(), bytes([2, 0, 0, 0, 8, 7])), "ANN", 1)
+hk.host(duel.FFA)
+check("279: KILLS TO WIN on the HOSTING page, 10 by default", "kills" in rows_of(hk) and hk.kills_to_win == 10)
+seen_k = []
+for _ in range(len(duel.KILLS_CHOICES)):
+    hk.step_kills(1)
+    seen_k.append(hk.kills_to_win)
+    check("279: %d there and back on the air" % hk.kills_to_win, duel.kills_from(hk.copt()) == hk.kills_to_win)
+check("279: steps up and round", seen_k == [15, 20, 25, 30, 50, 3, 5, 10], str(seen_k))
+hk.kills_to_win = 50
+for m_ in range(len(duel.MODE_NAMES)):
+    hk.set_mode(m_)
+    if m_ != duel.FFA:
+        check("279: only in free for all: %s" % duel.MODE_NAMES[m_], "kills" not in rows_of(hk)
+              and hk.copt() >> duel.COPT_KILLS_SHIFT == 0)
+check("279: an older host's byte is 10", duel.kills_from(0b11111) == 10)
+
+
+def first_to_3(h):
+    h.kills_to_win = 3
+
+
+M = Match(duel.FFA, 3, seed=79, setup=first_to_3)
+M.fly(5)
+check("279: the guests have the host's", [d_.win_kills() for d_ in M.d] == [3, 3, 3])
+check("279: and on their HUD", M.d[1].hud()[0][0] == "KILLS 0  BEST 0/3", str(M.d[1].hud()))
+for n_ in range(3):                     # BEN (slot 1) destroys CAT three times
+    check("279: no winner at %d kills" % n_, M.d[0].result == 0 and M.d[0].scores[1] == n_, str(M.d[0].scores))
+    M.d[2].last_by, M.d[2].last_by_t = 1, 0.0
+    M.g[2]._hurt(1000.0)
+    M.fly(int((duel.RESPAWN + 1) / DT) if n_ < 2 else 5)
+check("279: the third wins it, for everyone", [d_.result for d_ in M.d] == [11, 11, 11], str([d_.result for d_ in M.d]))
+M.d[0].kills_to_win = 5
+M.d[0].mode = duel.DUEL
+check("279: a duel's own limit as before", M.d[0].win_kills() == duel.FFA_WIN)
+
+for mode_ in (duel.COOP, duel.SCOOP):
+    nm_ = duel.MODE_NAMES[mode_]
+    M = Match(mode_, 2, seed=90 + mode_, setup=lambda h: h.set_ff(True))
+    M.fly(int((duel.WAVE_FIRST + duel.FLANK_DELAY) / DT) + 10)
+    pir_ = [o for o in kind(M.g[1], "npc") if o.net_id]
+    check("279: %s: pirates to destroy" % nm_, len(pir_) >= 1, str(len(pir_)))
+    M.d[1].npc_laser(pir_[0], 4000.0)
+    M.fly(4)
+    check("279: %s: BEN's pirate counted for BEN, on his HUD too" % nm_,
+          M.d[1].my_kills == 1 and M.d[1].game_kills == 1 and M.d[0].my_kills == 0
+          and M.d[1].hud_rows()[-1][:4] == ("num", 58, 0, 1), "%s %s" % (M.d[1].my_kills, M.d[1].hud_rows()[-1]))
+    M.d[0].last_by, M.d[0].last_by_t = 1, 0.0       # friendly fire: not a kill
+    M.g[0]._hurt(1000.0)
+    M.fly(4)
+    check("279: %s: a team-mate destroyed isn't one" % nm_, M.d[1].my_kills == 1 and M.d[0].my_deaths == 1)
+    M.d[0]._set_state(0, 1, M.d[0].mtime, M.d[0].scores, M.d[0].team, M.d[0].carrier, M.d[0].hp)
+    M.fly(4)
+    said = [l[0] for l in M.d[1].over_lines()]
+    check("279: %s: PIRATES and DEATHS on the round's end" % nm_, "ROUND: PIRATES 1  DEATHS 0" in said
+          and "GAME: PIRATES 1  DEATHS 0" in said,
+          str(said))
+    left_ = [o for o in kind(M.g[1], "npc") if o.net_id]
+    if left_:                           # a pirate shot after the round is over: no score
+        M.d[1].npc_laser(left_[0], 4000.0)
+        M.fly(4)
+        check("279: %s: none once the round is over" % nm_, M.d[0].scores[1] == 1 and M.d[1].my_kills == 1)
+    M.fly(int((duel.RESULT_FOR + 1) / DT))
+    check("279: %s: the next round from 0, the game's kept" % nm_, M.d[1].match == 1 and M.d[1].my_kills == 0
+          and M.d[1].game_kills == 1, "%s %s %s" % (M.d[1].match, M.d[1].my_kills, M.d[1].game_kills))
 
 if fails:
     print("%d FAILED: %s" % (len(fails), ", ".join(fails)))

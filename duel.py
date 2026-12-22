@@ -18,7 +18,7 @@ RED (team 0) and the odd ones BLUE (team 1).
 Modes (MODE_NAMES; Brian, 2026-11-25):
   DUEL           two players: a match is won by the last one with lives left (LIVES 1
                  by default: one kill), or FFA_WIN kills, or the most kills at TIME.
-  FREE FOR ALL   everyone against everyone, FFA_WIN kills wins.
+  FREE FOR ALL   everyone against everyone, KILLS TO WIN (the host's, FFA_WIN by default) wins.
   TEAMS          red against blue, TEAM_WIN kills wins; friendly fire only if the host
                  turns it on (FRIENDLY FIRE, build 219: in every mode with team-mates).
   CAPTURE FLAG   each team has a ring, RINGS (NEAR, NORMAL or FAR:
@@ -154,7 +154,13 @@ RING_MIN = 2500             # RING_STEP x a step number 0-15: its low 3 bits in 
 RING_MAX = 10000            # byte's bits 5-7 (COPT_RING_SHIFT), its high bit as this byte's bit 7
 RING_STEP = 500             # (DEV_RING_HI). Older devices read 3 as NORMAL.
 COPT_RING_SHIFT = 5
+COPT_KILLS_SHIFT = 5        # and in FREE FOR ALL: KILLS TO WIN (KILLS_CHOICES, build 279)
 DEV_RING_HI = 128
+
+
+def kills_from(copt):
+    """Free for all's KILLS TO WIN from the convoy options byte heard."""
+    return KILLS_CHOICES[(copt >> COPT_KILLS_SHIFT) & 7]
 
 
 def ring_code(z):
@@ -253,6 +259,10 @@ TAKEN_RGB = (0.35, 0.35, 0.4)       # a ring whose flag is away
 ROCK_RGB = (0.72, 0.6, 0.45)        # Capture Flag's rocks (build 224), on screen and radar
 CONVOY_RGB = (1, 0.85, 0.2)
 FFA_WIN = 10
+# free for all's KILLS TO WIN (build 279, Brian: "an adjustable option"), in the order they go on
+# the air: the convoy options byte's bits 5-7, which only Capture Flag used (0: the old 10, so
+# older devices and recorded games are right)
+KILLS_CHOICES = (FFA_WIN, 3, 5, 15, 20, 25, 30, 50)
 TEAM_WIN = 10
 CTF_WIN = 3
 RESPAWN = 5.0               # seconds dead before coming back (not a duel)
@@ -689,6 +699,7 @@ class Duel:
         self.pmax_i = PIRATES_MAX_I     # PIRATES MAX (PIRATES_MAXES)
         self.livess = list(KIND_LIVES)  # LIVES (LIVES_CHOICES; 0: unlimited), per mode_kind
         self.rounds = ROUNDS    # ROUNDS: matches in a game (0: unlimited)
+        self.kills_to_win = FFA_WIN     # free for all's KILLS TO WIN (build 279)
         self.defend_colour = DEFEND_COLOUR  # a raid's defenders' colour: 0 red, 1 blue (raid_rgb)
         self.sides_i = 0        # team modes: team sizes (SIDES_CHOICES), 0 ANY
         self.random_teams = False   # and PICK: RANDOM
@@ -1241,12 +1252,17 @@ class Duel:
     def copt(self):
         """The host's convoy options as one byte (build 223, HELLO and START), and free for
         all's STARTS: 3D (build 239)."""
-        return (self.convoy_level & 3) | ((self.pmax_i & 3) << 2) | (COPT_3D if self.starts3d else 0)
+        b = (self.convoy_level & 3) | ((self.pmax_i & 3) << 2) | (COPT_3D if self.starts3d else 0)
+        if self.mode == FFA:        # (Capture Flag has its RINGS there: _say)
+            b |= KILLS_CHOICES.index(self.kills_to_win) << COPT_KILLS_SHIFT
+        return b
 
     def _take_copt(self, b):
         self.convoy_level = min(2, b & 3)
         self.pmax_i = (b >> 2) & 3
         self.starts3d = bool(b & COPT_3D)
+        if self.mode == FFA:
+            self.kills_to_win = kills_from(b)
 
     def set_ship_i(self, i):
         """Our ship (NET_SHIPS, build 240), sent in every HELLO."""
@@ -1331,6 +1347,21 @@ class Duel:
         i = LIVES_CHOICES.index(self.lives) if self.lives in LIVES_CHOICES else 0
         self.lives = LIVES_CHOICES[(i + step) % len(LIVES_CHOICES)]
         self.hello_t = 0.0
+
+    def step_kills(self, step):
+        """Left / right on free for all's KILLS TO WIN: 3 to 50 (build 279)."""
+        up = sorted(KILLS_CHOICES)
+        self.kills_to_win = up[(up.index(self.kills_to_win) + step) % len(up)]
+        self.hello_t = 0.0
+
+    def win_kills(self):
+        """The kills that win a round (FREE FOR ALL, DUEL)."""
+        return self.kills_to_win if self.mode == FFA else FFA_WIN
+
+    def _round_say(self):
+        """What a round starts with: ROUND 2, in free for all with its KILLS TO WIN."""
+        s = "ROUND %d" % (self.match + 1)
+        return s + ": FIRST TO %d" % self.win_kills() if self.mode == FFA else s
 
     def step_rounds(self, step):
         """Left / right on the ROUNDS line: 1, 3, 5, UNLIMITED."""
@@ -2352,7 +2383,7 @@ class Duel:
             return self.result
         if self.mode == FFA or self.mode == DUEL:
             for s in range(MAX_SLOTS):
-                if scores[s] >= FFA_WIN:
+                if scores[s] >= self.win_kills():
                     return 10 + s
         elif self.mode == TEAMS or self.mode == CTF:
             win = TEAM_WIN if self.mode == TEAMS else CTF_WIN
@@ -2434,7 +2465,7 @@ class Duel:
             if by < MAX_SLOTS and by != me:     # (players only, not the pirates: build 218)
                 self.killed_by[by] = self.killed_by.get(by, 0) + 1
                 self.last_killer = by
-        elif by == me and victim < MAX_SLOTS and not (
+        elif by == me and victim < MAX_SLOTS and not COOPED[self.mode] and not (
                 TEAMED[self.mode] and self.team_of(victim) == self.team_of(me)):
             self.my_kills += 1
             self.game_kills += 1
@@ -2458,7 +2489,7 @@ class Duel:
         coop = COOPED[self.mode]
 
         def kd(k, d):
-            return ("DEATHS %d" % d) if coop else ("KILLS %d  DEATHS %d" % (k, d))
+            return ("PIRATES %d  DEATHS %d" if coop else "KILLS %d  DEATHS %d") % (k, d)
         several = self.rounds != 1
         out = ((("ROUND: " if several else "") + kd(self.my_kills, self.my_deaths), 12,
                 ck.WHITE),)
@@ -2614,6 +2645,11 @@ class Duel:
                 g.sounds.append("win" if o > 0 else ("lose" if o < 0 else "draw"))  # (past sfx's
                 # four a frame: the last kill's explosion comes in the same frame)
         self.result = result
+        if COOPED[self.mode]:       # co-op: our kills are the pirates the host scored us (279)
+            n = scores[self.slot] - (0 if new_match else self.scores[self.slot])
+            if n > 0:
+                self.my_kills += n
+                self.game_kills += n
         self.scores = list(scores)
         self.team = list(team)
         self.carrier = list(carrier)
@@ -2647,7 +2683,7 @@ class Duel:
         self.match = match
         self.death_no, self.claim_no = keep
         self._respawn(g, keep_npcs=False)
-        g.say("ROUND %d" % (match + 1), 2.0)    # (every mode: ROUND, Brian, build 190)
+        g.say(self._round_say(), 2.0)       # (every mode: ROUND, Brian, build 190)
         self.count_t = COUNTDOWN    # each match starts with the countdown
         if self.count_t > 0:
             g.speed = 0.0
@@ -2727,7 +2763,7 @@ class Duel:
                 TEAM_NAMES[t] + " TEAM")
             g.say(what, 2.5)
         else:
-            g.say(MODE_NAMES[self.mode], 2.0)
+            g.say(MODE_NAMES[self.mode] + (": FIRST TO %d" % self.win_kills() if self.mode == FFA else ""), 2.0)
 
     def _respawn(self, g, keep_npcs=True, launch=False):
         """You at your start (after being destroyed, or a new match); the arena's rings,
@@ -2984,9 +3020,8 @@ class Duel:
         if self.final and self.rounds != 1:     # the last of several: the round, then the game
             who, plural, _ = self._game_won()
             game = "GAME DRAWN" if who is None else who + (" WIN" if plural else " WINS") + " THE GAME"
-            coop = COOPED[self.mode]
-            kd = ("DEATHS %d" % self.game_deaths) if coop else (
-                "KILLS %d  DEATHS %d" % (self.game_kills, self.game_deaths))
+            kd = ("PIRATES %d  DEATHS %d" if COOPED[self.mode] else "KILLS %d  DEATHS %d") % (
+                self.game_kills, self.game_deaths)
             out = (self._match_head(ck), ("GAME OVER", 14, ck.WHITE), (game, 13, ck.YELLOW),
                    (self._rounds_line(), 12, ck.WHITE), (kd, 12, ck.WHITE))
             n = self.nemesis()
@@ -3069,7 +3104,7 @@ class Duel:
         m = self.mode
         if m == FFA or m == DUEL:
             best = max(self.scores)
-            c = (("KILLS %d  BEST %d/%d" % (self.scores[self.slot], best, FFA_WIN), 0, ck.WHITE),)
+            c = (("KILLS %d  BEST %d/%d" % (self.scores[self.slot], best, self.win_kills()), 0, ck.WHITE),)
         elif m == TEAMS or m == CTF:
             c = (("%s %d" % (TEAM_NAMES[0], self.team[0]), -30, TEAM_RGB[0]),
                  ("%s %d" % (TEAM_NAMES[1], self.team[1]), 30, TEAM_RGB[1]))
@@ -3132,12 +3167,14 @@ class Duel:
         if STATIONED[m]:        # its shield, and the pirates docked (DOCK_LIMIT marks)
             rows += (("bar", -58, 16, 52, self.shield_b / 255.0, ck.CYAN),
                      ("pips", 6, 15, self.docked, DOCK_LIMIT, ck.RED))
+        if COOPED[m]:           # the pirates you have destroyed (build 279), in your colour
+            rows += (("num", 58, 0, self.scores[self.slot], 1, self._rgb(self.slot)),)
         return rows
 
     def _fight_rows(self, ck):
         """The fights' score rows, or None for a guarded mode."""
         m = self.mode
-        if m == FFA or m == DUEL:   # your kills, a bar, the best (of FFA_WIN to win)
+        if m == FFA or m == DUEL:   # your kills, a bar, the best
             return (("num", -8, 0, self.scores[self.slot], 1, self._rgb(self.slot)),
                     ("bar", -1, 2, 2, 1.0, ck.GREY),
                     ("num", 8, 0, max(self.scores), -1, ck.GREY))
@@ -3439,7 +3476,7 @@ class Duel:
                     if scores is None:
                         scores = list(self.scores)
                     s = getattr(o, "net_killer", 0)
-                    if s < MAX_SLOTS:
+                    if s < MAX_SLOTS and self.result == 0:  # (not once the round is over)
                         scores[s] += 1
             if scores is not None:
                 self._set_state(self.match, self.result, self.mtime, scores, self.team,

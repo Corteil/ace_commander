@@ -77,7 +77,7 @@ def draw_results(ctx, lines, title, hw, hh, rgb_of=None, number=None, foot=None)
     rgb_of = rgb_of or (lambda s: cockpit.WHITE)
     number = number or (lambda s: s + 1)
     w = 2 * hw - 20
-    heads = [("PLAYER", -1), ("K", 0), ("D", 0), ("K/D", 0), ("SCORE", 0), ("RATING", -1),
+    heads = [("PLAYER", -1), ("PIRATES" if getattr(lines[0], "coop", False) else "K", 0), ("D", 0), ("K/D", 0), ("SCORE", 0), ("RATING", -1),
              ("NEMESIS", -1)]
     rows = []
     for l in lines:
@@ -174,7 +174,7 @@ def draw_round(ctx, lines, title, hw, hh, rgb_of=None, number=None, game=None):
     if game:                            # ROUND K D | GAME K D | NEMESIS
         heads = [("", -1), ("K", 0), ("D", 0), ("K", 0), ("D", 0), ("NEMESIS", -1)]
     else:
-        heads = [("", -1), ("KILLS", 0), ("DEATHS", 0), ("NEMESIS", -1)]
+        heads = [("", -1), ("PIRATES" if rows and getattr(rows[0], "coop", False) else "KILLS", 0), ("DEATHS", 0), ("NEMESIS", -1)]
     vals = []
     for l in rows:
         g = game.get(l.slot) if game else None

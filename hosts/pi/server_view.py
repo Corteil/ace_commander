@@ -54,6 +54,11 @@ HINT = ("UP / DOWN: PICK   LEFT / RIGHT: CHANGE", "ENTER: START   W: WATCH ANOTH
 GAME_HINT = "E TWICE: END GAME   " + spectate_view.HINT
 
 
+def _width(ctx, s, size):
+    """s's width in game pixels (results_pane's measure)."""
+    return results_pane._width(ctx, s, size)
+
+
 def cpu_rows(d):
     """COMPUTER PILOTS and (with any) their SKILL (build 254: a server's duel has cpu_n)."""
     if not hasattr(d, "cpu_n"):
@@ -116,6 +121,8 @@ def row_text(d, row, on=True):
         return "WAVES: " + ("GROWING" if d.growing else "STEADY")
     if row == "lives":
         return "LIVES: " + (str(d.lives) if d.lives else "UNLIMITED")
+    if row == "kills":              # free for all's (build 279)
+        return "KILLS TO WIN: %d" % d.kills_to_win
     if row == "rounds":
         return "ROUNDS: " + duel.rounds_name(d.rounds)
     if row == "party":
@@ -170,6 +177,8 @@ def change(srv, row, step):
         d.set_growing(not d.growing)
     elif row == "lives":
         d.step_lives(step)
+    elif row == "kills":
+        d.step_kills(step)
     elif row == "rounds":
         d.step_rounds(step)
     elif row == "party":
@@ -531,8 +540,7 @@ class ServerApp:
             fit(ctx, srv.notice, 0, y, 11, cockpit.YELLOW, 0, 2 * hw - 8)
             y += 18
         if srv.on:
-            fit(ctx, "JOINED (%d / %d)" % (len(d.guests), d.most_players()), -hw + 10, y, 11,
-                cockpit.WHITE, -1, 2 * hw - 14)
+            head_y = y
             y += 16
             mode = d.mode
             party = d.party()               # players 1 on (the server is 0)
@@ -549,6 +557,19 @@ class ServerApp:
             need = len(party) * ENTRY_H + heads * (ENTRY_H * 0.55)
             k = max(0.5, min(1.0, (hh - 6 - below - y) / max(1.0, need)))
             step = ENTRY_H * k
+            # build 279 (Brian: "tiles centred in their column"): the tiles in the middle of the
+            # pane, their left edges still in line (as wide as the longest line in them)
+            if party:
+                tag_w = int(2 * 12 * k * 0.62) + 4 + 6      # (cockpit.dev_tag's width, the gap)
+                wide = max([tag_w + _width(ctx, "%d %s" % (e[2], e[0][:12]), 14 * k) for e in party]
+                           + [tag_w + _width(ctx, self._ship_title(
+                               d.ship_of(ships_i[i] if i < len(ships_i) and ships_i[i] is not None else 0,
+                                         (e[3] or 0) & 1 if duel.TEAMED[mode] else 0)), 9 * k)
+                              for i, e in enumerate(party)])
+                x0 = max(x0, -min(room, wide) / 2.0)
+                room = hw - 10 - x0
+            fit(ctx, "JOINED (%d / %d)" % (len(d.guests), d.most_players()), x0, head_y, 11,
+                cockpit.WHITE, -1, room)
 
             def entry(i, y, rgb):
                 pname, colour, slot, team = party[i]

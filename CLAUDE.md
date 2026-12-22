@@ -148,6 +148,10 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   change (`tests/test_protocol_doc.py` checks kinds, sizes and the version).** Build 240: each
   player picks a ship (`ships.PLAY_SHIPS`; since build 242 it flies as in the main game:
   `ships.fit_play`, hit at its own size) and the host the LASER (`duel.LASER_KINDS`, on every mount).
+  **Build 279:** free for all's KILLS TO WIN (`duel.KILLS_CHOICES`, `step_kills`, `win_kills`; in spare bits,
+  so 1.2.0 and 1.3.0 devices still join); co-op's kills are the pirates (`STATE` scores); a party keeps the
+  player's name. `tests/render_lobbies.py` draws every lobby page and finds text overlapping or off the
+  screen (`test_lobbies.py`): run it after changing one.
 - `field.py`, `rock_ships.py` - Capture Flag's asteroid field (builds 224-226): 24 rocks from
   the host's seed in START (`field.make`, our own generator; the first, a large lump, always
   blocks the line between the rings: build 226; DENSE for Pi-only games: builds 227-228 (rings never filled: 228), since build 231 a

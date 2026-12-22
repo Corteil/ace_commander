@@ -260,7 +260,8 @@ def score_lines(spec, parts=False):
     of = (" OF %d" % spec.rounds) if spec.rounds else ""
     word = "ROUND"                  # (every mode, build 190)
     out.append((mode, cockpit.WHITE, 13))
-    out.append(("%s %d%s" % (word, spec.match + 1, of), cockpit.GREY, 10))
+    first_to = "  FIRST TO %d" % spec.kills_to_win if m == duel.FFA else ""     # (build 279)
+    out.append(("%s %d%s%s" % (word, spec.match + 1, of, first_to), cockpit.GREY, 10))
     if spec.time_limit and not duel.GUARDED[m]:
         left = max(0, int(spec.time_limit - spec.mtime))
         out.append(("TIME LEFT %d:%02d" % (left // 60, left % 60), cockpit.YELLOW, 11))

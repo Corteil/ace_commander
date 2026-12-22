@@ -3679,3 +3679,17 @@ what is now `ace.py` (renamed in build 50).
   - A click on a laser or a missile in flight selects it (white, not in the saved picture); Delete or REMOVE takes it out.
   - HISTORY (F5): what was fired, by frame, with what it hit; a click goes there, X removes it. It isn't a list of every
     change: for those, UNDO and now REDO (Ctrl + Y).
+- **Build 279** (2026-12-22, Brian's notes of 2026-12-11: "FREE FOR ALL: kills to win", "co-op games show pirate
+  kills", "keep the pilot's name", "check all text in the lobbies; tiles centred in their column"):
+  - KILLS TO WIN on the HOSTING page and the server's SETUP in free for all: 3, 5, 10 (as before), 15, 20, 25, 30, 50.
+    It goes in the convoy options byte's bits 5-7, which only Capture Flag used (PROTOCOL.md 4.2.3): the envelope is
+    still 0xA5. A 1.2.0 or 1.3.0 device can play; it ignores the setting, but the host decides who won.
+    Said at the start (FIRST TO 5), on a guest's page and the spectator's scoreboard. A duel and TEAMS stay at 10.
+  - Co-op's kills are the pirates you destroyed, as the host scores them (STATE): on the HUD beside the clock, at the end
+    of a round and the game (PIRATES 4  DEATHS 1), in the server's results and YOUR RESULTS. None once the round is
+    over. A team-mate shot down with FRIENDLY FIRE counted as a kill in the server's score: now a team kill.
+  - PARTY's PLAYER page still comes up after a game, but with the name and colours it had (kept until the game is closed).
+  - Lobbies: `tests/render_lobbies.py` draws all 448 pages. 18 had faults: joining with many players, the names ran
+    into "waiting for the host" and off the round screen, worst in STATION RAID. The page now closes up to fit. The
+    players' columns are centred, on the badge, the wide hosts and the server.
+  - Only on a PC's stand-ins and this Pi, headless: **not yet on a badge or with real players.**

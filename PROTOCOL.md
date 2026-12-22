@@ -172,7 +172,7 @@ START. Others send zeros or defaults there.
 | 0-1 | CONVOY: 0 EASY, 1 NORMAL, 2 HARD (the convoy's energy) |
 | 2-3 | PIRATES MAX: an index into 2 / 4 / 6 / 8 |
 | 4 | Free for all's STARTS: 3D (`COPT_3D`) |
-| 5-7 | RINGS 3 (4.2.4): bits 0-2 of the step number (`COPT_RING_SHIFT`, build 262) |
+| 5-7 | CAPTURE FLAG: RINGS 3 (4.2.4): bits 0-2 of the step number (`COPT_RING_SHIFT`, build 262). FREE FOR ALL: KILLS TO WIN (`COPT_KILLS_SHIFT`, `KILLS_CHOICES`, build 279): 0 to 7 = 10, 3, 5, 15, 20, 25, 30, 50. Devices before build 279 ignore it, and the host decides who won |
 
 #### 4.2.4 Device and field byte (offset 95)
 
