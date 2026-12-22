@@ -26,12 +26,18 @@ You need the PicoSystem MicroPython firmware v2.0.0 (the MicroPython one, not th
 | A | laser | fly |
 | B | missile, once the diamond is green | |
 | X / Y | faster / slower | |
-| X + Y | menu (the game stops): energy bomb, volume, end the flight | |
+| X + Y | menu (the game stops): energy bomb, volume, DEBUG, end the flight | |
 
 After GAME OVER, A flies again and B goes to the title. The dashboard: SP speed, LA laser heat,
 MI missiles, the scanner (red: attacking you; blue: your side; hollow squares: the rings), SH shields, EN energy; a yellow square by the
 scanner means an energy bomb is fitted (practice). In a match the top line is the time left, and your
 score : the best of the others. The light is red when you are hit.
+
+DEBUG has cheats for testing: INVINCIBLE, DAMAGE (what a hit does to you: HALF, NORMAL, DOUBLE), FULL
+SHIELDS, MISSILES, ADD A BOMB, KILL ENEMIES, ADD AN ENEMY, NEXT WAVE, and FRAME RATE (frames a second and
+the memory free, at the bottom left of the view). A does or changes a line, B goes back, X or Y flies on. A
+flight with a cheat in it doesn't set a best score. INVINCIBLE, DAMAGE and FRAME RATE last until it is
+switched off.
 
 ## Putting it on
 

@@ -3615,3 +3615,11 @@ what is now `ace.py` (renamed in build 50).
 - **Build 271** (2026-12-22, Brian: "it working on the pico, menu text is cliping the boton line"): **the
   PicoSystem build runs on a real one**, from build 270's .uf2 put on with an Android phone. The title's
   settings moved up 6 pixels and BEST and "A: fly" 2 (the y lost its tail), its ship a little smaller and higher.
+- **Build 272** (2026-12-22, Brian: "added the debug menu, plus in dual, shield and Energy. Seem to go very
+  quick"): on the PicoSystem:
+  - DEBUG on the X + Y menu (`pico_ace.CHEATS`): INVINCIBLE, DAMAGE HALF / NORMAL / DOUBLE, FULL SHIELDS,
+    MISSILES, ADD A BOMB, KILL ENEMIES, ADD AN ENEMY, NEXT WAVE, FRAME RATE (with the memory free). No best
+    score from a flight with a cheat. Take "DEBUG" out of `pico_ace.MENU` for a release without it.
+  - The pilots hit too hard: `PUNCH` 1.6 / 1.9 / 2.2 to 1.2 on every level, `RELOAD` 0.55 / 0.4 to 0.6 / 0.5
+    on NORMAL / HARD. A player who does nothing in a duel, from the first hit to the end (median of 60):
+    NORMAL 18 to 32 s, HARD 3.3 to 16 s, EASY 73 to 113 s. Build 269's bots were seldom hit, so hid it.

@@ -24,8 +24,8 @@ OURS = (0.3, 0.9, 1)            # the teams' colours: yours,
 THEIRS = (1, 0.35, 0.3)         # and the other
 BACK = 3.0                      # seconds until whoever was shot down is back
 ENERGY = (90.0, 160.0)          # the least and most energy a pilot's ship has
-RELOAD = (0.75, 0.55, 0.4)      # by level, the wait between a pilot's shots, of a practice ship's
-PUNCH = (1.6, 1.9, 2.2)         # and how much harder they hit you than one
+RELOAD = (0.75, 0.6, 0.5)       # by level, the wait between a pilot's shots, of a practice ship's
+PUNCH = (1.2, 1.2, 1.2)         # and how much harder they hit you than one
 AIM = 8                         # a pilot aims as practice's ships do in this wave
 MEND = 2.0                      # energy a second it gets back (as your shields do)
 RING_Z = 3500.0                 # the rings are this far either side of the middle,
@@ -35,6 +35,7 @@ FAR = 14000.0                   # game.DESPAWN: practice's ships are gone past t
 
 class Fight(game.Game):
     match = None                # a Match, or None: combat practice, just as the game has it
+    hits = 1.0                  # DEBUG > DAMAGE: every hit on you, times this
     now = None                  # whose turn it is in _think: who a hit is by
 
     def _think(self, o, dt):
@@ -57,7 +58,7 @@ class Fight(game.Game):
         was = self.over
         if m is not None and self.now is not None:
             damage *= PUNCH[self.level]
-        super()._hurt(damage)
+        super()._hurt(damage * self.hits)
         if m is not None:
             if self.now is not None:
                 m.hit_by = self.now.net_slot

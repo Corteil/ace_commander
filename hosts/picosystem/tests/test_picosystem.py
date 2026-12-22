@@ -336,6 +336,68 @@ press(UP)
 press(A)
 check("END FLIGHT too", app.mode == "title")
 
+# DEBUG (build 272)
+app.best[app.level] = 0
+frame(A)
+frame()
+frame(X, Y)
+frame()
+check("DEBUG is on the menu", "DEBUG" in words(), words())
+shot("paused")
+for i in range(3):
+    press(DOWN)
+press(A)
+check("and opens", app.mode == "debug" and "INVINCIBLE OFF" in words(), words())
+press(A)
+g._hurt(500.0)
+check("INVINCIBLE", g.god and "INVINCIBLE ON" in words() and not g.over and g.hull == 100)
+press(LEFT)
+check("and off again", not g.god)
+press(DOWN)
+press(LEFT)
+g.shield = 100.0
+g._hurt(20.0 * g.tough)
+check("DAMAGE HALF", "DAMAGE HALF" in words() and abs(g.shield - 90) < 0.01, (g.shield, words()))
+press(RIGHT)
+check("back to NORMAL", g.hits == 1.0)
+press(DOWN)
+press(A)
+check("FULL SHIELDS", g.shield == g.hull == 100)
+g.missiles = 0
+press(DOWN)
+press(A)
+check("MISSILES", g.missiles == g.max_missiles > 0)
+press(DOWN)
+press(A)
+check("ADD A BOMB", g.bombs == 1)
+g.objs = [pico_ace.game.Obj(g.types["WORM"], "ship", 300.0, 0.0, 2000.0)]
+press(DOWN)
+press(A)
+check("KILL ENEMIES", g.objs[0].dead)
+press(DOWN)
+press(A)
+check("ADD AN ENEMY", any(o.kind == "ship" for o in g.new))
+press(DOWN)
+was = g.wave
+press(A)
+check("NEXT WAVE", g.wave == was + 1)
+shot("debug")
+press(DOWN)
+press(A)
+press(B)
+check("B goes back to the menu", app.mode == "paused" and "RESUME" in words())
+press(B)
+frame(n=60)
+check("FRAME RATE shows it", app.mode == "flight" and "25 FPS" in words(), words())
+shot("rate")
+app.show_rate = False
+g.score = 999
+g._hurt(500.0)
+g._hurt(500.0)
+frame(n=3)
+check("no best score after a cheat", g.over and app.best[app.level] == 0, app.best)
+press(B)
+
 # every message fits
 frame(A)
 frame()
@@ -445,6 +507,42 @@ for kind, size, level in ((1, 0, 1), (2, 0, 0), (2, 1, 2), (3, 0, 1), (3, 1, 2),
     was = m.score[:]
     frame(n=5)
     check(label + "nothing goes on after the end", m.score == was)
+
+# DEBUG in a match: the waves' cheats are stepped over
+app.kind, app.size, app.level = 3, 0, 1
+app.fly()
+g, m = app.game, app.game.match
+frame(n=3)
+app.mode, app.sel = "debug", 5
+press(A)
+check("KILL ENEMIES leaves your side alone, and counts", m.score[0] == 2 and m.ship[1] is not None
+      and m.ship[2] is None, m.score)
+press(DOWN)
+check("nothing for the waves in a match", pico_ace.CHEATS[app.sel] == "FRAME RATE", app.sel)
+press(UP)
+check("going up too", pico_ace.CHEATS[app.sel] == "KILL ENEMIES", app.sel)
+press(X)
+check("X flies on from there", app.mode == "flight")
+# build 272: Brian's shields and energy "go very quick": sat still in a duel's sights on NORMAL
+lasted = []
+for seed in range(12):
+    random.seed(seed)
+    app.kind = 1
+    app.fly()
+    g, m = app.game, app.game.match
+    t = first = None
+    for i in range(3600):
+        g.step(0.05, 0, 0, 0, False, False)
+        m.step(0.05)
+        g.sounds = []
+        if g.shield < 100 and first is None and not g.over:
+            first = i
+        if g.over:
+            lasted.append((i - first) * 0.05)
+            break
+lasted.sort()
+check("a sitting duck lasts 22 to 45 s in a duel", 22 < lasted[len(lasted) // 2] < 45, lasted)
+app.level = 1
 
 # flags by hand
 app.kind, app.size = 4, 0

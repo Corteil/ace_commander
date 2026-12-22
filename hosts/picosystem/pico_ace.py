@@ -41,7 +41,11 @@ FOLDER = __file__.rsplit("/", 1)[0] + "/" if "/" in __file__ else ""
 SAVE = "/ace_commander.json"
 LEVELS = ("EASY", "NORMAL", "HARD")
 LINES = ("mode", "size", "ship", "level", "volume", "pitch")
-MENU = ("RESUME", "ENERGY BOMB", "VOLUME", "END FLIGHT")
+MENU = ("RESUME", "ENERGY BOMB", "VOLUME", "DEBUG", "END FLIGHT")
+# DEBUG, cheats for testing, as the badge's (take "DEBUG" out of MENU to be without it)
+CHEATS = ("INVINCIBLE", "DAMAGE", "FULL SHIELDS", "MISSILES", "ADD A BOMB", "KILL ENEMIES",
+          "ADD AN ENEMY", "NEXT WAVE", "FRAME RATE")
+DAMAGE = (("HALF", 0.5), ("NORMAL", 1.0), ("DOUBLE", 2.0))
 TOP_LINE = 59           # the title screen's first line of settings
 
 
@@ -61,13 +65,18 @@ class App:
         g.practice_upgrades = True
         gc.collect()
         self.show = cockpit._Show(g.types[self.name()])
-        self.mode = "title"     # "title", "flight" or "paused"
+        self.mode = "title"     # "title", "flight", "paused" or "debug"
         self.sel = 0            # the line chosen, on the title and the menu
         self.angle = 0.0
         self.last = time.ticks_ms()
         self.hold = True        # A held on from a menu: not a shot until it is let go
         self.saved = True       # this flight's score has been looked at
         self.battery = 0
+        self.cheated = False    # a cheat used this flight: its score isn't kept as a best
+        self.damage = 1         # DAMAGE's place
+        self.rate = ""          # FRAME RATE: what it shows,
+        self.show_rate = False
+        self.frames = self.ms = 0       # and the frames counted so far, and in how long
         self.light = None
 
     # ---- what is kept ------------------------------------------------------
@@ -118,12 +127,14 @@ class App:
         self.mode = "flight"
         self.hold = True
         self.saved = False
+        self.cheated = g.god or self.damage != 1
 
     def over(self):
         """The flight has ended: the best score kept."""
         if not self.saved:
             self.saved = True
-            if self.game.match is None and self.game.score > self.best[self.level]:
+            if (self.game.match is None and not self.cheated
+                    and self.game.score > self.best[self.level]):
                 self.best[self.level] = self.game.score
                 self.store()
 
@@ -228,6 +239,10 @@ class App:
             what = "RESUME"
         elif not pressed(A) or what == "VOLUME":
             return
+        if what == "DEBUG":
+            self.mode = "debug"
+            self.sel = 0
+            return
         if what == "END FLIGHT":
             self.to_title()
             return
@@ -238,10 +253,93 @@ class App:
         self.mode = "flight"
         self.hold = True
 
+    # ---- DEBUG ------------------------------------------------------------------
+    def cheat_ok(self, what):
+        """False for a cheat that is only for practice's waves, in a match."""
+        return self.game.match is None or what not in ("ADD AN ENEMY", "NEXT WAVE", "ADD A BOMB")
+
+    def cheat_label(self, what):
+        g = self.game
+        if what == "INVINCIBLE":
+            return "INVINCIBLE ON" if g.god else "INVINCIBLE OFF"
+        if what == "DAMAGE":
+            return "DAMAGE " + DAMAGE[self.damage][0]
+        if what == "FRAME RATE":
+            return "FRAME RATE ON" if self.show_rate else "FRAME RATE OFF"
+        if what == "MISSILES":
+            return "MISSILES %d" % g.missiles
+        if what == "NEXT WAVE":
+            return "NEXT WAVE %d" % (g.wave + 1)
+        return what
+
+    def cheat(self, what, by):
+        g = self.game
+        if what == "FRAME RATE":
+            self.show_rate = not self.show_rate
+            return
+        self.cheated = True
+        if what == "INVINCIBLE":
+            g.god = not g.god
+        elif what == "DAMAGE":
+            self.damage = (self.damage + by) % len(DAMAGE)
+            g.hits = DAMAGE[self.damage][1]
+        elif what == "FULL SHIELDS":
+            g.shield = g.hull = 100.0
+        elif what == "MISSILES":
+            g.missiles = g.max_missiles
+        elif what == "ADD A BOMB":
+            g.bombs = 1
+        elif what == "KILL ENEMIES":
+            for o in g.objs:
+                if o.kind == "missile" or o.kind == "ship" and not o.friend:
+                    g._kill(o)
+        elif what == "ADD AN ENEMY":
+            if g.n_objs() < game.MAX_OBJECTS:
+                g._spawn_ship()
+        else:
+            g.wave += 1
+            g.wave_kills = 0
+            g.say("WAVE %d" % g.wave, 2.5)
+
+    def debug(self):
+        """The DEBUG page, over the stopped game: A does or changes a line, B goes back."""
+        n = len(CHEATS)
+        if pressed(B):
+            self.mode = "paused"
+            self.sel = MENU.index("DEBUG")
+            return
+        if pressed(X) or pressed(Y):
+            self.mode = "flight"
+            self.hold = True
+            return
+        if pressed(UP) or pressed(DOWN):
+            by = 1 if pressed(DOWN) else -1
+            self.sel = (self.sel + by) % n
+            while not self.cheat_ok(CHEATS[self.sel]):
+                self.sel = (self.sel + by) % n
+        what = CHEATS[self.sel]
+        side = pressed(LEFT) or pressed(RIGHT)
+        if pressed(A) or side and what in ("INVINCIBLE", "DAMAGE", "FRAME RATE"):
+            self.cheat(what, -1 if pressed(LEFT) else 1)
+            self.sound.play("tick")
+
+    def count(self, ms):
+        """FRAME RATE: frames a second, and the memory free, looked at once a second."""
+        self.frames += 1
+        self.ms += ms
+        if self.ms >= 1000:
+            self.rate = "%d FPS" % ((self.frames * 1000 + self.ms // 2) // self.ms)
+            if hasattr(gc, "mem_free"):
+                self.rate += " %dK" % (gc.mem_free() // 1024)
+            self.frames = self.ms = 0
+
     # ---- a frame ----------------------------------------------------------------
     def update(self):
         now = time.ticks_ms()
-        dt = time.ticks_diff(now, self.last) / 1000
+        dt = time.ticks_diff(now, self.last)
+        if self.show_rate:
+            self.count(dt)
+        dt /= 1000
         self.last = now
         if dt > 0.1:
             dt = 0.1
@@ -249,6 +347,8 @@ class App:
             self.flight(dt)
         elif self.mode == "paused":
             self.paused()
+        elif self.mode == "debug":
+            self.debug()
         else:
             self.title(dt)
         self.lights()
@@ -281,16 +381,27 @@ class App:
             dash_pico.lasers(g)
         clip()
         dash_pico.draw(g, self.best[self.level])
+        if self.show_rate:
+            pen(11, 11, 12)
+            text(self.rate, 2, 83)
         if self.mode == "paused":
             pen(0, 0, 0)
-            frect(18, 18, 84, 52)
+            frect(18, 14, 84, 63)
             pen(5, 15, 6)
-            rect(18, 18, 84, 52)
+            rect(18, 14, 84, 63)
             for i in range(len(MENU)):
                 s = MENU[i]
                 if s == "VOLUME":
                     s = "< " + self.label("volume") + " >"
-                self.row(s, 24 + i * 11, i == self.sel, s != "ENERGY BOMB" or g.bombs)
+                self.row(s, 20 + i * 11, i == self.sel, s != "ENERGY BOMB" or g.bombs)
+        elif self.mode == "debug":
+            pen(0, 0, 0)
+            frect(6, 1, 108, 89)
+            pen(5, 15, 6)
+            rect(6, 1, 108, 89)
+            for i in range(len(CHEATS)):
+                s = CHEATS[i]
+                self.row(self.cheat_label(s), 5 + i * 9, i == self.sel, self.cheat_ok(s))
 
     def draw_title(self):
         c = self.ctx
