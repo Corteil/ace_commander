@@ -3625,3 +3625,8 @@ what is now `ace.py` (renamed in build 50).
     NORMAL 18 to 32 s, HARD 3.3 to 16 s, EASY 73 to 113 s. Build 269's bots were seldom hit, so hid it.
   - On Brian's PicoSystem (2026-12-22): "seems better, working well fps is reported as 20" (which game mode
     not said). The emulator (build 270's note) showed 20 in TEAMS too, so it is a fair guide to the speed.
+- **Build 273** (2026-12-22, Brian: "Is there a way to tell the battery status on the Pico"): bars on the
+  PicoSystem's title screen, bars and voltage under the X + Y menu, and BATTERY LOW in flight. The
+  firmware's `battery()` is the voltage on a straight line (2.8 to 4.1 V), so 46 is 3.4 V, nearly empty: the
+  bars start at 3.45, 3.6, 3.75 and 3.9 V (`pico_ace.BARS`; from how lithium batteries usually
+  discharge, not measured on a PicoSystem).

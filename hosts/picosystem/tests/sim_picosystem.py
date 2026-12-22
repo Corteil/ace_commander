@@ -29,6 +29,7 @@ class Pico:
         self.cur = (0, 0, 0)
         self.box = (0, 0, 120, 120)
         self.texts = []         # what was written since the last clear
+        self.charge = 80        # what battery() says
         self.led_now = (0, 0, 0)
         self.played = []
         self.longest = 0        # the longest line drawn, in pixels
@@ -122,7 +123,7 @@ class Pico:
         self.started += 1
 
     def battery(self):
-        return 80
+        return self.charge
 
     def voice(self, *a):
         ints(*a)

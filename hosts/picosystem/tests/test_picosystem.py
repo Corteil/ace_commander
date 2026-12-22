@@ -398,6 +398,32 @@ frame(n=3)
 check("no best score after a cheat", g.over and app.best[app.level] == 0, app.best)
 press(B)
 
+# the battery (build 273)
+for v, n in ((100, 4), (80, 3), (65, 2), (55, 1), (46, 0), (0, 0)):
+    app.battery = v
+    check("the battery at %d: %d bars" % (v, n), app.bars() == n, app.bars())
+app.battery = pico.charge = 80
+frame(A)
+frame()
+frame(X, Y)
+check("the menu has its voltage", "3.84V" in words(), words())
+shot("battery")
+press(B)
+pico.charge = 40
+said = 0
+g.god = True
+for i in range(1500):           # a minute
+    frame()
+    said += g.msg == "BATTERY LOW" and g.msg_t > 1.95
+    if i == 1000:
+        frame(X, Y)
+        shot("battery_low")
+        press(B)
+check("BATTERY LOW is said, now and then", 1 <= said <= 4, said)
+g.god = False
+pico.charge = app.battery = 80
+app.to_title()
+
 # every message fits
 frame(A)
 frame()

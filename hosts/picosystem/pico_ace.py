@@ -46,6 +46,9 @@ MENU = ("RESUME", "ENERGY BOMB", "VOLUME", "DEBUG", "END FLIGHT")
 CHEATS = ("INVINCIBLE", "DAMAGE", "FULL SHIELDS", "MISSILES", "ADD A BOMB", "KILL ENEMIES",
           "ADD AN ENEMY", "NEXT WAVE", "FRAME RATE")
 DAMAGE = (("HALF", 0.5), ("NORMAL", 1.0), ("DOUBLE", 2.0))
+# battery() is the battery's voltage as a straight line, 2.8 V (0) to 4.1 V (100), but a lithium one
+# is nearly empty by 3.4 V: the least it reads for 1, 2, 3 and 4 bars (3.45, 3.6, 3.75, 3.9 V)
+BARS = (50, 62, 73, 85)
 TOP_LINE = 59           # the title screen's first line of settings
 
 
@@ -71,7 +74,9 @@ class App:
         self.last = time.ticks_ms()
         self.hold = True        # A held on from a menu: not a shot until it is let go
         self.saved = True       # this flight's score has been looked at
-        self.battery = 0
+        self.battery = battery()        # smoothed: it dips when the sound and screen draw more
+        self.battery_ms = 0     # until it is read again,
+        self.low_ms = 0         # and until BATTERY LOW is said again
         self.cheated = False    # a cheat used this flight: its score isn't kept as a best
         self.damage = 1         # DAMAGE's place
         self.rate = ""          # FRAME RATE: what it shows,
@@ -144,7 +149,6 @@ class App:
             self.game.match.end()
         self.mode = "title"
         self.sel = 0
-        self.battery = battery()
         self.show.bp = self.game.types[self.name()]
 
     def flight(self, dt):
@@ -333,12 +337,47 @@ class App:
                 self.rate += " %dK" % (gc.mem_free() // 1024)
             self.frames = self.ms = 0
 
+    # ---- the battery ------------------------------------------------------------
+    def bars(self):
+        n = 0
+        for v in BARS:
+            if self.battery >= v:
+                n += 1
+        return n
+
+    def check_battery(self, ms):
+        """Read it every two seconds; BATTERY LOW in flight, once a minute."""
+        self.battery_ms -= ms
+        self.low_ms -= ms
+        if self.battery_ms <= 0:
+            self.battery_ms = 2000
+            self.battery = (self.battery * 3 + battery()) / 4
+            if self.mode == "flight" and self.low_ms <= 0 and not self.bars() and not self.game.over:
+                self.low_ms = 60000
+                self.game.say("BATTERY LOW", 2.0)
+
+    def draw_battery(self, x, y):
+        """A 17 x 7 battery of up to four bars."""
+        n = self.bars()
+        if n > 2:
+            c = (5, 15, 6)
+        elif n == 2:
+            c = (15, 13, 3)
+        else:
+            c = (15, 4, 3)
+        pen(*c)
+        rect(x, y, 15, 7)
+        frect(x + 15, y + 2, 2, 3)
+        for i in range(n):
+            frect(x + 2 + i * 3, y + 2, 2, 3)
+
     # ---- a frame ----------------------------------------------------------------
     def update(self):
         now = time.ticks_ms()
         dt = time.ticks_diff(now, self.last)
         if self.show_rate:
             self.count(dt)
+        self.check_battery(dt)
         dt /= 1000
         self.last = now
         if dt > 0.1:
@@ -394,6 +433,12 @@ class App:
                 if s == "VOLUME":
                     s = "< " + self.label("volume") + " >"
                 self.row(s, 20 + i * 11, i == self.sel, s != "ENERGY BOMB" or g.bombs)
+            pen(0, 0, 0)
+            frect(34, 79, 52, 11)
+            self.draw_battery(37, 81)
+            v = int(280 + self.battery * 1.3 + 0.5)     # in hundredths of a volt
+            pen(11, 11, 12)
+            text("%d.%02dV" % (v // 100, v % 100), 56, 81)
         elif self.mode == "debug":
             pen(0, 0, 0)
             frect(6, 1, 108, 89)
@@ -425,6 +470,7 @@ class App:
         text(s, 2, 110)
         pen(11, 11, 12)
         text("A: fly", 118 - measure("A: fly")[0], 110)
+        self.draw_battery(101, 3)
 
     @staticmethod
     def row(s, y, on, can):

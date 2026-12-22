@@ -33,6 +33,10 @@ MI missiles, the scanner (red: attacking you; blue: your side; hollow squares: t
 scanner means an energy bomb is fitted (practice). In a match the top line is the time left, and your
 score : the best of the others. The light is red when you are hit.
 
+The battery is at the top right of the title screen, and under the X + Y menu with its voltage: about
+4.1 V is full, and 3.4 V nearly empty. Red is time to charge it, and BATTERY LOW is said in flight. While it is
+charging the voltage reads high.
+
 DEBUG has cheats for testing: INVINCIBLE, DAMAGE (what a hit does to you: HALF, NORMAL, DOUBLE), FULL
 SHIELDS, MISSILES, ADD A BOMB, KILL ENEMIES, ADD AN ENEMY, NEXT WAVE, and FRAME RATE (frames a second and
 the memory free, at the bottom left of the view). A does or changes a line, B goes back, X or Y flies on. A
