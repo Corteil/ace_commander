@@ -650,6 +650,26 @@ for n in v.types.names:                     # every ship, turned any way, from o
         if not ok:
             check("%s, view %d: the beam is on the line of its sight" % (n, w_), False, (got, p, way))
 check("every ship's beam is on the line of its sight, in each view", True)
+for fill in (False, True):
+    for n in ("COBRA MK III", "VIPER", "PYTHON"):
+        for ax_, ay_ in ((1200, 300), (-900, -700), (0, 900), (500, 200)):
+            v.shot.load({"items": [], "events": []})
+            me = v.shot.add(n if n in v.types.all else "VIPER", (0, 0, 0), m0)
+            me.fill = fill
+            v.cam.pos = (float(ax_), float(ay_), -300.0)
+            v.look_at((0, 0, 0))
+            v.view, v.t, pics = "free", 4.0, []
+            for fired in (False, True):
+                if fired:
+                    v.shot.fire(0, "laser", me, False)
+                v.scene.render(win, v.cam, v.t)
+                pics.append(win.copy())
+            got = beams(v)
+            at = v._screen(me.at(4))
+            mid = [(int(at[0]) + i, int(at[1]) + j) for i in range(-3, 4) for j in range(-3, 4)]
+            check("%s from %s: the beam starts at its middle, under it (fill %s)" % (n, (ax_, ay_), fill),
+                  math.dist(got[0][0], me.at(4)) < 1e-6 and [pics[0].get_at(q) for q in mid] == [pics[1].get_at(q) for q in mid]
+                  and pygame.image.tobytes(pics[0], "RGB") != pygame.image.tobytes(pics[1], "RGB"))
 v.shot.events = []
 v.shot.load({"items": v.shot.data()["items"], "events": [[0, "laser", me.id, None, False, 0, None]]})
 check("a kept shot opens", v.shot.events == [[0, "laser", me.id, None, False, 0]])

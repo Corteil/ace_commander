@@ -290,7 +290,7 @@ class PhotoScene(sv.Scene):
     # ---- what Scene.draw asks for ---------------------------------------------------------
     def _draw_beams(self, ctx, cam_p, skip=None):
         shot, t = self.shot, self.t
-        lines = []
+        lines, firing = [], []
         self.segs = []
         for it, _, view, far, e in shot.beaming(t):
             p, m = it.pose(t)
@@ -307,22 +307,25 @@ class PhotoScene(sv.Scene):
             way = netplay.view_dir(m, view)     # from outside: down the line of its sight
             side, _, nose = photo_shot.box(self.types.bp(it))
             out = (nose[1], -nose[0], -side[0], side[1])[view]
-            p, end = (tuple(p[i] + way[i] * d for i in (0, 1, 2)) for d in (out, max(far, out)))
+            edge, end = (tuple(p[i] + way[i] * d for i in (0, 1, 2)) for d in (out, max(far, out)))
             ctx.begin_path()
             self._line(ctx, p, end)
             ctx.stroke()
-            self.segs.append((e, p, end))
+            self.segs.append((e, edge, end))        # (selected, it is marked from the hull on)
+            firing.append(it)
             lines.append((self._cam_point(*p), self._cam_point(*end)))
         ctx.line_width = 1.5
-        if lines and cockpit.SOLID_SHIPS:
-            self._cover(ctx, lines)
+        if lines:
+            self._cover(ctx, lines, firing)
 
-    def _cover(self, ctx, lines):
-        """Whatever is nearer than a beam that crosses it is drawn again, over the beam; then
-        everything nearer than that, to keep the order."""
+    def _cover(self, ctx, lines, firing):
+        """A beam is from the middle of its ship and under it: the ships firing are drawn again,
+        over the beams, and whatever is nearer than a beam that crosses it; then everything
+        nearer than those, to keep the order."""
         again = False
         for o in self.g.objs:       # (far to near)
-            again = again or any(self._crossed(o, a, b) for a, b in lines)
+            again = again or (o.kind != "pmissile" and any(o.item is i for i in firing)) \
+                or any(self._crossed(o, a, b) for a, b in lines)
             if again:
                 self._draw_obj(ctx, self.g, o)
 

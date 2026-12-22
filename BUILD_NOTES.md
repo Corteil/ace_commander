@@ -3674,7 +3674,7 @@ what is now `ace.py` (renamed in build 50).
   - A laser went to its target whichever way the ship pointed, or to anything within 14 degrees. Now it always goes straight
     down the middle of the ship's sight (Brian: "the laser should be inline with the centre of the ships target sight") and
     hits only what it crosses (the box round the shape), at any time while it shows; so in recorded games too. FACE TARGET
-    (Y), then fire, to hit. Missiles still find what is within 14 degrees.
+    (Y), then fire, to hit. The beam is drawn from the middle of the ship, and under it (Brian, build 278). Missiles still find what is within 14 degrees.
 - **Build 278** (2026-12-22, Brian: "also should be able to remove lasers added when selected, also add a history"): photo mode only.
   - A click on a laser or a missile in flight selects it (white, not in the saved picture); Delete or REMOVE takes it out.
   - HISTORY (F5): what was fired, by frame, with what it hit; a click goes there, X removes it. It isn't a list of every
