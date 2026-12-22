@@ -111,6 +111,11 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   frame 0 plus timed events, `bake()` works them out (missile paths, beams, explosions, deaths) and
   frame t is then looked up, so it plays backwards and between frames; `PhotoScene` is
   `spectate_view.Scene` fed from it, drawn at `SUB` times the cockpit's whole pixels.
+  **Build 276:** `Shot` is in `hosts/pi/photo_shot.py`: an `Item` flown by hand keeps the controls, not the
+  places (`runs`; `push` / `cut` / `pose(t)`), and `bake(f)` carries on from the last frame worked out (call
+  `changed()` after changing the past). `Film` is a recorded game (.acr) as Items with a `Track`, read a
+  little a frame; what is changed on them is kept as `over` (`photo-<name>.json`). Colour fill is
+  drawn by swapping `cockpit._draw_obj` / `_globe` while photo mode draws: `cockpit.py` is unchanged.
   **Build 208:** the server's results (`plans/MULTIPLAYER_EXTRAS.md`): `hosts/pi/tally.py` (per-round
   counts fed by the spectator, match score, Elite rating, awards) and `hosts/pi/results_pane.py`
   (the table and kill table, after each round over the views and after the game in the lobby).

@@ -1,4 +1,4 @@
-"""Photo mode (hosts/pi/photo.py, build 275), headless, by its keys and mouse.
+"""Photo mode (hosts/pi/photo.py, photo_shot.py, builds 275-276), headless, by its keys and mouse.
 
     python3 hosts/pi/tests/test_pi_photo.py
 """
@@ -70,8 +70,8 @@ check("a new shot has a ship selected, with a target", v.sel is me and me.target
 v.t = 30.0
 key(v, pygame.K_m)
 v.shot.bake()
-f0, path = v.shot.missiles[0]
-hit = v.shot.dead.get(foe.id)
+f0, path, _ = v.shot.missiles[0]
+hit = v.shot.dead.get(foe.id, [None])[0]
 check("the missile leaves at the frame shown and destroys the target", f0 == 30 and hit and hit > 40, hit)
 check("it is at the target when it hits", math.dist(path[-1][0], foe.at(hit)) < 200)
 check("the target is there until then, gone after", v.shot.alive(foe, hit - 1) and not v.shot.alive(foe, hit))
@@ -81,7 +81,7 @@ on = [pixels(v, f) for f in frames]
 back = [pixels(v, f) for f in reversed(frames)][::-1]
 check("every frame is the same going back", on == back)
 check("and the frames differ", len(set(on)) == len(on), len(set(on)))
-v.shot.baked = False
+v.shot.changed()
 check("and the same worked out again", [pixels(v, f) for f in frames] == on)
 check("slow motion moves between frames", pixels(v, 45) != pixels(v, 45.5) != pixels(v, 46))
 
@@ -121,7 +121,7 @@ v.t = 0.5
 v.step(0.1)
 check("it stops at the start", v.t == 0.0 and v.play == 0)
 v.t = photo.END - 1.0
-v.play, v.rate = 1, 0
+v.play, v.rate = 1, photo.FULL
 v.step(0.1)
 check("and at the end", v.t == photo.END and v.play == 0)
 
@@ -182,7 +182,7 @@ for n in v.types.names:
     v.shot.load({"items": [], "events": []})
     v.cam = photo.sv.Camera()
     v.cam.pos = (0.0, 0.0, 0.0)
-    v.mode = "add"
+    v.show("add")
     x, y = v._place(v.types.names.index(n))
     s = v._s()
     mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(W / 2 + (x + 5) * s), int(H / 2 + y * s)))
@@ -277,11 +277,388 @@ check("twice leaves", key(v, pygame.K_ESCAPE) is False)
 for size in ((480, 480), (800, 480), (1024, 768), (1920, 1080)):
     v.window = pygame.Surface(size)
     s = v._s()
+    v.show("add")
     for v.mode in ("add", "help", "target", None):
         v.draw()
     a, b = v._place(0), v._place(len(v.types.names) - 1)
     check("%dx%d: the add list fits" % size, a[0] * s > -size[0] / 2.0 and a[1] > -108 and
           (b[0] + v.COL - 8) * s < size[0] / 2.0 and v.TOP + (v._rows() - 1) * v.LINE < 92)
+
+# ---- flying (build 276)
+def fly(v, seconds, *keys):
+    down.update(keys)
+    for _ in range(int(seconds * 60)):
+        v.step(1 / 60.0)
+    down.clear()
+
+
+def button(v, label):
+    """Click a button by what it says."""
+    s = v._s()
+    b = next((b for b in v.buttons() if b.label == label and b.do), None)
+    if b is None:
+        return False
+    pos = (int(W / 2 + (b.x + b.w / 2) * s), int(H / 2 + (b.y + b.h / 2) * s))
+    mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=pos)
+    mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=pos)
+    return True
+
+
+def nose(it, t):
+    return it.axes(t)[6:9]
+
+
+v = view()
+me, foe = v.shot.items[0], v.shot.items[1]
+v.t = 30.0
+was = me.pose(30)
+key(v, pygame.K_RETURN)
+check("Enter takes the controls, from the chase view", v.fly and v.view == "chase" and me.flown() == 30)
+v.step(0.5)
+check("the clock waits for a control", v.t == 30.0)
+check("nothing jumps when it is taken", math.dist(me.at(30), was[0]) < 1e-6)
+fly(v, 0.5, pygame.K_w)
+check("W: the nose comes up", nose(me, v.t)[1] > 0.3, nose(me, v.t))
+check("the shot plays while it is flown", abs(v.t - 60) < 1.5, v.t)
+fly(v, 0.5, pygame.K_RIGHT)
+check("right: it rolls right, the right wing down", me.axes(v.t)[1] < -0.3, me.axes(v.t))
+sp = me.speed_at(v.t - 1)
+fly(v, 0.5, pygame.K_EQUALS)
+check("+: faster", me.speed_at(v.t - 1) > sp + 8, me.speed_at(v.t - 1))
+fly(v, 0.6, pygame.K_SPACE)
+shots = [e for e in v.shot.events if e[1] == "laser"]
+check("Space held: the laser, again and again", 2 <= len(shots) <= 3 and all(e[2] == me.id for e in shots), shots)
+key(v, pygame.K_m)
+check("M: a missile at its target", v.shot.events[-1][1] == "missile" and v.shot.events[-1][3] == foe.id)
+key(v, pygame.K_v)
+check("V while flying: from its front", v.view == 0 and v.scene.inside == (me, 0))
+v.draw()
+key(v, pygame.K_RETURN)
+end = v.t
+check("Enter lets go: paused, the flight kept", not v.fly and v.play == 0 and me.flown() == math.ceil(end) + photo.COAST)
+frames = [0, 30, 45, 45.5, 61, 90, 100, int(end), int(end) + 60]
+on = [pixels(v, f) for f in frames]
+check("a flight is the same played back", [pixels(v, f) for f in reversed(frames)][::-1] == on)
+check("without a jump anywhere", all(math.dist(me.at(f), me.at(f + 1)) < 25 for f in range(0, int(end) + 100)))
+v.finish()
+w = view(v.path)
+check("a flight is kept in the file", w.shot.data() == v.shot.data()
+      and math.dist(w.shot.get(me.id).at(end), me.at(end)) < 1e-6)
+
+v.view = "free"
+v.t = 80.0
+a, b = me.at(80), me.at(20)
+me.put(80, (a[0] + 100, a[1], a[2]))
+check("moving a flown ship moves all its flight", math.dist(me.at(20), (b[0] + 100, b[1], b[2])) < 1e-3)
+d = math.dist(me.at(20), me.at(80))
+p = me.at(80)
+v.sel = me
+v.turn(2, 0, 0.6)
+check("turning it turns its flight round where it is", math.dist(me.at(80), p) < 1e-3
+      and abs(math.dist(me.at(20), me.at(80)) - d) < 0.5 and math.dist(me.at(20), (b[0] + 100, b[1], b[2])) > 20)
+
+# a second ship, flown over the same time, by clicking on it
+v = view()
+me, foe = v.shot.items[0], v.shot.items[1]
+v.panel = False
+key(v, pygame.K_RETURN)
+fly(v, 1.0, pygame.K_EQUALS)
+v.draw()
+other = v._screen(foe.at(v.t))
+check("the other ship is in the chase view", other is not None and 0 < other[0] < W and 0 < other[1] < H, other)
+t = v.t
+mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(other[0]), int(other[1])))
+check("flying, a click on another ship: that one's controls", v.fly and v.sel is foe and v.t == math.ceil(t))
+fly(v, 0.5, pygame.K_a)
+key(v, pygame.K_ESCAPE)
+check("Esc lets go", not v.fly and me.flown() and foe.flown())
+v.t = 20.0
+v.sel = me
+key(v, pygame.K_RETURN)
+fly(v, 0.2, pygame.K_w)
+check("flown again from the middle: the rest goes, the other's stays", me.flown() == math.ceil(v.t) and foe.flown() > 60)
+key(v, pygame.K_RETURN)
+now = me.pose(v.t)
+v.panel = True
+check("CLEAR FLIGHT: straight on from here", button(v, "CLEAR FLIGHT") and not me.runs
+      and math.dist(me.at(v.t), now[0]) < 1e-3 and math.dist(me.axes(v.t), now[1]) < 1e-6)
+key(v, pygame.K_z, CT)
+check("and Ctrl + Z has it back", v.shot.get(me.id).flown() > 0)
+v.play = 0
+v.sel, v.t = v.shot.items[2], 0.0
+key(v, pygame.K_RETURN)
+check("a planet can't be flown", not v.fly)
+v.sel, v.t = v.shot.items[0], float(photo.END)
+key(v, pygame.K_RETURN)
+check("nor anything at the very end", not v.fly)
+v.t = photo.END - 5.0
+key(v, pygame.K_RETURN)
+fly(v, 0.3, pygame.K_w)
+check("flying stops at the end of the shot", not v.fly and v.t == photo.END)
+
+# ---- whose eyes
+v = view()
+me, foe = v.shot.items[0], v.shot.items[1]
+v.panel = False
+seen = {}
+for k, way in ((pygame.K_1, (0, 0, 1)), (pygame.K_2, (0, 0, -1)), (pygame.K_3, (-1, 0, 0)), (pygame.K_4, (1, 0, 0))):
+    key(v, k)
+    v.draw()
+    seen[k] = pygame.image.tobytes(win, "RGB")
+    m = v.cam.m
+    cross = (m[1] * m[5] - m[2] * m[4], m[2] * m[3] - m[0] * m[5], m[0] * m[4] - m[1] * m[3])
+    check("view %s: from the ship, looking that way, not mirrored" % pygame.key.name(k),
+          v.cam.pos == me.at(v.t) and math.dist(m[6:9], way) < 1e-6 and math.dist(cross, m[6:9]) < 1e-6, m)
+check("its own ship isn't in it", all(o.item is not me for o in v.scene.objs()))
+key(v, pygame.K_1)
+v.draw()
+x, y, _ = v._screen(foe.at(v.t))
+mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)))
+v.draw()
+check("a click on a ship: from that one", v.sel is foe and v.view == 0 and v.cam.pos == foe.at(v.t))
+mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(3, 300))
+check("a click on nothing: still there", v.sel is foe)
+key(v, pygame.K_3)
+key(v, pygame.K_f)
+check("a laser from the left view goes left", v.shot.events[-1][5] == 2)
+v.draw()
+key(v, pygame.K_0)
+check("0: free, the camera where it was", v.view == "free" and v.cam.pos == foe.at(v.t))
+v.draw()
+check("and the ship is there again", foe in [o.item for o in v.scene.objs()])
+seq = []
+for _ in range(6):
+    key(v, pygame.K_v)
+    seq.append(v.view)
+check("V goes round them", seq == ["chase", 0, 1, 2, 3, "free"], seq)
+key(v, pygame.K_c)
+v.zoom(1)
+check("the wheel leaves the chase view", v.view == "free")
+
+# ---- the buttons: colours, type, destroy, fill
+v = view()
+me, foe = v.shot.items[0], v.shot.items[1]
+v.draw()
+s = v._s()
+for what in ("paint", "laser", "missile"):
+    b = [b for b in v.buttons() if b.rgb is not None][{"paint": 3, "laser": 12, "missile": 21}[what]]
+    mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(W / 2 + (b.x + b.w / 2) * s), int(H / 2 + (b.y + 4) * s)))
+    check("a colour clicked: " + what, getattr(me, what) == 3, getattr(me, what))
+key(v, pygame.K_f)
+key(v, pygame.K_m)
+v.t = 10.0
+check("the laser is drawn in its colour", v.scene.laser_colour(me) == photo.cockpit.SHIP_COLOURS[3][1])
+v.scene.t = 10.0
+check("and the missile in its", [o.rgb for o in v.scene.objs() if o.kind == "pmissile"]
+      == [photo.cockpit.SHIP_COLOURS[3][1]])
+v.t = 0.0
+before, p = me.type, me.at(0)
+check("> : another type, in the same place", button(v, ">") and me.type != before and me.at(0) == p)
+check("< : back", button(v, "<") and me.type == before)
+check("its name: the list", button(v, v.types.title(me)) and v.mode == "type")
+v.choose([l[1] for l in v.lines].index("VIPER"))
+check("and any type from it", me.type == "VIPER")
+v.draw()
+check("DESTROY", button(v, "DESTROY"))
+v.shot.bake()
+check("blows it up", me.id in v.shot.dead)
+v.draw()
+for label in ("FIRE LASER", "MISSILE", "FRONT", "REAR", "LEFT", "RIGHT", "CHASE", "FREE", "SET TARGET", "SET TARGET",
+              "FILL OFF", "FILL ON", "FILL ALL", "PLAY", "PAUSE", "BACKWARDS", "+1", "-1", "SLOWER", "FASTER", "COPY",
+              "REMOVE", "COLOUR FILL ON", "COLOUR FILL OFF", "ADD"):
+    v.t = 0.0
+    ok = button(v, label)
+    v.draw()
+    if not ok:
+        check("button " + label, False, [b.label for b in v.buttons()])
+v.mode = None
+check("every button does something, and nothing falls over", True)
+for size in ((480, 480), (800, 480), (1920, 1080)):
+    v.window = pygame.Surface(size)
+    for v.sel in v.shot.items + [None]:
+        bs = v.buttons()
+        hw = v._hw()
+        ok = all(-hw <= b.x and b.x + b.w <= hw and b.y + b.h <= 91 for b in bs)
+        ok = ok and not any(a.x < b.x + b.w - 0.01 and b.x < a.x + a.w - 0.01 and a.y < b.y + b.h - 0.01
+                            and b.y < a.y + a.h - 0.01 for i, a in enumerate(bs) for b in bs[i + 1:])
+        if not ok:
+            check("%dx%d: the buttons fit" % size, False, v.sel and v.sel.type)
+check("the buttons fit every window, none over another", True)
+v.window = win
+
+# colour fill
+v = view()
+v.shot.load({"items": [], "events": []})
+v.view = "free"
+v.cam.pos, v.cam.m = (0.0, 0.0, 0.0), [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]
+v.scene.dust = []
+v.scene.stars = []
+
+
+def lit(v):
+    v.scene.render(win, v.cam, 0.0)
+    return sum(1 for x in range(0, W, 3) for y in range(0, H, 3) if win.get_at((x, y))[:3] != (0, 0, 0))
+
+
+m = [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]
+photo.spin(m, 2, 0, 0.7)
+photo.spin(m, 2, 1, 0.4)
+for n in v.types.names:
+    v.shot.load({"items": [], "events": []})
+    it = v.shot.add(n, (0, 0, v.types.radius(photo.Item(1, n, (0, 0, 0), m)) * 2.5 + 40), m)
+    v.sel = it
+    a = lit(v)
+    button(v, "FILL ON") if v.shot.filled(it) else button(v, "FILL OFF")
+    b = lit(v)
+    a, b = (b, a) if n in photo.GLOBES else (a, b)
+    if not b > a * 1.5:
+        check("fill " + n, False, (a, b))
+check("colour fill: every ship, object, planet and sun, on and off", True)
+v.shot.load({"items": [], "events": []})
+v.shot.add("VIPER", (0, 0, 600), m)
+v.shot.add("ROCK 1", (300, 0, 900), m)
+v.shot.add("PLANET", (0, 0, 90000), m)
+key(v, pygame.K_F3)
+check("F3 fills them all", all(v.shot.filled(i) for i in v.shot.items))
+key(v, pygame.K_F3)
+check("F3 again: none but the planet", [v.shot.filled(i) for i in v.shot.items] == [False, False, True])
+off = [(5000, 0, 900), (0, 0, -900), (0, 0, 30000)]
+key(v, pygame.K_F3)
+for p in off:                               # off the screen, behind, a dot: nothing left over
+    v.shot.items[0].pos = list(p)
+    v.shot.items[1].pos = list(p)
+    lit(v)
+check("fill off the screen", True)
+ck = photo.cockpit
+check("the cockpit is as it was after it", ck._draw_obj.__module__.endswith("cockpit")
+      and ck._globe.__module__.endswith("cockpit") and ck.FILL_TINT == 0.0)
+
+# ---- a recorded game (build 276)
+from spectate_rig import Match, duel, DT as MDT     # noqa: E402
+import replay                               # noqa: E402
+
+replay.REPLAY_DIR = tempfile.mkdtemp()
+
+
+def record(mode, n, frames, device=None, rock=False):
+    M = Match(mode, n, device=device)
+    rec = replay.Recorder(M.s.link)
+    M.s.link = rec
+    rec.start()
+    for i in range(frames):
+        for k, (d_, g_) in enumerate(zip(M.d, M.g)):
+            if d_.flying:
+                g_.speed = 8.0 + 4 * k
+                g_.step(MDT, 0.2 - 0.1 * k, 0.1, 0.0, k == 0, False)
+                d_.flight_step(g_, MDT)
+        if i == 40:
+            M.d[1].last_by, M.d[1].last_by_t = 0, 0.0
+            M.g[1]._hurt(1000.0)
+        M.s.step(MDT)
+        rec.tick(MDT)
+    where = {p.name: tuple(p.pos) for p in M.s.players_in() if p.pos is not None and not p.dead}
+    return rec.stop(), where
+
+
+path, where = record(duel.FFA, 4, 400)
+v = view()
+v.save()
+own = v.shot.data()
+key(v, pygame.K_o, CT)
+check("Ctrl + O lists the recorded games", v.mode == "games" and len(v.lines) == 2 and v.lines[1][1] == path)
+v.draw()
+key(v, pygame.K_DOWN)
+key(v, pygame.K_RETURN)
+check("a game opens, looking from a player", v.shot.film is not None and v.sel is not None and v.sel.name
+      and v.view == "chase", v.note)
+for _ in range(2000):
+    v.step(1 / 60.0)
+    if v.shot.ready() >= v.shot.end:
+        break
+check("it is read while you look", v.shot.ready() == v.shot.end and v.t == 0.0)
+check("as long as the recording", abs(v.shot.end - 400 * MDT * 60 - photo.FPS) < 60, v.shot.end)
+last = v.shot.end - photo.FPS
+got = {i.name: i.at(last) for i in v.shot.items if i.name and v.shot.alive(i, last)}
+check("everyone where they were", set(got) == set(where) and
+      max(math.dist(got[n], where[n]) for n in where) < 120, (got, where))
+check("a ship destroyed is gone, and back when it came back", any(len(i.film.spans) > 1 for i in v.shot.items if i.name)
+      or len(got) < 4)
+check("and its explosion, and the laser", v.shot.film.booms and v.shot.film.beams)
+f = [0, 100, 100.5, 101, 300, last]
+on = [pixels(v, t) for t in f]
+back = [pixels(v, t) for t in reversed(f)][::-1]
+check("backwards the same", back == on and len(set(on)) == len(on), ([a == b for a, b in zip(on, back)], len(set(on))))
+v.t = 200.0
+key(v, pygame.K_LEFT)
+check("a frame at a time", v.t == 199.0)
+key(v, pygame.K_RIGHT, CT)
+check("Ctrl + right: ten seconds", v.t == min(199.0 + 600, v.shot.end), v.t)
+v.t = 100.0
+v.draw()
+for k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_TAB, pygame.K_c, pygame.K_F3, pygame.K_F2):
+    key(v, k)
+    v.draw()
+it = v.sel
+key(v, pygame.K_RETURN)
+check("a recorded ship isn't flown", not v.fly)
+key(v, pygame.K_p)
+check("but can be coloured", it.paint == 0)
+v.t = 60.0
+key(v, pygame.K_x)
+v.shot.bake()
+check("and destroyed", v.shot.died(it, 61) == 60 and not v.shot.alive(it, 61))
+v.t = 30.0
+key(v, pygame.K_b)
+mine = v.sel
+check("a copy of it is yours to fly", mine.film is None and mine is not it)
+key(v, pygame.K_RETURN)
+fly(v, 0.5, pygame.K_w)
+key(v, pygame.K_RETURN)
+check("among the recorded ones", mine.flown() > 30)
+key(v, pygame.K_n)
+v.choose(0)
+kept = v.shot.data()
+key(v, pygame.K_o, CT)
+v.choose(0)
+check("back to your own shot, as it was", v.shot.film is None and v.shot.data() == own)
+key(v, pygame.K_o, CT)
+v.choose(1)
+check("and the game, with what you changed", json.dumps(v.shot.data()) == json.dumps(kept),
+      (v.shot.data(), kept))
+v.shot.film.read(upto=v.shot.end)
+check("on the same ships", v.shot.get(it.id).paint == 0 and v.shot.get(it.id).name == it.name)
+key(v, pygame.K_n, CT)
+check("Ctrl + N: the game as it was recorded", v.shot.data()["events"] == [] and "over" not in v.shot.data())
+v.sel = next(i for i in v.shot.items if i.name)
+gone = v.sel
+key(v, pygame.K_DELETE)
+check("a recorded ship can be taken out", not v.shot.alive(gone, 10))
+key(v, pygame.K_z, CT)
+check("and put back", v.shot.alive(gone, 10))
+
+for mode in (duel.CTF, duel.COOP, duel.SCOOP):
+    path, _ = record(mode, 4, 60, device=duel.DEV_PC)
+    w = photo.Photo(SHIPS, win, os.path.join(home, "x.json"), home, path)
+    w.held = Held
+    w.shot.film.read(upto=w.shot.end)
+    kinds = sorted(set(i.type for i in w.shot.items if not i.name))
+    for w.t in (0.0, 50.5, 120.0):
+        w.view = "free"
+        w.cam.pos = (300.0, 200.0, -2500.0)
+        w.cam.m = [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]
+        w.draw()
+        w.toggle_fills()
+        w.draw()
+    check("mode %s: its rings, rocks, convoy or station" % duel.MODE_NAMES[mode], kinds
+          and any(v_ for v_ in [w.scene.objs()]), kinds)
+
+for bad, data_ in (("no.acr", None), ("junk.acr", b"junk"), ("cut.acr", replay.MAGIC + b"{}\n")):
+    q = os.path.join(home, bad)
+    if data_ is not None:
+        with open(q, "wb") as fh:
+            fh.write(data_)
+    w = photo.Photo(SHIPS, win, os.path.join(home, "y.json"), home, q)
+    check("%s: refused, your own shot opened" % bad, w.shot.film is None and "CAN'T PLAY" in w.note, w.note)
 
 env = dict(os.environ, XDG_DATA_HOME=tempfile.mkdtemp())
 r = subprocess.run([sys.executable, os.path.join(PI, "run.py"), "--photo", "--frames", "5"], env=env,
@@ -289,6 +666,11 @@ r = subprocess.run([sys.executable, os.path.join(PI, "run.py"), "--photo", "--fr
 kept = os.path.join(env["XDG_DATA_HOME"], "ace_commander", "photo.json")
 check("run.py --photo starts and keeps the shot", r.returncode == 0 and "photo mode: ended" in r.stdout
       and len(json.load(open(kept))["items"]) == 3, r.stdout + r.stderr)
+
+r = subprocess.run([sys.executable, os.path.join(PI, "run.py"), "--photo", path, "--frames", "5"], env=env,
+                   capture_output=True, text=True, timeout=60)
+check("run.py --photo FILE.acr", r.returncode == 0 and "photo mode: ended" in r.stdout and "can't play" not in r.stdout,
+      r.stdout + r.stderr)
 
 print("FAILED: %s" % fails if fails else "ALL PI PHOTO TESTS PASSED")
 sys.exit(1 if fails else 0)

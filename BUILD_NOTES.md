@@ -3647,3 +3647,19 @@ what is now `ace.py` (renamed in build 50).
   - The 3D is worked out at 4 times the game's 240 lines while it draws (`SUB`): corners are whole pixels, which
     would jump about in slow motion.
   - About 3 ms a frame at 1280 x 720 on a cloud PC, no display. **Not yet run on a Pi.** No game pad controls.
+- **Build 276** (2026-12-22, Brian: "Add controls for the ships including first person mode and their other view
+  points, swap between ships by clicking on them. Should be able to select colours of ships and weapons, and type of
+  ship on the fly also add a destroy button and able to turn on/off colour fill on shops and object plus play back
+  mode for recorded games"): photo mode; still Pi and PC only, nothing in the game changed.
+  - Flying: Enter takes the selected ship's controls (the game's turn rates) and the clock starts at the first
+    touch. The controls are kept frame by frame, so moving or turning the ship later moves its whole flight. Flown
+    again from the middle, the rest of that flight goes, with the shots fired in it.
+  - Views: free, chase, front, rear, left, right. A laser from a side view goes that way. The crosshair isn't in the picture.
+  - Buttons down the right side (F4 hides them): type, colours, speed, views, fly, fire, missile, destroy, fill.
+  - Colour fill: each face in its own shade, lit from the sun in the shot (from above left with none). Off is
+    the SHIP FILL setting, as before.
+  - Recorded games: the spectator plays one through once, a little a frame, and the places are kept (48 bytes a
+    thing a frame). Recorded ships can't be moved or flown: copy one (B) to fly the copy.
+  - Camera down is Z now (V is the next view).
+  - On a cloud PC: a Capture Flag game with the NORMAL field about 11 ms a frame at 1280 x 720, HUGE 30 ms
+    (more with everything filled). **Not yet run on a Pi, nor with a game pad.**

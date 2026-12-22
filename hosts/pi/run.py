@@ -581,7 +581,7 @@ def main(argv=None):
     ap.add_argument("--photo", metavar="FILE", nargs="?", const="", default=None,
                     help="photo mode: place ships and other things, fire lasers and missiles, play the "
                          "shot slowly, backwards or a frame at a time, and save pictures; FILE keeps the "
-                         "shot (default photo.json in the data folder)")
+                         "shot (default photo.json in the data folder), or is a recorded game (.acr) to open")
     args = ap.parse_args(argv)
     if args.fill:
         fill_pref.update(fill=args.fill)
