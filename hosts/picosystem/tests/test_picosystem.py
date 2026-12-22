@@ -505,6 +505,39 @@ check("a crash says so on the screen", "GAME STOPPED" in words()
       and "ZeroDivisionError" in words().replace(" | ", ""), words())
 shot("crash")
 
+# the one file for the RPI-RP2 drive (build 270)
+import build_picosystem as bp    # noqa: E402
+pages = {0x10000000: b"a" * 256, 0x10000100: b"b" * 256, bp.DRIVE + 0x1200: b"c" * 256}
+uf2 = bp.make_uf2(pages)
+back = bp.uf2_pages(uf2)
+check("a .uf2 comes back as it was", all(back[a] == pages[a] for a in pages))
+check("in whole 4 KB sectors, the rest blank", len(back) == 32 and len(uf2) == 32 * 512
+      and all(back[a] == b"\xff" * 256 for a in back if a not in pages))
+try:
+    bp.uf2_pages(b"x" * 512)
+    check("another file is refused", False)
+except SystemExit:
+    check("another file is refused", True)
+try:
+    import littlefs    # noqa: F401
+except ImportError:
+    print("  (littlefs-python isn't here: the drive isn't tested)")
+else:
+    os.makedirs(os.path.join(tmp, "d", "ace_app"))
+    for n, name in enumerate(("main.py", "ace_app/game.mpy")):
+        with open(os.path.join(tmp, "d", name), "wb") as f:
+            f.write(bytes([65 + n]) * 9000)
+    img = bp.drive(os.path.join(tmp, "d"))
+    data = b"".join(img[a] for a in sorted(img))
+    fs = littlefs.LittleFS(block_size=bp.BLOCK, block_count=bp.BLOCKS, mount=False,
+                           disk_version=0x00020000)
+    fs.context.buffer[:len(data)] = data
+    fs.mount()
+    check("the drive has the files, and a launcher.py for A held at switch-on",
+          sorted(fs.listdir("/")) == ["ace_app", "launcher.py", "main.py"]
+          and fs.open("ace_app/game.mpy", "rb").read() == b"B" * 9000
+          and min(img) == bp.DRIVE and len(data) == bp.SMALL * bp.BLOCK)
+
 shutil.rmtree(tmp)
 print("FAILED: %s" % ", ".join(fails) if fails else "ALL PASSED")
 sys.exit(1 if fails else 0)

@@ -36,6 +36,21 @@ score : the best of the others. The light is red when you are hit.
 
 ## Putting it on
 
+### One file, from a phone or a computer
+
+`ace_commander-picosystem.uf2` holds Pimoroni's MicroPython firmware (v2.0.0) and the game.
+**It erases what is on the PicoSystem.** Switch the PicoSystem off, hold X while switching it on, and
+plug it in: it is a USB drive called RPI-RP2. Copy the file there. It restarts by itself, and the game
+starts each time it is switched on. An error at the very end of the copy is usual: the drive goes away.
+
+To make the file, from the source, with `pip install 'mpy-cross==1.29.*' littlefs-python` and
+`pimoroni-picosystem-v2.0.0-micropython.uf2` from
+[Pimoroni's releases](https://github.com/pimoroni/picosystem/releases/tag/v2.0.0):
+
+    python3 hosts/picosystem/build_picosystem.py --uf2 pimoroni-picosystem-v2.0.0-micropython.uf2
+
+### Beside what is already on it
+
 From a download (`ace_commander-picosystem-...zip`): copy `ace_commander.py` and the folder
 `ace_app` to the PicoSystem's root, with Thonny or:
 
@@ -45,8 +60,9 @@ From the source, with `pip install mpremote 'mpy-cross==1.29.*'`:
 
     python3 hosts/picosystem/build_picosystem.py --copy auto
 
-Hold A while switching on, then choose ace_commander.py. With `--main` it starts by itself each time
-(this replaces a `main.py` already there). Best scores and settings are in `/ace_commander.json`.
+If the PicoSystem has Pimoroni's examples (their "with-examples" firmware), hold A while switching on
+and choose ace_commander.py from their launcher. Without them there is no launcher, and holding A gives a
+blank screen: use `--main`, and it starts by itself each time (this replaces a `main.py` already there). Best scores and settings are in `/ace_commander.json`.
 
 ## How it is made
 

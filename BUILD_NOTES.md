@@ -3601,3 +3601,14 @@ what is now `ace.py` (renamed in build 50).
   - Lines are now cut 300 pixels off the screen (a shot from close by was 3000 pixels long).
   - 32-bit MicroPython 1.29: modules 85 KB, with the ships 134 KB, at most 171 KB in 21,000 frames of
     every mode, one run in a 180 KB heap. Not yet run on a PicoSystem.
+- **Build 270** (2026-12-22, Brian: "Android phone, make the single file for the PicoSystem"):
+  `build_picosystem.py --uf2 FIRMWARE`: one .uf2 with Pimoroni's own v2.0.0 firmware, unchanged, and a
+  new littlefs drive (from 0x10100000) holding the game, its `main.py` and a `launcher.py`. Copied to
+  the RPI-RP2 drive (X held at switch-on). It erases what was there. Made on a PC, not in git (`build/`).
+  - `launcher.py` (which the firmware's boot.py imports if A is held at switch-on) is one of Pimoroni's
+    examples, not part of the firmware: without it, holding A stopped at a blank screen, and the README
+    said to hold A. The one file has a do-nothing one, and the README is put right.
+  - Tried in an emulator (rp2040js, with the end of each screen transfer supplied by hand): the whole file
+    starts, shows the title and flies. Practice 20-37 frames a second with one ship about, TEAMS 20 at the
+    start. The emulator doesn't time the flash memory, so a real one will be slower. Its drive was also
+    read and written by MicroPython 1.29's littlefs. **Not yet run on a PicoSystem.**

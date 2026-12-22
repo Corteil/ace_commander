@@ -9,13 +9,18 @@
     ... --main      # it starts at switch-on: also written as main.py. With --copy this
                     # replaces a main.py already on the PicoSystem
 
+    ... --uf2 pimoroni-picosystem-v2.0.0-micropython.uf2
+                    # one file with that firmware (Pimoroni's own release) and the game on its
+                    # drive, starting at switch-on: build/ace_commander-picosystem.uf2, to copy to the
+                    # RPI-RP2 drive, from a phone too. IT ERASES what is on the PicoSystem
+
 build/picosystem/ holds ace_commander.py, which goes in the PicoSystem's root for its launcher
 to list, and the folder ace_app: the host's modules, the game's cut down to combat practice
 (trim.py), all compiled (the PicoSystem hasn't the memory to compile them itself), and the
 ships as ships_pico.jsonl. The best scores are in /ace_commander.json, which a copy doesn't touch.
 
 Needs mpy-cross for MicroPython 1.29 (the PicoSystem's v2.0.0 firmware), as the Tufty's and
-the Presto's builds: pip install 'mpy-cross==1.29.*'.
+the Presto's builds: pip install 'mpy-cross==1.29.*'. --uf2 also needs littlefs-python.
 """
 import argparse
 import importlib.util
@@ -23,6 +28,7 @@ import json
 import math
 import os
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -90,6 +96,84 @@ def build(elite=False, main=False):
     return OUT
 
 
+# where the firmware keeps its files: the last 15 MB of the 16 MB flash (mpconfigboard.h), a
+# littlefs, as MicroPython's rp2 port makes it (modules/_boot.py)
+DRIVE = 0x10100000
+BLOCK = 4096
+BLOCKS = 15 * 1024 * 1024 // BLOCK
+SMALL = 64                      # the part of it the .uf2 writes (256 KB)
+UF2 = (0x0A324655, 0x9E5D5157, 0x0AB16F30)      # its three magic numbers
+RP2040 = 0xE48BFF56
+
+
+def uf2_pages(data):
+    """{address: 256 bytes} of an RP2040 .uf2 file."""
+    out = {}
+    if not data or len(data) % 512:
+        raise SystemExit("not a .uf2 file")
+    for i in range(0, len(data), 512):
+        a, b, flags, addr, size, n, total, family = struct.unpack("<8I", data[i:i + 32])
+        if (a, b) != UF2[:2] or size != 256 or family != RP2040:
+            raise SystemExit("not an RP2040 .uf2 file")
+        out[addr] = data[i + 32:i + 288]
+    return out
+
+
+def make_uf2(pages):
+    """The .uf2 file of {address: 256 bytes}. Every 4 KB sector it touches is written whole:
+    the RP2040 erases a sector at a time."""
+    addrs = []
+    for s in sorted(set(a // BLOCK for a in pages)):
+        addrs += range(s * BLOCK, (s + 1) * BLOCK, 256)
+    out = []
+    for n, a in enumerate(addrs):
+        head = struct.pack("<8I", UF2[0], UF2[1], 0x2000, a, 256, n, len(addrs), RP2040)
+        out.append(head + pages.get(a, b"\xff" * 256).ljust(476, b"\0") + struct.pack("<I", UF2[2]))
+    return b"".join(out)
+
+
+# boot.py imports "launcher" if A is held at switch-on. That is one of Pimoroni's example files, not
+# part of the firmware: without it boot.py stops there and main.py never runs (a blank screen)
+LAUNCHER = b"# A was held at switch-on: nothing to do, main.py starts the game next\n"
+
+
+def drive(folder):
+    """{address: page} of a new drive holding folder's files, and LAUNCHER."""
+    import littlefs
+    # made small, so the files are together at its start, then grown to the whole drive
+    fs = littlefs.LittleFS(block_size=BLOCK, block_count=SMALL, read_size=32, prog_size=256,
+                           cache_size=1024, lookahead_size=32, disk_version=0x00020000)
+    for root, dirs, files in os.walk(folder):
+        rel = os.path.relpath(root, folder)
+        rel = "" if rel == "." else rel + "/"
+        for d in sorted(dirs):
+            fs.mkdir(rel + d)
+        for f in sorted(files):
+            with open(os.path.join(root, f), "rb") as h, fs.open(rel + f, "wb") as out:
+                out.write(h.read())
+    with fs.open("launcher.py", "wb") as out:
+        out.write(LAUNCHER)
+    fs.fs_grow(BLOCKS)
+    data = bytes(fs.context.buffer)[:SMALL * BLOCK]
+    # with its blank blocks: littlefs keeps a folder in two blocks and reads the newer,
+    # so one left from what was on the PicoSystem before could be taken for ours
+    return {DRIVE + a: data[a:a + 256] for a in range(0, len(data), 256)}
+
+
+def one_file(firmware):
+    """The firmware's .uf2 with the build (OUT) on its drive."""
+    with open(firmware, "rb") as f:
+        pages = uf2_pages(f.read())
+    if min(pages) != 0x10000000 or max(pages) >= DRIVE:
+        raise SystemExit("not the PicoSystem's firmware: it reaches into its drive")
+    pages.update(drive(OUT))
+    path = os.path.join(REPO, "build", "ace_commander-picosystem.uf2")
+    with open(path, "wb") as f:
+        f.write(make_uf2(pages))
+    print("%s: %d KB" % (path, os.path.getsize(path) // 1024))
+    return path
+
+
 def copy(port):
     """The build onto the PicoSystem, the old app folder removed first."""
     mp = ["mpremote", "connect", port]
@@ -97,7 +181,8 @@ def copy(port):
     subprocess.run(mp + ["fs", "rm", "-r", ":" + APP], check=False)
     subprocess.run(mp + ["fs", "cp", "-r"] + [os.path.join(OUT, f) for f in sorted(os.listdir(OUT))]
                    + [":"], check=True)
-    print("copied: hold A while switching the PicoSystem on and choose ace_commander.py")
+    print("copied. With Pimoroni's launcher.py on the PicoSystem: hold A while switching it on and "
+          "choose ace_commander.py. Without it, use --main")
 
 
 def main():
@@ -105,8 +190,11 @@ def main():
     ap.add_argument("--elite", action="store_true", help="your own Elite ships (ship_data.py)")
     ap.add_argument("--main", action="store_true", help="also as main.py: starts at switch-on")
     ap.add_argument("--copy", metavar="PORT", help="copy with mpremote (auto, or the port)")
+    ap.add_argument("--uf2", metavar="FIRMWARE", help="one .uf2 with this firmware and the game")
     a = ap.parse_args()
-    build(a.elite, a.main)
+    build(a.elite, a.main or bool(a.uf2))
+    if a.uf2:
+        one_file(a.uf2)
     if a.copy:
         copy(a.copy)
 
