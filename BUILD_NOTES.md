@@ -3663,3 +3663,14 @@ what is now `ace.py` (renamed in build 50).
   - Camera down is Z now (V is the next view).
   - On a cloud PC: a Capture Flag game with the NORMAL field about 11 ms a frame at 1280 x 720, HUGE 30 ms
     (more with everything filled). **Not yet run on a Pi, nor with a game pad.**
+- **Build 277** (2026-12-22, Brian, after trying photo mode on the Pi: "when add a ship or object, need to be able to
+  change the position of the selected ship and its rotation in the 3rd person. should be able to remove objects, lasers
+  should be able to miss"): photo mode only.
+  - The chase camera went and turned with the ship, so turning it showed nothing, and it couldn't be dragged there.
+    Now moving or turning it leaves the camera where it is (C goes behind it again).
+  - MOVE / TURN: buttons for each way, going on while held; up by themselves after adding something. Ctrl + drag (or DRAG
+    TURNS) turns it with the mouse. LEVEL puts it straight.
+  - REMOVE is there while flying too; the planet and sun can be selected, so removed, from the chase view.
+  - A laser with no target hit anything within 14 degrees. Now it goes straight ahead and hits only what it crosses (the box
+    round the shape), at any time while it shows; so in recorded games too. With a target it hits, or with LASER MISS / Ctrl + F
+    passes 1.5 radii from it, on a side where it looks like a miss from the camera. Missiles still find what is within 14 degrees.

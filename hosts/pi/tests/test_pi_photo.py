@@ -1,4 +1,4 @@
-"""Photo mode (hosts/pi/photo.py, photo_shot.py, builds 275-276), headless, by its keys and mouse.
+"""Photo mode (hosts/pi/photo.py, photo_shot.py, builds 275-277), headless, by its keys and mouse.
 
     python3 hosts/pi/tests/test_pi_photo.py
 """
@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from spectate_rig import SHIPS, PI          # noqa: E402
 import pygame                               # noqa: E402
 import photo                                # noqa: E402
+import photo_shot                           # noqa: E402
 
 fails = []
 
@@ -485,6 +486,196 @@ for size in ((480, 480), (800, 480), (1920, 1080)):
             check("%dx%d: the buttons fit" % size, False, v.sel and v.sel.type)
 check("the buttons fit every window, none over another", True)
 v.window = win
+
+# ---- MOVE / TURN, from the chase view too (build 277)
+def hold(v, label, seconds):
+    """Hold a button down."""
+    s = v._s()
+    b = next(b for b in v.buttons() if b.label == label and b.do)
+    pos = (int(W / 2 + (b.x + b.w / 2) * s), int(H / 2 + (b.y + b.h / 2) * s))
+    mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=pos)
+    for _ in range(int(seconds * 60)):
+        v.step(1 / 60.0)
+    mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=pos)
+
+
+v = view()
+v.show("add")
+v.choose([l[1] for l in v.lines].index("VIPER"))
+it = v.sel
+check("a thing added: the MOVE / TURN buttons are up", v.placing and any(b.label == "NOSE UP" for b in v.buttons()))
+v.placing = False
+for t in (0.0, 200.0):
+    for label, i, way in (("MOVE LEFT", 0, -1), ("MOVE RIGHT", 0, 1), ("MOVE UP", 1, 1), ("MOVE DOWN", 1, -1),
+                          ("NEARER", 2, -1), ("FARTHER", 2, 1)):
+        v.t = t
+        v.sel, v.placing = it, True
+        key(v, pygame.K_c)
+        v.draw()
+        cam = (v.cam.pos, list(v.cam.m))
+        a = photo.to_cam(v.cam, it.at(t))
+        hold(v, label, 0.3)
+        v.draw()
+        b = photo.to_cam(v.cam, it.at(t))
+        check("frame %d: %s, seen from behind it, the camera staying" % (t, label), (b[i] - a[i]) * way > 5
+              and v.view == "free" and v.cam.pos == cam[0] and v.cam.m == cam[1]
+              and all(abs(b[k] - a[k]) < 1e-3 for k in (0, 1, 2) if k != i), (a, b))
+p = it.at(v.t)
+for label, r, k, way in (("NOSE UP", 6, 3, 1), ("NOSE DOWN", 6, 3, -1), ("TURN LEFT", 6, 0, -1),
+                         ("TURN RIGHT", 6, 0, 1), ("ROLL LEFT", 0, 3, 1), ("ROLL RIGHT", 0, 3, -1)):
+    key(v, pygame.K_c)
+    was = list(it.axes(v.t))
+    hold(v, label, 0.3)
+    now = it.axes(v.t)
+    go = sum(now[r + i] * was[k + i] for i in (0, 1, 2)) * way
+    check(label + ": turned where it is", go > 0.2 and math.dist(it.at(v.t), p) < 1e-3 and v.view == "free", go)
+now = list(it.axes(v.t))
+v.step(0.5)
+check("let go of, it stops", math.dist(now, it.axes(v.t)) < 1e-9)
+n = len(v.undos)
+hold(v, "NOSE UP", 0.5)
+key(v, pygame.K_z, CT)
+it = v.sel
+check("Ctrl + Z: all of one press", math.dist(now, it.axes(v.t)) < 1e-6 and len(v.undos) == n)
+check("LEVEL", button(v, "LEVEL") and math.dist(it.axes(v.t), m0 := [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]) < 1e-9, it.axes(v.t))
+
+# the mouse, in the chase view
+key(v, pygame.K_c)
+v.draw()
+x, y, _ = v._screen(it.at(v.t))
+mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)))
+check("a click on it in the chase view changes nothing", v.view == "chase" and v.sel is it)
+mouse(v, pygame.MOUSEMOTION, pos=(int(x) + 60, int(y)), rel=(60, 0), buttons=(1, 0, 0))
+v.draw()
+check("but a drag moves it", v.view == "free" and abs(v._screen(it.at(v.t))[0] - x - 60) < 1)
+for rel, k, way in (((40, 0), 0, 1), ((0, -40), 3, 1)):
+    near = min((s_ * sum(it.axes(v.t)[i + j] * v.cam.m[6 + j] for j in (0, 1, 2)), s_, i) for i in (0, 3, 6) for s_ in (-1, 1))
+    _, s_, i = near                         # which end of which axis is towards us
+
+    def seen():
+        return s_ * sum(it.axes(v.t)[i + j] * v.cam.m[k + j] for j in (0, 1, 2))
+    a, p = seen(), it.at(v.t)
+    mods[0] = pygame.KMOD_LCTRL
+    mouse(v, pygame.MOUSEMOTION, pos=(0, 0), rel=rel, buttons=(1, 0, 0))
+    mods[0] = 0
+    check("Ctrl + drag %s: the side towards us goes with the mouse" % (rel,), seen() > a + 0.1
+          and math.dist(it.at(v.t), p) < 1e-3, (a, seen()))
+mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=(0, 0))
+v.view = "free"
+check("DRAG TURNS", button(v, "DRAG TURNS") and v.drag_turns)
+now, p = list(it.axes(v.t)), it.at(v.t)
+v.drag = "move"
+mouse(v, pygame.MOUSEMOTION, pos=(0, 0), rel=(40, 0), buttons=(1, 0, 0))
+check("then a plain drag turns it", math.dist(now, it.axes(v.t)) > 0.1 and math.dist(p, it.at(v.t)) < 1e-3)
+mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=(0, 0))
+v.sel = v.shot.items[2]
+v.view = "free"
+check("a planet moves, and has nothing to turn", not any(b.label == "NOSE UP" for b in v.buttons())
+      and any(b.label == "MOVE UP" for b in v.buttons()))
+for size in ((480, 480), (800, 480), (1024, 768), (1920, 1080)):
+    v.window = pygame.Surface(size)
+    for v.sel in v.shot.items:
+        bs = v.buttons()
+        ok = all(-v._hw() <= b.x and b.x + b.w <= v._hw() and b.y + b.h <= 91 for b in bs)
+        ok = ok and not any(a.x < b.x + b.w - 0.01 and b.x < a.x + a.w - 0.01 and a.y < b.y + b.h - 0.01
+                            and b.y < a.y + a.h - 0.01 for i, a in enumerate(bs) for b in bs[i + 1:])
+        check("%dx%d: the MOVE buttons fit (%s)" % (size + (v.sel.type,)), ok)
+v.window = win
+
+# removing, whatever the view
+for what in ("chase", 0, "fly", "globe"):
+    v = view()
+    it = v.sel = v.shot.items[2 if what == "globe" else 0]
+    if what == "fly":
+        key(v, pygame.K_RETURN)
+        fly(v, 0.2, pygame.K_w)
+    elif what != "globe":
+        v.set_view(what)
+    v.draw()
+    check("REMOVE (%s)" % what, button(v, "REMOVE") and it not in v.shot.items and not v.fly and v.view == "free")
+    v.draw()
+v = view()
+planet = v.shot.items[2]
+v.set_view("chase")
+v.draw()
+for _ in range(2):
+    key(v, pygame.K_TAB)
+check("Tab reaches the planet from the chase view", v.sel is planet and v.view == "free")
+
+# ---- lasers that miss (build 277)
+for off, hits in ((0, True), (400, False), (-400, False)):
+    v = view()
+    v.shot.load({"items": [], "events": []})
+    me = v.shot.add("VIPER", (0, 0, 0), m0)
+    foe = v.shot.add("SIDEWINDER", (off, 0, 3000), m0)      # (400: well inside the old 14 degrees)
+    v.sel = me
+    key(v, pygame.K_f, SH)
+    v.shot.bake()
+    b = list(v.shot.beaming(5))
+    check("no target, %d to the side: %s" % (off, "hit" if hits else "missed"),
+          (foe.id in v.shot.dead) == hits and len(b) == 1 and (b[0][1] is foe) == hits
+          and v.shot.hit(foe, 5) == hits and ("HITS" if hits else "MISSES") in v.note, (b, v.note))
+    v.t = 5.0
+    v.draw()
+me.target = foe.id
+for t, what in ((0.0, "FIRE LASER"), (60.0, "LASER MISS")):
+    v.t = t
+    button(v, what)
+v.shot.bake()
+check("FIRE LASER hits the target set, LASER MISS doesn't", v.shot.hit(foe, 5) and not v.shot.hit(foe, 65), v.shot.flashes)
+for where in ((-400, 0, 3000), (2000, 0, 0), (0, 1500, 0), (0, 0, -2000), (300, 900, -700)):
+    foe.pos = list(where)
+    foe.speed = me.speed = 0.0
+    v.shot.changed()
+    v.shot.bake()
+    (_, to, _, past), = v.shot.beaming(65)
+    n = photo.game._unit(*past)
+    q = foe.at(65)
+    along = sum(q[i] * n[i] for i in (0, 1, 2))
+    gap = math.dist(q, [along * c for c in n])
+    check("it goes by, near, target at %s" % (where,), to is None and
+          v.types.radius(foe) < gap < 2 * v.types.radius(foe), gap)
+foe.pos = [300.0, 200.0, 1500.0]
+v.shot.changed()
+v.t, v.view = 60.0, "free"
+v.shot.events.pop()
+v.cam.pos = (420.0, 260.0, -700.0)
+v.look_at((60, 20, 400))
+key(v, pygame.K_f, CT)
+v.t = 65.0
+drawn, line = [], v.scene._line
+v.scene._line = lambda ctx, a, b: (drawn.append((a, b)), line(ctx, a, b))
+v.draw()
+del v.scene._line
+a, b = drawn[-1]
+n, q = photo.game._unit(*(b[i] - a[i] for i in (0, 1, 2))), foe.at(65)
+along = sum((q[i] - a[i]) * n[i] for i in (0, 1, 2))
+gap = math.dist(q, [a[i] + along * n[i] for i in (0, 1, 2)])
+check("and as drawn, from the gun", gap > 1.2 * v.types.radius(foe), gap / v.types.radius(foe))
+(ax, ay, az), (bx, by, bz), (qx, qy, qz) = (photo.to_cam(v.cam, c) for c in (a, b, q))
+ax, ay, bx, by, qx, qy = ax / az, ay / az, bx / bz, by / bz, qx / qz, qy / qz
+gap = abs((bx - ax) * (qy - ay) - (by - ay) * (qx - ax)) / math.hypot(bx - ax, by - ay)
+check("and it looks like a miss from the camera", gap > 1.1 * v.types.radius(foe) / qz, gap * qz / v.types.radius(foe))
+key(v, pygame.K_f, CT)
+check("Ctrl + F: the same", v.shot.events[-1][6] is not None and "MISSES" in v.note)
+v.finish()
+w = view(v.path)
+check("a miss is kept in the file", w.shot.data() == v.shot.data())
+v.shot.load({"items": v.shot.data()["items"], "events": [[0, "laser", me.id, None, False, 0]]})
+check("and a shot kept before there were misses opens", v.shot.events == [[0, "laser", me.id, None, False, 0, None]])
+v.shot.load({"items": [], "events": []})
+me = v.shot.add("VIPER", (0, 0, 0), m0)
+foe = v.shot.add("SIDEWINDER", (-150, 0, 1500), m0)
+photo.spin(foe.m, 2, 0, math.pi / 2)
+foe.speed = 40.0                            # flying across the beam while it is on
+v.shot.fire(0, "laser", me, True)
+v.shot.bake()
+got = [f for f in range(photo_shot.BEAM_F) if v.shot.hit(foe, f)]
+check("a ship that flies into the beam is hit from then", got and got[0] > 0 and foe.id in v.shot.dead, got)
+check("and not before", next(v.shot.beaming(got[0] - 1))[1] is None and next(v.shot.beaming(got[0]))[1] is foe)
+fr = [0, got[0] - 1, got[0], got[0] + 3, 40]
+on = [pixels(v, f) for f in fr]
+check("the same backwards", [pixels(v, f) for f in reversed(fr)][::-1] == on)
 
 # colour fill
 v = view()

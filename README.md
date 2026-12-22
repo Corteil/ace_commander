@@ -382,7 +382,12 @@ are worked out again as it plays, so small details can differ from the live matc
 **Photo mode:** `python3 hosts/pi/run.py --photo` (or the "AC: Photo Mode" shortcut) sets up a
 shot: add ships, stations, rocks, a planet and a sun (N), drag them into place and turn them, and
 look from anywhere. Click one and the buttons down the right change its type, its colour, its
-laser's and missiles' colours and its colour fill, fire, launch a missile or destroy it.
+laser's and missiles' colours and its colour fill, fire, launch a missile, destroy it or take it out (REMOVE).
+- **Moving and turning:** MOVE / TURN (it opens by itself for a thing just added) has a button for each way, which
+  goes on while it is held down. Or drag it with the mouse; Ctrl + drag turns it, Shift + drag brings it nearer.
+  From the chase view the camera stays where it was, so you see the ship move; C goes behind it again.
+- **Lasers:** at the target set with T; with none, straight ahead, hitting only what is in the way. LASER MISS
+  (Ctrl + F) goes just past.
 - **Flying:** Enter (or FLY IT) takes a ship's controls and records the flight into the shot: W / S / A / D or
   the arrows, Q / E yaw, + / - speed, Space the laser, M a missile; Enter lets go. Go back to the
   start, click another ship and fly that one alongside. A game pad flies too (Start takes the controls).

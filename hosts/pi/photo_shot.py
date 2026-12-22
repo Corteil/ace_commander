@@ -32,7 +32,9 @@ END = 20 * FPS              # a shot's last frame (a recorded game has its own)
 BEAM_F = 18                 # a laser shows for this many frames
 BEAM_KILL_F = 9             # and a deadly one destroys its target this far in
 REACH = 9000.0              # with no target set: whatever is nearest within this
-CONE = 0.97                 # and this close to straight ahead (cosine)
+CONE = 0.97                 # and, for a missile, this close to straight ahead (cosine): a laser goes
+                            # straight and has to cross it (build 277)
+MISS_BY = 1.5               # a laser meant to miss passes this many of its target's radii from it
 MISSILE_SPEED = game.PMISSILE_SPEED
 MISSILE_F = 6 * FPS         # a missile that hits nothing blows up after this long
 BOOM_LIFE = 1.3             # seconds (game.Boom)
@@ -257,7 +259,8 @@ class Shot:
         self.types = types
         self.items = []
         self.events = []        # [frame, "laser" / "missile" / "boom", who, at whom or None (whatever is
-                                # ahead), deadly, view (0 front, 1 rear, 2 left, 3 right)]
+                                # ahead), deadly, view (0 front, 1 rear, 2 left, 3 right), miss: None, or
+                                # for a laser which side of its target it passes (an angle, across())]
         self.fill = False       # colour fill for everything but the planet and the sun
         self.film = None        # a recorded game
         self.over = {}          # what was changed on its things: id -> {Item.OVER's keys}
@@ -305,9 +308,10 @@ class Shot:
                 o.target = None
         self.changed()
 
-    def fire(self, f, what, it, deadly, at=None, view=0):
-        """Add an event at frame f (at None: at whatever is ahead then)."""
-        e = [int(f), what, it.id, at, bool(deadly), int(view)]
+    def fire(self, f, what, it, deadly, at=None, view=0, miss=None):
+        """Add an event at frame f (at None: at whatever is ahead then; miss: a laser that
+        goes past it)."""
+        e = [int(f), what, it.id, at, bool(deadly), int(view), None if miss is None else float(miss)]
         i = len(self.events)
         while i and self.events[i - 1][0] > e[0]:       # (in the order fired on the same frame)
             i -= 1
@@ -360,7 +364,8 @@ class Shot:
             f, what, who, at, deadly = e[:5]
             view = int(e[5]) if len(e) > 5 else 0
             if what in ("laser", "missile", "boom") and known(who) and 0 <= int(f) <= self.end:
-                events.append([int(f), what, who, at if known(at) else None, bool(deadly), view & 3])
+                events.append([int(f), what, who, at if known(at) else None, bool(deadly), view & 3,
+                               float(e[6]) if len(e) > 6 and e[6] is not None else None])
         for i in items:
             if not known(i.target):
                 i.target = None
@@ -392,11 +397,13 @@ class Shot:
         self.dead = {}          # id -> [the frames it is destroyed on]
         self.missiles = []      # [first frame, [(pos, m) a frame], who]: gone after the last
         self.beams = []         # [first frame, after its last, who, at whom or None (ahead), view,
-                                #  what was ahead]
+                                #  what it hit straight ahead or None, from which frame, the way past
+                                #  its target (radii across and up from the line to it) or None]
         self.flashes = []       # [first frame, after its last, id]: drawn red, hit
         self.booms = []         # [frame, pos, [(vx, vy, vz)]]
         self._kills = []        # [(frame, id)] to come
         self._flying = []       # [its entry in missiles, at whom, deadly]
+        self._sweeping = []     # the beams that have hit nothing yet, and if they are deadly
         self._next = 0          # the next event
 
     def bake(self, upto=None):
@@ -405,7 +412,7 @@ class Shot:
         if self.n is None:
             self._reset()
         while self.n <= upto:
-            if not self._flying and not self._kills:        # nothing until the next event
+            if not self._flying and not self._kills and not self._sweeping:     # nothing until the next event
                 f = self.events[self._next][0] if self._next < len(self.events) else upto + 1
                 self.n = max(self.n, min(f, upto + 1))
                 if self.n > upto:
@@ -418,23 +425,28 @@ class Shot:
             self._kills.remove(k)
             self._kill(self.get(k[1]), f)
         while self._next < len(self.events) and self.events[self._next][0] <= f:
-            _, what, who, at, deadly, view = self.events[self._next]
+            _, what, who, at, deadly, view, miss = self.events[self._next]
             self._next += 1
             it = self.get(who)
             if it is None or not self.alive(it, f):
                 continue
-            to = self.get(at) if at is not None else self.ahead(it, f, view)
+            to = self.get(at) if at is not None else self.ahead(it, f, view, what == "laser")
             if to is not None and not self.alive(to, f):
                 to = None
             tid = to.id if to is not None else None
             if what == "boom":
                 self._kill(it, f)
             elif what == "laser":
-                self.beams.append([f, f + BEAM_F, it.id, tid if at is not None else None, view, tid])
-                if to is not None:
-                    self.flashes.append((f, f + BEAM_F, tid))
-                    if deadly:
-                        self._kills.append((f + BEAM_KILL_F, tid))
+                past = None
+                if miss is not None and to is not None:
+                    past = (MISS_BY * math.cos(miss), MISS_BY * math.sin(miss))
+                aimed = tid if at is not None or past else None
+                beam = [f, f + BEAM_F, it.id, aimed, view, None, f, past]
+                self.beams.append(beam)
+                if aimed is None:
+                    self._sweeping.append((beam, deadly))
+                elif past is None:
+                    self._strike(beam, tid, f, deadly)
             else:
                 p, m = it.pose(f)
                 bp = self.types.bp(it)
@@ -442,17 +454,55 @@ class Shot:
                 mis = [f, [(tuple(p[i] + m[6 + i] * out for i in (0, 1, 2)), list(m))], it.id]
                 self.missiles.append(mis)
                 self._flying.append([mis, to, deadly])
+        for b, deadly in list(self._sweeping):      # straight ahead: it hits what crosses it
+            it = self.get(b[2])
+            to = self.ahead(it, f, b[4], True) if f < b[1] and self.alive(it, f) else None
+            if to is not None:
+                b[5], b[6] = to.id, f
+                self._strike(b, to.id, f, deadly)
+            if to is not None or f >= b[1] - 1:
+                self._sweeping.remove((b, deadly))
         for mis in list(self._flying):
             if mis[0][0] < f and self._fly(mis, f):
                 self._flying.remove(mis)
 
-    def ahead(self, it, t, view=0):
-        """What it is pointing at (through that view): the nearest within CONE."""
+    def _strike(self, beam, id, f, deadly):
+        """A laser hits the thing with that id, from frame f until the beam ends."""
+        self.flashes.append((f, beam[1], id))
+        if deadly:
+            self._kills.append((min(f + BEAM_KILL_F, beam[1]), id))
+
+    def _crosses(self, p, n, o, t):
+        """How far along the line from p (way n) it meets thing o, as the box round its shape;
+        None: it misses."""
+        q, m = o.pose(t)
+        near, far = 0.0, REACH
+        for r, (lo, hi) in zip((0, 3, 6), box(self.types.bp(o))):
+            at = sum((p[i] - q[i]) * m[r + i] for i in (0, 1, 2))
+            way = sum(n[i] * m[r + i] for i in (0, 1, 2))
+            if abs(way) < 1e-9:
+                if not lo <= at <= hi:
+                    return None
+                continue
+            a, b = (lo - at) / way, (hi - at) / way
+            near, far = max(near, min(a, b)), min(far, max(a, b))
+            if near > far:
+                return None
+        return near
+
+    def ahead(self, it, t, view=0, straight=False):
+        """What it is pointing at (through that view): the nearest within CONE, or straight:
+        the first that a line straight ahead meets (a laser)."""
         p, m = it.pose(t)
         n = netplay.view_dir(m, view)
         best, found = REACH, None
         for o in self.items:
             if o is it or self.types.kind(o) in ("globe", "mark") or not self.alive(o, t):
+                continue
+            if straight:
+                d = self._crosses(p, n, o, t)
+                if d is not None and d < best:
+                    best, found = d, o
                 continue
             q = o.at(t)
             d = math.dist(p, q)
@@ -515,16 +565,25 @@ class Shot:
         return any(a <= t < b and i == it.id for a, b, i in self.flashes)
 
     def beaming(self, t):
-        """The beams at frame t: (who, the Item it ends at or None, view)."""
-        beams = self.beams if self.film is None else self.beams + self.film.beams
-        for f0, f1, who, at, view, auto in beams:
+        """The beams at frame t: (who, the Item it ends at or None, view, the point it goes
+        through on its way past its target or None)."""
+        for b in self.beams:
+            f0, f1, who, at, view, hit, since, past = b
             it = self.get(who) if f0 <= t < f1 else None
             if it is None or not self.alive(it, t):
                 continue
-            to = self.get(at) if at is not None else None
-            if to is None and auto is not None and self.died(self.get(auto), t) is not None:
-                to = self.get(auto)         # (it has just destroyed it)
-            yield it, to or self.ahead(it, t, view), view
+            to = self.get(at if at is not None else hit if t >= since else None)
+            if past and to is not None:
+                (p, m), r = it.pose(t), self.types.radius(to)
+                q = to.at(min(t, self.died(to, t) or t))
+                _, a, b = across(p, m, q)
+                yield it, None, view, tuple(q[i] + r * (past[0] * a[i] + past[1] * b[i]) for i in (0, 1, 2))
+            else:
+                yield it, to, view, None
+        for f0, f1, who, _, view, _ in self.film.beams if self.film is not None else ():
+            it = self.get(who) if f0 <= t < f1 else None
+            if it is not None and self.alive(it, t):
+                yield it, self.ahead(it, t, view, True), view, None
 
     def flights(self, t):
         """The missiles in flight at frame t: (pos, m, who fired)."""
@@ -551,6 +610,28 @@ class Shot:
         ends += [f0 + len(path) for f0, path, _ in self.missiles]
         ends += [f + int(BOOM_LIFE * FPS) for f, _, _ in self.booms]
         return min(self.end, max(ends))
+
+
+def across(p, m, q):
+    """The way from p to q, and two ways across it, for a ship at p with axes m."""
+    n = game._unit(*(q[i] - p[i] for i in (0, 1, 2)))
+    up = m[3:6] if abs(sum(m[3 + i] * n[i] for i in (0, 1, 2))) < 0.9 else m[0:3]
+    a = game._unit(*cross(up, n))
+    return n, a, cross(n, a)
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def box(bp, kept={}):
+    """The box round a shape, in its own axes, without its aerials: ((low, high) along its
+    side, roof and nose)."""
+    b = kept.get(id(bp))
+    if b is None or b[0] is not bp:
+        vs = [bp.verts[i] for i in bp.core] or bp.verts
+        b = kept[id(bp)] = (bp, [(min(v[k] for v in vs), max(v[k] for v in vs)) for k in (0, 1, 2)])
+    return b[1]
 
 
 def sparks(seed, n):

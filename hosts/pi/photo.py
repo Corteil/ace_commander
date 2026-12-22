@@ -1,4 +1,4 @@
-"""Photo mode (builds 275-276, Pi and PC only): set up a shot, then play it. `run.py --photo`.
+"""Photo mode (builds 275-277, Pi and PC only): set up a shot, then play it. `run.py --photo`.
 
 Put ships, stations, rocks, a planet and a sun where you like, fly any of them, fire lasers
 and launch missiles at any moment, then play it at full speed or slowed down, forwards or
@@ -24,7 +24,7 @@ import replay
 import spectate_view as sv
 from ctx_pygame import Ctx
 from photo_shot import (BOOM_LIFE, COAST, DT, END, FIXED, FPS, GLOBES, TOP_SPEED, Film, Item, Shot, Types,
-                        lerp, spin)
+                        lerp, spin, times)
 
 game = sv.game
 cockpit = sv.cockpit
@@ -34,8 +34,10 @@ photo_shot.NPC_RGB = cockpit.COLOUR["npc"]
 RATES = (8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125)
 RATE_NAMES = ("8X", "4X", "2X", "FULL SPEED", "1/2 SPEED", "1/4 SPEED", "1/8 SPEED", "1/16 SPEED", "1/32 SPEED")
 FULL = RATES.index(1.0)
-BEAM_LEN = 3000.0           # a laser at nobody: this far ahead
+BEAM_LEN = photo_shot.REACH # a laser that hits nothing: this far
 TURN = 1.0                  # radians a second while a turning key is held
+MOVE = 0.35                 # a MOVE button held: this much of its distance from the camera a second
+TAP = 0.1                   # and a tap: as this many seconds held
 SPEEDS = (0, 2, 5, 10, 20, 30, 40)      # Elite speed units
 SUB = 4                     # the 3D is worked out this much finer than the game's 240 lines
                             # (its corners are whole pixels, which would jump about in slow motion)
@@ -53,7 +55,7 @@ VIEW_NAMES = {"free": "FREE", "chase": "CHASE", 0: "FRONT", 1: "REAR", 2: "LEFT"
 
 HELP = (
     ("OBJECTS", (("N", "add one"), ("CLICK / TAB", "select"), ("DRAG", "move it"),
-                 ("SHIFT + DRAG", "nearer / farther"), ("I K  J L  U O", "pitch, yaw, roll"),
+                 ("SHIFT + DRAG", "nearer / farther"), ("CTRL + DRAG, IKJLUO", "turn it"),
                  ("PAGE UP / DOWN", "what type it is"), ("[ ]", "its speed"),
                  ("P", "its colour"), ("F2 / F3", "colour fill: it / all"),
                  ("B / DELETE", "copy / remove it"), ("CTRL + Z", "undo"))),
@@ -61,7 +63,7 @@ HELP = (
              ("Q E", "yaw"), ("+ -", "its speed"), ("SPACE / M", "laser / missile"),
              ("CLICK A SHIP", "fly that one instead"))),
     ("ACTION", (("T, THEN CLICK", "its target (Y: face it)"),
-                ("F / M", "laser / missile"), ("SHIFT + F / M", "destroys / only hits"),
+                ("F / M", "laser / missile"), ("SHIFT + F / M", "destroys / only hits"), ("CTRL + F", "a laser that misses"),
                 ("X", "destroy it"), ("BACKSPACE", "take back the last shot"))),
     ("VIEW", (("V", "the next: free, chase, ship's"), ("1 2 3 4", "its front, rear, left, right"),
               ("C / 0", "chase / free"), ("RIGHT DRAG, WHEEL", "round it, nearer"),
@@ -289,7 +291,7 @@ class PhotoScene(sv.Scene):
     def _draw_beams(self, ctx, cam_p, skip=None):
         shot, t = self.shot, self.t
         lines = []
-        for it, to, view in shot.beaming(t):
+        for it, to, view, past in shot.beaming(t):
             p, m = it.pose(t)
             ahead = netplay.view_dir(m, view)
             if to is not None:
@@ -297,13 +299,15 @@ class PhotoScene(sv.Scene):
                 if self.types.kind(to) == "globe":      # stopping at its surface
                     d = math.dist(p, end)
                     end = lerp(p, end, max(0.0, 1 - self.types.radius(to) / max(d, 1.0)))
+            elif past is not None:                      # beside its target, and on
+                end = lerp(p, past, max(2.0, BEAM_LEN / max(math.dist(p, past), 1.0)))
             else:
                 end = tuple(p[i] + ahead[i] * BEAM_LEN for i in (0, 1, 2))
             ctx.line_width = 2.5
             ctx.rgb(*self.laser_colour(it))
             if self.inside == (it, view):       # your own, as the game draws it: from both sides
                 x, y = 0.0, 0.0                 # to the crosshair, or to the target set
-                if to is not None:
+                if to is not None or past is not None:
                     q = self._cam_point(*end)
                     if q[2] > cockpit.NEAR and abs(q[0]) < q[2] and abs(q[1]) < q[2]:
                         x, y = q[0] * cockpit.FOCAL / q[2], -q[1] * cockpit.FOCAL / q[2]
@@ -320,6 +324,8 @@ class PhotoScene(sv.Scene):
                 p = tuple(p[i] + v[0] * m[i] + v[1] * m[3 + i] + v[2] * m[6 + i] for i in (0, 1, 2))
             else:       # not from its front: from the side it fires from
                 p = tuple(p[i] + way[i] * bp.radius for i in (0, 1, 2))
+            if past is not None:        # (past it from the gun, not from the ship's middle)
+                end = lerp(p, past, max(2.0, BEAM_LEN / max(math.dist(p, past), 1.0)))
             ctx.begin_path()
             self._line(ctx, p, end)
             ctx.stroke()
@@ -394,6 +400,7 @@ class Button:
         self.x, self.y, self.w, self.h = x, y, w, h     # (its top left)
         self.label, self.do, self.rgb, self.on = label, do, rgb, on     # (do None: only words)
         self.align, self.size = align, size
+        self.hold = None            # done with the seconds gone by, for as long as it is held down
 
     def has(self, x, y):
         return self.do is not None and self.x <= x < self.x + self.w and self.y <= y < self.y + self.h
@@ -464,6 +471,9 @@ class Photo:
         self.pick = 0               # the list's line
         self.undos = []
         self.drag = None            # "move", "orbit", "bar"
+        self.holding = None         # the button held down: what it does
+        self.placing = False        # the MOVE / TURN buttons are up
+        self.drag_turns = False     # a drag turns it, instead of moving it
         self.fly = False            # flying the selected one
         self.fly_wait = False       # until a control is touched
         self.fly_speed = 0.0
@@ -728,7 +738,8 @@ class Photo:
         r = self.types.radius(it)
         it.put(self.t, self._ahead(r * 4.0 if type in GLOBES else 300.0 + r * 5))
         self.sel, self.view = it, "free"
-        self.say("ADDED " + self.types.title(it))
+        self.placing, self.drag_turns = True, False
+        self.say("ADDED %s   DRAG IT, OR USE THE BUTTONS" % self.types.title(it))
 
     def set_type(self, name):
         """Make the selected one another type, where it is."""
@@ -748,9 +759,42 @@ class Photo:
         i = names.index(self.sel.type) + way if self.sel.type in names else 0
         self.set_type(names[i % len(names)] if self.sel.type not in GLOBES else self.sel.type)
 
+    def stand_back(self):
+        """Out of the chase view, the camera staying where it is: it goes and turns with the ship,
+        so moving or turning the ship wouldn't show."""
+        if self.view == "chase":
+            self.place_camera()
+            self.view = "free"
+            self.say("CAMERA LEFT HERE   C: BEHIND IT AGAIN")
+
+    def nudge(self, x, y, z):
+        """Move the selected one across, up and away, as seen; 1 is as far as it is from here."""
+        it = self.sel
+        self.stand_back()
+        p, m = it.at(self.t), self.cam.m
+        d = max(self.types.radius(it) * 3, math.dist(p, self.cam.pos))
+        if z < 0 and self.view == "free":       # (not into the camera)
+            z = -min(-z, max(0.0, (to_cam(self.cam, p)[2] - self.types.radius(it) - 60.0) / d))
+        it.put(self.t, tuple(p[i] + d * (x * m[i] + y * m[3 + i] + z * m[6 + i]) for i in (0, 1, 2)))
+        self.shot.changed()
+
+    def level(self):
+        """Point the selected one as things in the world do: level, its nose ahead."""
+        self.remember()
+        self.stand_back()
+        self.sel.aim(self.t, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+        self.shot.changed()
+
+    def _place_it(self):
+        self.placing = not self.placing
+
+    def _turns(self, on):
+        self.drag_turns = on
+
     def turn(self, i, j, a):
         """Turn the selected one where it is now."""
         it = self.sel
+        self.stand_back()
         m = list(it.axes(self.t))
         spin(m, i, j, a)
         it.aim(self.t, m)
@@ -814,7 +858,7 @@ class Photo:
             i.fill = None
         self.say("COLOUR FILL " + ("ON" if on else "OFF"))
 
-    def fire(self, what, deadly):
+    def fire(self, what, deadly, miss=False):
         it = self.sel
         self.shot.bake(self.t)
         f = int(round(self.t))
@@ -829,9 +873,27 @@ class Photo:
             return
         self.remember()
         view = self.view if what == "laser" and self.view in (1, 2, 3) else 0
-        self.shot.fire(f, what, it, deadly, None if view else it.target, view)
-        self.say({"laser": "LASER", "missile": "MISSILE AWAY", "boom": "DESTROYED"}[what]
+        at = None if view else it.target
+        self.shot.fire(f, what, it, deadly, at, view, self._side(it, at, f, view) if miss else None)
+        how = {"laser": "LASER", "missile": "MISSILE AWAY", "boom": "DESTROYED"}[what]
+        if what == "laser":
+            self.shot.bake(f)
+            to = next((to for i, to, _, _ in self.shot.beaming(f) if i is it), None)
+            how += ": HITS " + self.called(to) if to is not None else ": MISSES"
+        self.say(how
                  + " AT FRAME %d" % f + ("" if self.play else "   SPACE: PLAY"))
+
+    def _side(self, it, at, f, view):
+        """Which side of its target a laser that misses passes, so that it looks like a miss from
+        the camera: not in front of it or behind it."""
+        to = self.shot.get(at) if at is not None else self.shot.ahead(it, f, view, True)
+        if to is None:
+            return 0.0
+        (p, m), q = it.pose(f), to.at(f)
+        n, a, b = photo_shot.across(p, m, q)
+        w = photo_shot.cross(n, tuple(q[i] - self.cam.pos[i] for i in (0, 1, 2)))
+        s = -1.0 if (f // photo_shot.BEAM_F) % 2 else 1.0       # (one side, then the other)
+        return math.atan2(s * sum(w[i] * b[i] for i in (0, 1, 2)), s * sum(w[i] * a[i] for i in (0, 1, 2)))
 
     def take_back(self):
         """Undo the last thing fired, by when it was fired."""
@@ -858,6 +920,7 @@ class Photo:
         self.say("COPIED")
 
     def delete(self):
+        self.land()
         self.remember()
         self.shot.remove(self.sel)
         self.sel, self.view = None, "free"
@@ -906,6 +969,7 @@ class Photo:
         it.cut(f)
         self.t, self.play = float(f), 0
         self.fly = self.fly_wait = True
+        self.placing = False
         if self.view == "free":
             self.set_view("chase")
 
@@ -1076,6 +1140,11 @@ class Photo:
             for k, c in enumerate(cells):
                 out.append(Button(x0 + k * (cw + 2), y, cw, 10, c[0], c[1], on=len(c) > 2 and c[2]))
             y += 12
+
+        def held(*cells):           # (label, what it does for some seconds) sharing a line
+            row(*[(c[0], None) for c in cells])
+            for b, c in zip(out[-len(cells):], cells):
+                b.hold, b.do = c[1], lambda f=c[1]: f(TAP)
         if it is not None:
             globe = it.type in GLOBES
             if it.film is None and not globe:
@@ -1085,7 +1154,12 @@ class Photo:
             else:
                 out.append(Button(x0, y, w, 10, self.called(it)))
             y += 12
-            for label, what in ((it.type if globe else "COLOUR", "paint"),) + (
+            if it.film is None and not self.fly:
+                row(("DONE" if self.placing else "MOVE / TURN", self._place_it, self.placing))
+            placing = self.placing and it.film is None and not self.fly
+            if placing:
+                self._place_rows(row, held, it, globe)
+            for label, what in () if placing else ((it.type if globe else "COLOUR", "paint"),) + (
                     () if globe else (("LASER", "laser"), ("MISSILE", "missile"))):
                 out.append(Button(x0, y, 26, 9, label, align=-1, size=5.6))
                 cols = self._paints(it)
@@ -1096,7 +1170,7 @@ class Photo:
                     out.append(Button(x0 + 27 + (k + 1) * step, y, step - 1.5, 8, "",
                                       lambda a=what, n=k: self.paint(a, n), rgb=rgb, on=now == k))
                 y += 11
-            if not globe:
+            if not globe and not placing:
                 if it.film is None:
                     out.append(Button(x0 + 14, y, w - 28, 10, "SPEED %d" % it.speed_at(self.t)))
                     if not it.runs:             # (else it is as it was flown)
@@ -1112,18 +1186,38 @@ class Photo:
                     row(*cells)
                 if not self.fly:
                     row(("FIRE LASER", lambda: self.fire("laser", False)),
-                        ("MISSILE", lambda: self.fire("missile", True)))
-                    row(("DESTROY", lambda: self.fire("boom", True)),
-                        ("SET TARGET", lambda: self._target(), self.mode == "target"))
-            row(("FILL ON" if self.shot.filled(it) else "FILL OFF", self.toggle_fill, self.shot.filled(it)),
-                ("FILL ALL", self.toggle_fills, self.shot.fill))
-            if not self.fly:
-                row(("COPY", self.copy), ("REMOVE", self.delete))
+                        ("LASER MISS", lambda: self.fire("laser", False, True)))
+                    row(("MISSILE", lambda: self.fire("missile", True)),
+                        ("DESTROY", lambda: self.fire("boom", True)))
+                    row(("SET TARGET", lambda: self._target(), self.mode == "target"))
+            if not placing:
+                row(("FILL ON" if self.shot.filled(it) else "FILL OFF", self.toggle_fill, self.shot.filled(it)),
+                    ("FILL ALL", self.toggle_fills, self.shot.fill))
+            row(*([] if self.fly else [("COPY", self.copy)]) + [("REMOVE", self.delete)])
         else:
             row(("COLOUR FILL " + ("ON" if self.shot.fill else "OFF"), self.toggle_fills, self.shot.fill))
         if not self.fly:
             row(("ADD", lambda: self.show("add")), ("GAMES", lambda: self.show("games")), ("KEYS", self._help))
         return out
+
+    def _place_rows(self, row, held, it, globe):
+        """The MOVE / TURN buttons: each goes on for as long as it is held down."""
+        def move(x, y, z):
+            return lambda s: self.nudge(x * MOVE * s, y * MOVE * s, z * MOVE * s)
+
+        def turn(i, j, a):
+            return lambda s: self.turn(i, j, a * TURN * s)
+        if not globe:
+            row(("DRAG MOVES", lambda: self._turns(False), not self.drag_turns),
+                ("DRAG TURNS", lambda: self._turns(True), self.drag_turns))
+        held(("MOVE LEFT", move(-1, 0, 0)), ("MOVE RIGHT", move(1, 0, 0)))
+        held(("MOVE UP", move(0, 1, 0)), ("MOVE DOWN", move(0, -1, 0)))
+        held(("NEARER", move(0, 0, -1)), ("FARTHER", move(0, 0, 1)))
+        if not globe:
+            held(("NOSE UP", turn(2, 1, 1)), ("NOSE DOWN", turn(2, 1, -1)))
+            held(("TURN LEFT", turn(2, 0, -1)), ("TURN RIGHT", turn(2, 0, 1)))
+            held(("ROLL LEFT", turn(0, 1, 1)), ("ROLL RIGHT", turn(0, 1, -1)))
+            row(("LEVEL", self.level), ("FACE TARGET", self.face))
 
     def _help(self):
         self.mode = "help"
@@ -1186,6 +1280,11 @@ class Photo:
                 pass
             elif k == pygame.K_z:
                 self.undo()
+            elif k == pygame.K_f:
+                if self.sel is None:
+                    self.say("CLICK SOMETHING FIRST   N: ADD ONE")
+                else:
+                    self.fire("laser", False, True)
             elif k == pygame.K_n:
                 self.remember()
                 self.starter()
@@ -1232,11 +1331,12 @@ class Photo:
         elif k == pygame.K_TAB:
             self.shot.bake(self.t)
             its = [i for i in self.shot.items if self.shot.alive(i, self.t)
-                   and not (i.film is not None and self.types.kind(i) == "rock")
-                   and not (self.view != "free" and self.types.kind(i) == "globe")]
+                   and not (i.film is not None and self.types.kind(i) == "rock")]
             if its:
                 i = its.index(self.sel) + (-1 if shift else 1) if self.sel in its else 0
                 self.sel = its[i % len(its)]
+                if self.types.kind(self.sel) == "globe":
+                    self.view = "free"          # (there is no looking from one)
         elif k == pygame.K_BACKSPACE:
             self.take_back()
         elif k in SEL_KEYS:
@@ -1291,7 +1391,7 @@ class Photo:
             elif e.button == 3 and not self.fly:
                 self.drag = "orbit"
         elif e.type == pygame.MOUSEBUTTONUP:
-            self.drag = None
+            self.drag = self.holding = None
         elif e.type == pygame.MOUSEMOTION and self.drag:
             dx, dy = e.rel
             if self.drag == "bar":
@@ -1316,6 +1416,9 @@ class Photo:
         x, y = self._canvas(pos)
         for b in self.buttons():
             if b.has(x, y):
+                if b.hold is not None:
+                    self.remember()
+                    self.holding = b.hold
                 b.do()
                 return
         if self.panel and x > self._hw() - self.WIDE - 3 and y < 60:
@@ -1334,7 +1437,16 @@ class Photo:
             self.say("TARGET: " + (self.called(it) if it is not None else "NONE"))
             return
         if self.fly or self.view != "free":     # on to that ship, looking from it the same way
-            if it is None or it is self.sel or self.types.kind(it) == "globe":
+            if it is None:
+                return
+            if it is self.sel or self.types.kind(it) == "globe":
+                if self.fly:
+                    return
+                if it is not self.sel:          # the planet or the sun: from where the camera is
+                    self.sel, self.view = it, "free"
+                if it.film is None:
+                    self.remember()
+                    self.drag = "move"
                 return
             if self.fly and not self._mine(it):
                 return
@@ -1352,11 +1464,24 @@ class Photo:
 
     def _drag_sel(self, dx, dy):
         it = self.sel
+        self.stand_back()
         p = it.at(self.t)
         z = to_cam(self.cam, p)[2]
         if z < cockpit.NEAR:
             return
         m = self.cam.m
+        if bool(self.mods_now() & pygame.KMOD_CTRL) != self.drag_turns:
+            k = 5.0 / self.window.get_height()          # the side towards us goes with the mouse
+            own = times(it.axes(self.t), [m[c] for c in (0, 3, 6, 1, 4, 7, 2, 5, 8)])
+            for r in (0, 3, 6):
+                x, y, z = own[r:r + 3]
+                a, b = dx * k, -dy * k
+                x, z = x * math.cos(a) - z * math.sin(a), x * math.sin(a) + z * math.cos(a)
+                y, z = y * math.cos(b) - z * math.sin(b), y * math.sin(b) + z * math.cos(b)
+                own[r:r + 3] = x, y, z
+            it.aim(self.t, times(own, m))
+            self.shot.changed()
+            return
         if self.mods_now() & pygame.KMOD_SHIFT:     # nearer / farther, along the line to it
             k = math.exp(-dy * 4.0 / self.window.get_height())
             k = max(k, (self.types.radius(it) + 60.0) / z)
@@ -1390,6 +1515,11 @@ class Photo:
                     self.play = 0
         if self.mode not in (None, "target"):
             return
+        if self.holding is not None:
+            if self.sel is None:
+                self.holding = None
+            else:
+                self.holding(dt)
         down, mods = self.held(), self.mods_now()
         if mods & pygame.KMOD_CTRL:
             return
@@ -1486,6 +1616,9 @@ class Photo:
             ctx.rgb(*cockpit.GREEN)         # the crosshair, as the game's
             for x, y, w, h in ((6, -0.75, 8, 1.5), (-14, -0.75, 8, 1.5), (-0.75, 6, 1.5, 8), (-0.75, -14, 1.5, 8)):
                 ctx.rectangle(x, y, w, h).fill()
+        if self.placing and not self.fly and it.film is None:
+            cockpit.text(ctx, "DRAG: %s   CTRL + DRAG: %s   SHIFT + DRAG: NEARER" % (
+                ("TURN", "MOVE") if self.drag_turns else ("MOVE", "TURN")), 4 - hw, -84, 6.5, cockpit.YELLOW, -1)
         if self.mode == "target":
             cockpit.text(ctx, "CLICK ITS TARGET   (EMPTY SPACE: NONE)", 0, -80, 8, cockpit.YELLOW)
         elif self.fly:
