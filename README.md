@@ -388,6 +388,8 @@ laser's and missiles' colours and its colour fill, fire, launch a missile, destr
   From the chase view the camera stays where it was, so you see the ship move; C goes behind it again.
 - **Lasers** go straight down the middle of the ship's sight and hit only what is in the way. To hit the target
   set with T, face it first (FACE TARGET, or Y); to miss, point a little to one side.
+- **History:** HISTORY (F5) lists every laser, missile and explosion, with what it hit: click one to go to its frame, X
+  removes it. Or click a laser or missile in the picture, then Delete. UNDO and REDO (Ctrl + Z, Ctrl + Y) are beside it.
 - **Flying:** Enter (or FLY IT) takes a ship's controls and records the flight into the shot: W / S / A / D or
   the arrows, Q / E yaw, + / - speed, Space the laser, M a missile; Enter lets go. Go back to the
   start, click another ship and fly that one alongside. A game pad flies too (Start takes the controls).

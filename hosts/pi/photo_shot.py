@@ -394,7 +394,8 @@ class Shot:
         self.dead = {}          # id -> [the frames it is destroyed on]
         self.missiles = []      # [first frame, [(pos, m) a frame], who]: gone after the last
         self.beams = []         # [first frame, after its last, who, None, view, what it hit or None,
-                                #  from which frame]
+                                #  from which frame, its event]
+        self.fired = []         # the event of each of missiles
         self.flashes = []       # [first frame, after its last, id]: drawn red, hit
         self.booms = []         # [frame, pos, [(vx, vy, vz)]]
         self._kills = []        # [(frame, id)] to come
@@ -432,7 +433,7 @@ class Shot:
             if what == "boom":
                 self._kill(it, f)
             elif what == "laser":
-                beam = [f, f + BEAM_F, it.id, None, view, None, f]
+                beam = [f, f + BEAM_F, it.id, None, view, None, f, self.events[self._next - 1]]
                 self.beams.append(beam)
                 self._sweeping.append((beam, deadly))
             else:
@@ -441,6 +442,7 @@ class Shot:
                 out = (bp.front if bp is not None else 0.0) + 20.0
                 mis = [f, [(tuple(p[i] + m[6 + i] * out for i in (0, 1, 2)), list(m))], it.id]
                 self.missiles.append(mis)
+                self.fired.append(self.events[self._next - 1])
                 self._flying.append([mis, to, deadly])
         for b, deadly in list(self._sweeping):      # straight ahead: it hits what crosses it
             it = self.get(b[2])
@@ -549,10 +551,10 @@ class Shot:
         return any(a <= t < b and i == it.id for a, b, i in self.flashes)
 
     def beaming(self, t):
-        """The beams at frame t: (who, the Item it hits or None, view, how far it goes). A beam
+        """The beams at frame t: (who, the Item it hits or None, view, how far it goes, its event or None if recorded). A beam
         is always straight along that view's sight, from the ship's middle."""
         film = self.film.beams if self.film is not None else []
-        for f0, f1, who, _, view, hit, since in self.beams + [b + [None] for b in film]:
+        for f0, f1, who, _, view, hit, since, e in self.beams + [b + [None, None] for b in film]:
             it = self.get(who) if f0 <= t < f1 else None
             if it is None or not self.alive(it, t):
                 continue
@@ -567,7 +569,18 @@ class Shot:
                 d = sum((q[i] - p[i]) * n[i] for i in (0, 1, 2))
                 if d > 0 and math.dist(q, [p[i] + n[i] * d for i in (0, 1, 2)]) < self.types.radius(to):
                     far = d
-            yield it, to, view, far
+            yield it, to, view, far, e
+
+    def result(self, e):
+        """What came of event e: (it was fired, the Item a laser hit or a missile was sent at)."""
+        self.bake()
+        for b in self.beams:
+            if b[7] is e:
+                return True, self.get(b[5])
+        for o in self.fired:
+            if o is e:
+                return True, self.get(e[3])
+        return e[1] == "boom" and self.get(e[2]) is not None, None
 
     def flights(self, t):
         """The missiles in flight at frame t: (pos, m, who fired)."""

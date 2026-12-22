@@ -117,7 +117,8 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   little a frame; what is changed on them is kept as `over` (`photo-<name>.json`). Colour fill is
   drawn by swapping `cockpit._draw_obj` / `_globe` while photo mode draws: `cockpit.py` is unchanged.
   **Build 277:** a laser is always the line of the ship's sight, target or not (`Shot._crosses`, the box round
-  the shape), looked at on every frame of its beam. A `Button` with `hold` goes on while it is down.
+  the shape), looked at on every frame of its beam.
+  **Build 278:** each beam and missile keeps its event (`Shot.beams[..][7]`, `Shot.fired`), so a click finds it. A `Button` with `hold` goes on while it is down.
   **Build 208:** the server's results (`plans/MULTIPLAYER_EXTRAS.md`): `hosts/pi/tally.py` (per-round
   counts fed by the spectator, match score, Elite rating, awards) and `hosts/pi/results_pane.py`
   (the table and kill table, after each round over the views and after the game in the lobby).

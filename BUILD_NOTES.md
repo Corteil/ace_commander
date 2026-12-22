@@ -3675,3 +3675,7 @@ what is now `ace.py` (renamed in build 50).
     down the middle of the ship's sight (Brian: "the laser should be inline with the centre of the ships target sight") and
     hits only what it crosses (the box round the shape), at any time while it shows; so in recorded games too. FACE TARGET
     (Y), then fire, to hit. Missiles still find what is within 14 degrees.
+- **Build 278** (2026-12-22, Brian: "also should be able to remove lasers added when selected, also add a history"): photo mode only.
+  - A click on a laser or a missile in flight selects it (white, not in the saved picture); Delete or REMOVE takes it out.
+  - HISTORY (F5): what was fired, by frame, with what it hit; a click goes there, X removes it. It isn't a list of every
+    change: for those, UNDO and now REDO (Ctrl + Y).

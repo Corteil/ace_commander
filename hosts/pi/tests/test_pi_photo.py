@@ -1,4 +1,4 @@
-"""Photo mode (hosts/pi/photo.py, photo_shot.py, builds 275-277), headless, by its keys and mouse.
+"""Photo mode (hosts/pi/photo.py, photo_shot.py, builds 275-278), headless, by its keys and mouse.
 
     python3 hosts/pi/tests/test_pi_photo.py
 """
@@ -666,6 +666,104 @@ check("and not before", next(v.shot.beaming(got[0] - 1))[1] is None and next(v.s
 fr = [0, got[0] - 1, got[0], got[0] + 3, 40]
 on = [pixels(v, f) for f in fr]
 check("the same backwards", [pixels(v, f) for f in reversed(fr)][::-1] == on)
+
+# ---- selecting what was fired, and the history (build 278)
+v = view()
+me, foe = v.shot.items[0], v.shot.items[1]
+key(v, pygame.K_y)
+key(v, pygame.K_f)
+v.t = 100.0
+key(v, pygame.K_f)
+v.t = 3.0
+for eyes in ("free", 0):
+    v.set_view(eyes)
+    v.sel = me
+    v.draw()
+    (e, a, b), *_ = v._lines()
+    k = 0.6 if eyes == "free" else 0.4
+    pos = tuple(int(a[i] + (b[i] - a[i]) * k) for i in (0, 1))
+    v.sel = foe if eyes == "free" else me
+    mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=pos)
+    mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=pos)
+    check("a click on a beam selects it, and who fired it (%s)" % eyes, v.picked() is v.shot.events[0] and v.sel is me)
+    v.draw()
+clean = pygame.Surface((W, H))
+v.set_view("free")
+v.cam.pos = (420.0, 260.0, -700.0)
+v.look_at((60, 20, 400))
+v.scene.render(clean, v.cam, v.t)
+a = pygame.image.tobytes(clean, "RGB")
+v.shot_sel = None
+v.scene.render(clean, v.cam, v.t)
+check("a selected laser isn't marked in the picture", a == pygame.image.tobytes(clean, "RGB"))
+v.shot_sel = v.shot.events[0]
+key(v, pygame.K_DELETE)
+v.shot.bake()
+check("Delete removes that laser, not the ship", [e[0] for e in v.shot.events] == [100] and me in v.shot.items
+      and not v.shot.hit(foe, 3), v.shot.events)
+key(v, pygame.K_z, CT)
+check("Ctrl + Z: it is back", [e[0] for e in v.shot.events] == [0, 100])
+key(v, pygame.K_y, CT)
+check("Ctrl + Y: gone again", [e[0] for e in v.shot.events] == [100])
+key(v, pygame.K_z, CT)
+v.draw()
+x, y, _ = v._screen(v.sel.at(v.t))
+mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)))    # (only selecting it)
+mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=(int(x), int(y)))
+check("REDO, after only a click", button(v, "REDO") and [e[0] for e in v.shot.events] == [100])
+key(v, pygame.K_z, CT)
+v.sel = v.shot.items[0]
+key(v, pygame.K_p)
+key(v, pygame.K_y, CT)
+check("not after another change", [e[0] for e in v.shot.events] == [0, 100] and "NOTHING" in v.note)
+
+v.t = 200.0
+key(v, pygame.K_m)
+v.t = 210.0
+v.draw()
+i = v.shot.missiles[0]
+x, y, _ = v._screen(i[1][10][0])
+mouse(v, pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)))
+mouse(v, pygame.MOUSEBUTTONUP, button=1, pos=(int(x), int(y)))
+check("a missile in flight can be selected", v.picked() is v.shot.events[2], v.shot_sel)
+v.draw()
+check("and REMOVE says so", button(v, "REMOVE MISSILE") and len(v.shot.events) == 2)
+key(v, pygame.K_z, CT)
+v.shot.items[0].m = list(m0)                # (the first laser misses now)
+v.shot.changed()
+v.sel = v.shot.items[0]
+v.t = 1100.0
+key(v, pygame.K_x)
+key(v, pygame.K_F5)
+v.draw()
+says = [b.label for b in v._history()]
+check("F5: the history says what each did", v.history and any("LASER: MISS" in s_ for s_ in says)
+      and any("MISSILE AT SIDEWINDER" in s_ for s_ in says) and says[0] == "HISTORY: 4 FIRED"
+      and any("DESTROYED" in s_ for s_ in says), says)
+b = next(b for b in v._history() if b.label == "200")
+b.do()
+check("a click on one goes to its frame and selects it", v.t == 200.0 and v.picked() is v.shot.events[2])
+[b for b in v._history() if b.label == "X"][1].do()
+check("its X removes it", [e[0] for e in v.shot.events] == [0, 200, 1100], v.shot.events)
+for f in range(0, 1200, 40):
+    v.shot.fire(f, "laser", v.shot.items[0], False)
+v.show_history()
+v.show_history()
+check("a long history opens at the latest, with pages", v.page == 2 and button(v, "EARLIER") and v.page == 1
+      and button(v, "LATER") and v.page == 2)
+v.page = 0
+for size in ((480, 480), (800, 480), (1024, 768), (1920, 1080)):
+    v.window = pygame.Surface(size)
+    for v.sel in v.shot.items + [None]:
+        for v.placing in (False, True):
+            bs = v.buttons()
+            ok = all(-v._hw() <= b.x and b.x + b.w <= v._hw() and b.y + b.h <= 91 for b in bs)
+            ok = ok and not any(a.x < b.x + b.w - 0.01 and b.x < a.x + a.w - 0.01 and a.y < b.y + b.h - 0.01
+                                and b.y < a.y + a.h - 0.01 for i, a in enumerate(bs) for b in bs[i + 1:])
+            if not ok:
+                check("%dx%d: the history fits" % size, False, v.sel and v.sel.type)
+check("the history fits every window, over no other button", True)
+v.window = win
 
 # colour fill
 v = view()
