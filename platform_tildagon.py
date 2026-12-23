@@ -216,6 +216,16 @@ except AttributeError:   # off the badge (tests)
         return a - b
 
 
+def mirror_on(port):
+    """True if the firmware is mirroring the screen (HDMI) out of this hexpansion port.
+    Firmware without display mirroring: False."""
+    try:
+        import display
+        return bool(display.is_mirror_active(port))
+    except (ImportError, AttributeError):
+        return False
+
+
 class Platform:
     """The badge's firmware, for the game (see the top of this file)."""
 
@@ -239,12 +249,19 @@ class Platform:
         self.synth = None           # i2s_sound.Synth, made on the first sound
         self.i2s = None             # its machine.I2S
         self.sound_failed = False   # the port wouldn't open: silent until it changes
+        self.sound_blocked = False  # an HDMI mirror has the port (said once in the log)
         self.volume = 8             # Options > VOLUME 1-11 (sfx.VOLUME_DEFAULT; ace.py sets it)
 
     def _open_sound(self):
         """The synthesiser on the SOUND PORT's I2S, the first time a sound plays."""
         if self.sound_failed:
             return None
+        if mirror_on(self.sound_port):      # its pins are the I2S's: opening would freeze the
+            if not self.sound_blocked:      # picture. Looked at again on each sound, so sound
+                self.sound_blocked = True   # comes back when the mirror is detached
+                print("I2S sound off: an HDMI mirror is on port %d" % self.sound_port)
+            return None
+        self.sound_blocked = False
         try:
             from . import i2s_sound
             self.i2s = i2s_sound.open_i2s(self.sound_port)
@@ -272,7 +289,7 @@ class Platform:
         if port != self.sound_port:
             self.close_sound()
             self.sound_port = port
-            self.sound_failed = False
+            self.sound_failed = self.sound_blocked = False
 
     def sound_warm(self):
         """Open the I2S now (the game starting with SOUND ON), so the first

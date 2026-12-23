@@ -361,4 +361,39 @@ b2 = ace_commander.AceCommander()
 assert not b2.use_sound and b2.volume == 3, "kept in options.json"
 a._change("SOUND: MUTED", False)
 print("ace: sounds to the device, SOUND: ON / MUTED, VOLUME, SOUND PORT, saved: ok")
+# ---- the badge: no I2S on a port with an HDMI mirror (it uses the same pins)
+import types
+from ace_commander import platform_tildagon as pt
+mirrors, opened = {2}, []
+sys.modules["display"] = types.SimpleNamespace(is_mirror_active=lambda port: port in mirrors)
+
+
+class FakeI2S:
+    def __init__(self, port): opened.append(port)
+    def write(self, buf): return len(buf)
+    def deinit(self): pass
+
+
+real_open, i2s_sound.open_i2s = i2s_sound.open_i2s, FakeI2S
+bp = pt.Platform.__new__(pt.Platform)
+bp.sound_ok, bp.sound_port, bp.volume = True, 2, 8
+bp.synth = bp.i2s = None
+bp.sound_failed = bp.sound_blocked = False
+bp.sound_warm()
+bp.sound("beep")
+assert opened == [] and bp.synth is None, "the mirror's port is left alone"
+bp.set_sound_port(3)
+bp.sound_warm()
+assert opened == [3] and bp.synth is not None, "another port plays"
+bp.set_sound_port(2)
+bp.sound("beep")
+assert opened == [3], opened
+mirrors.clear()
+bp.sound("beep")
+assert opened == [3, 2] and bp.synth is not None, "sound comes back once the mirror is detached"
+sys.modules["display"] = types.SimpleNamespace()
+assert not pt.mirror_on(2), "firmware without mirroring"
+i2s_sound.open_i2s = real_open
+del sys.modules["display"]
+print("badge: no I2S on a port with an HDMI mirror: ok")
 print("ALL SOUND TESTS PASSED")
