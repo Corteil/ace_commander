@@ -3697,5 +3697,5 @@ what is now `ace.py` (renamed in build 50).
   of the port the HDMI mirror was on (SOUND PORT 2, the default), so the picture froze as the game started.
   `platform_tildagon.mirror_on(port)` asks the firmware first (`display.is_mirror_active`): a mirror's port is left alone and
   the game is silent, with a line in the log. Asked again at each sound, so sound comes back when the mirror is detached.
-  For both, set SOUND PORT to another port. Moving it to port 1 cured the freeze on the dev badge (Brian); the check itself
-  is on that badge but **not yet tried there with SOUND PORT on the mirror's port.**
+  For both, set SOUND PORT to another port. Moving it to port 1 cured the freeze on the dev badge, and with the
+  check the mirror keeps going with SOUND PORT 2 too (Brian, 2026-12-23).
