@@ -3693,3 +3693,9 @@ what is now `ace.py` (renamed in build 50).
     into "waiting for the host" and off the round screen, worst in STATION RAID. The page now closes up to fit. The
     players' columns are centred, on the badge, the wide hosts and the server.
   - Only on a PC's stand-ins and this Pi, headless: **not yet on a badge or with real players.**
+- **Build 280** (2026-12-23, Brian: the HDMI mirror stopped after the loading screen): the badge's I2S sound took the pins
+  of the port the HDMI mirror was on (SOUND PORT 2, the default), so the picture froze as the game started.
+  `platform_tildagon.mirror_on(port)` asks the firmware first (`display.is_mirror_active`): a mirror's port is left alone and
+  the game is silent, with a line in the log. Asked again at each sound, so sound comes back when the mirror is detached.
+  For both, set SOUND PORT to another port. Moving it to port 1 cured the freeze on the dev badge (Brian); the check itself
+  is on that badge but **not yet tried there with SOUND PORT on the mirror's port.**
