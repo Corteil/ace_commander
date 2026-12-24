@@ -1,7 +1,7 @@
-# Handover for the next session (updated 2026-12-22, after build 274)
+# Handover for the next session (updated 2026-12-24, after build 280)
 
-For the Claude session on Brian's Raspberry Pi, from a cloud session that couldn't reach any device.
-Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in BUILD_NOTES.md.
+For the Claude session on Brian's Raspberry Pi, from cloud sessions that couldn't reach any device.
+Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-280 in BUILD_NOTES.md.
 
 **Rules:**
 - Copy / reset / REPL on the badge, the Tufty, the Presto or the PicoSystem only after Brian says OK.
@@ -10,41 +10,35 @@ Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in 
   goes in a release.
 
 ## Where things stand
-- **main is version 1.3.0, not released yet.** The latest release is v1.2.0 (builds up to 265).
+- **v1.3.0 was released on 2026-12-22** (builds up to 274), with all nine files on the GitHub release.
+- On main since then, **not released** (the version is still 1.3.0):
+  - 275-278: photo mode, Pi only (PR #144).
+  - 279: KILLS TO WIN, co-op pirate kills, names kept, lobbies that fit (PR #146).
+  - 280: no I2S sound on a port with an HDMI mirror; tried on the badge (PR #147). On the released 1.3.0
+    the mirror freezes as the game starts when it is on the SOUND PORT (2 by default).
 - Merged on 2026-12-22, PRs #141 and #142:
   - 266: Adafruit's Mini I2C Gamepad (seesaw) on the Tufty (`hosts/i2c_pads.py`).
   - 267: the Presto (`hosts/presto/`), everything but multiplayer.
   - 268-273: the PicoSystem (`hosts/picosystem/`), fighting only, with computer pilots.
   - 274: the PicoSystem is released as a `.uf2`, with its key guide.
-- The badge game, the Pi's and the multiplayer packets (envelope 0xA5) are unchanged since 1.2.0.
+- The multiplayer packets' envelope is still 0xA5: 1.2.0 and 1.3.0 devices can still join (build 279).
 
-## Job 1: release 1.3.0
-1. `git checkout main && git pull`; the tree must be clean.
-2. Install littlefs-python for the Python that runs `make_release.py` (new: the PicoSystem's `.uf2` needs it).
-   As before it also needs ReportLab, the DejaVu fonts, pygame, the badge's mpy-cross 1.28 and
-   MicroPython 1.29's (`~/.local/share/venvs/mpycross129`). Pimoroni's firmware is downloaded the first time
-   into `build/firmware/` and its checksum looked at.
-3. `python3 tests/run_all.py`. **The whole suite was last run at build 269, in the cloud without the
-   Elite files:** 14 files failed, the same 14 as on 1.2.0's code: test_app, commander, describe,
-   equip_effects, equipment, find, galaxy, game, leds, market, missions, shipyard, test_pi_fill and
-   test_pi_wide. Most need the Elite files, so they should pass here. **Look at test_pi_wide**: it failed on
-   a "lobby keys at" check, not for want of the Elite files.
-4. `python3 tools/make_release.py 1.3.0` (publishes nothing). **It hasn't been run whole since build 274
-   changed it**: only its PicoSystem and Presto parts, with test version numbers. In `build/release/` there should be:
-   - `ace_commander-tufty-1.3.0.zip`, `ace_commander-presto-1.3.0.zip`, `ace_commander-pi-1.3.0.zip`
-   - `ace_commander-picosystem-1.3.0.uf2` (about 1.3 MB) and `ace_commander-picosystem-1.3.0-KEY_GUIDE.pdf`
-5. With Brian's OK: `python3 tools/make_release.py 1.3.0 --push` (the `release` branch and tag v1.3.0).
-6. The other guides, as 1.2.0 had them:
+## Job 1: the next release, when Brian wants one
+How 1.3.0's steps went isn't recorded here, except that it is out. The same steps, for a new version V:
+1. Set V in `tildagon.toml` and `metadata.json` on main, and write `plans/RELEASE_V.md`. The tree must be clean.
+2. `python3 tests/run_all.py`, on the Pi: many tests need the Elite files.
+3. `python3 tools/make_release.py V` (publishes nothing); needs littlefs-python, ReportLab, the DejaVu
+   fonts, pygame and both mpy-cross versions (1.28, and 1.29 in `~/.local/share/venvs/mpycross129`).
+4. With Brian's OK: the same with `--push` (the `release` branch and the tag).
+5. The other guides:
 
        python3 tools/make_key_guide.py --platform badge build/release/Ace_Commander_Key_Guide.pdf
        python3 tools/make_key_guide.py --platform server build/release/Ace_Commander_Server_Guide.pdf
        python3 tools/make_pad_guide.py build/release/Ace_Commander_Pad_Guide.pdf
        python3 tools/make_multiplayer_guide.py build/release/Ace_Commander_Multiplayer_Guide.pdf
 
-7. With Brian's OK: the GitHub release on tag v1.3.0, called "Ace Commander 1.3.0", with the notes in
-   `plans/RELEASE_1.3.0.md` and those nine files. If the Presto or the gamepad has been tried by then, change the
-   notes: they say neither has.
-8. Check the badge's app store offers 1.3.0.
+6. With Brian's OK: the GitHub release on the tag, with the notes and all the files.
+7. Check the badge's app store offers it.
 
 ## Job 2: first runs on real hardware
 - **Presto** (Brian didn't have it to hand on 2026-12-22): firmware v2.0.0 and a pad on the Qw/ST connector.
