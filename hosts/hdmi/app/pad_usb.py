@@ -1,0 +1,145 @@
+"""A wired gamepad in the badge's second USB socket (J8), for the cockpit: pads that speak the
+Xbox 360 protocol (firmware with usbhost and its gamepad driver). What each control does is
+pad_core.py's, the Pi's. While this is on, the badge is not a USB device: no REPL on J7."""
+import json
+import struct
+import time
+
+try:
+    import usbhost
+except ImportError:         # firmware without it: no pad
+    usbhost = None
+
+from . import controls_pi, pad_core
+
+TRY_MS = 2500               # no pad after this long: its power goes off and on again...
+TRIES = 2                   # ... this many times
+OFF_MS = 400                # how long the power stays off
+PAD = 3                     # usbhost.hid_devices()'s kind
+_BITS = ("dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "rightstick",
+         "leftshoulder", "rightshoulder", "guide", None, "a", "b", "x", "y")
+
+
+# A pad labelled as Nintendo's (A right, B bottom, X top, Y left) still sends Xbox's names by
+# place, and nothing it says tells the two apart. pad.json in the app's folder, {"labels":
+# "nintendo"}, makes each button do what is printed on it, as the hints on the screen say.
+_NINTENDO = {"a": "b", "b": "a", "x": "y", "y": "x"}
+
+
+def _names():
+    try:
+        with open(__file__.rsplit("/", 1)[0] + "/pad.json") as f:
+            if json.load(f).get("labels") == "nintendo":
+                return tuple([_NINTENDO.get(b, b) for b in _BITS])
+    except (OSError, ValueError, NameError, AttributeError):
+        pass
+    return _BITS
+
+
+def host_on():
+    """Turn the USB host on, and J8's 5 V off and on around it. The pad here stops answering
+    once a host has gone, until its power goes; and it looks for a host only in the first
+    second after it gets power, so the host comes first. (Measured 2026-12-25: found 5 times in 5
+    this way, never when it had waited 1 s.) It connects, drops and connects as it starts up:
+    firmware without the fix in ESP-IDF's hub driver can restart the badge at that.
+    Only if the 5 V is on already: the badge's firmware does that when a device is plugged in."""
+    try:
+        import power
+        from machine import I2C
+        on = I2C(7).readfrom_mem(0x5A, 2, 1)[0] & 0x10      # the switch's pin, on the port expander
+    except (ImportError, OSError):      # (a computer's tests; a chip that doesn't answer)
+        on = 0
+    if on:
+        power.Enable5V(False)
+        time.sleep_ms(OFF_MS)
+    try:
+        usbhost.start()
+        if on:
+            time.sleep_ms(200)
+    finally:
+        if on:
+            power.Enable5V(True)
+
+
+class UsbPads:
+    def __init__(self, app):
+        self.feed = controls_pi.Feed()
+        self.pads = pad_core.Pads(self.feed, app)
+        self.names = _names()
+        self.ours = False       # we turned the USB host on
+        self.seen = -1
+        self.tries = 0
+        self.waited = 0         # ms without a pad
+        self.last = {}          # a pad's id -> its last report
+
+    def start(self):
+        if usbhost is None or self.ours:
+            return
+        self.tries = TRIES
+        self.waited = 0
+        if not usbhost.active():
+            host_on()
+            self.ours = True
+        self.seen = -1
+
+    def stop(self):
+        for pid in list(self.last):
+            self._gone(pid)
+        if self.ours:
+            self.ours = False
+            usbhost.stop()
+
+    def _gone(self, pid):
+        self.last.pop(pid, None)
+        self.pads.remove(pid)
+
+    def poll(self, ms):
+        """Once a frame, before the game's update."""
+        if usbhost is None or not usbhost.active():
+            return
+        if usbhost.hid_changes() != self.seen:
+            self.seen = usbhost.hid_changes()
+            now = {d[0]: d for d in usbhost.hid_devices() if d[1] == PAD}
+            for pid in list(self.last):
+                if pid not in now:
+                    self._gone(pid)
+            for pid, d in now.items():
+                if pid not in self.last:
+                    self.last[pid] = b""
+                    self.pads.add(pid, "%04x:%04x" % (d[2], d[3]))
+        if self.last:
+            self.waited = 0
+        elif self.ours and self.tries:
+            self.waited += ms
+            if self.waited > TRY_MS:
+                self.waited = 0
+                self.tries -= 1
+                if not usbhost.connected() and not usbhost.hid_devices():
+                    usbhost.stop()
+                    host_on()
+        for _ in range(40):             # (a pad can send 250 a second)
+            got = usbhost.hid_read()
+            if got is None:
+                break
+            pid, r = got
+            if pid in self.last and r != self.last[pid] and len(r) >= 14:
+                self._report(pid, r, self.last[pid])
+                self.last[pid] = r
+        self.pads.tick(ms / 1000)
+
+    def _report(self, pid, r, old):
+        pads = self.pads
+        if r[4:14] != old[4:14]:
+            lt, rt, lx, ly, rx, ry = struct.unpack("<BBhhhh", r[4:14])
+            pads.axis(pid, "lefttrigger", lt / 255)
+            pads.axis(pid, "righttrigger", rt / 255)
+            pads.axis(pid, "leftx", max(-1.0, lx / 32767))
+            pads.axis(pid, "lefty", max(-1.0, -ly / 32767))      # the pad's up is positive
+            pads.axis(pid, "rightx", max(-1.0, rx / 32767))
+            pads.axis(pid, "righty", max(-1.0, -ry / 32767))
+        now = r[2] | r[3] << 8
+        changed = now ^ (old[2] | old[3] << 8 if old else 0)
+        if changed:
+            for i in range(16):
+                if changed >> i & 1 and self.names[i]:
+                    pads.button(pid, self.names[i], bool(now >> i & 1))
