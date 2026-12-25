@@ -143,6 +143,25 @@ if a.galaxy is not None:
         assert len(heights) == 1, ("a menu line is cut", n, heights)
     a._fitems_top = top
     a.paused = False
+# your laser is on the monitor, each time it fires, in its own colour (Brian: it wasn't)
+r.pad.press("fire", ("k_SPACE",))
+for career in (False, True):
+    for laser in ("pulse", "beam", "military", "mining"):
+        a._start_flight(career)
+        a.mode = "flight"
+        r.frames(3)
+        a.game.set_laser(laser)
+        want = [int(v * 255) for v in shots.ck.LASER_COLOURS[laser]]
+        on = 0
+        for i in range(40):
+            a.game.shield = 1.0
+            r.frame(33)
+            if a.game.beam > 0 and not a.game.over:
+                on += 1
+                got = [r.m.screen.pixel(x, 280) for x in range(255, 266)]
+                assert [p for p in got if max(abs(u - v) for u, v in zip(p, want)) < 24], (career, laser, i, got)
+        assert on > 5, (career, laser, on)
+r.pad.release("fire")
 if len(sys.argv) > 1:
     sheet = pygame.Surface((480 * 4, 480 * ((len(pages) + 3) // 4)))
     for i, s in enumerate(pages):
