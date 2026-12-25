@@ -21,7 +21,7 @@ import build_mpy        # noqa: E402
 
 OUT = os.path.join(REPO, "build", "hdmi")
 APP = "ace_hdmi"
-FILES = ("__init__.py", "app.py", "badge_page.py", "globe.py", "layout_hdmi.py", "metadata.json",
+FILES = ("__init__.py", "app.py", "badge_page.py", "globe.py", "hints.py", "layout_hdmi.py", "metadata.json",
          "monitor.py", "pad_usb.py", "platform_hdmi.py", "wire.py")
 SHARED = ("controls_pi.py", "dash_pi.py", "pad_core.py")        # from hosts/pi
 

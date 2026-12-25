@@ -18,7 +18,7 @@ commander = shots.importlib.import_module(shots.PKG + ".commander")
 r = shots.Run()
 r.frames(2)
 a = r.app
-app = types.SimpleNamespace(said="ace", done=0.5, real=None, pads=types.SimpleNamespace(last={1: b""}),
+app = types.SimpleNamespace(said="ace", done=0.5, real=None, pads=types.SimpleNamespace(last={1: b""}, lost=lambda: False),
                             badge_view=False)
 pages = []
 
@@ -42,7 +42,10 @@ look("load")
 app.said, app.real = None, a
 look("guide")
 app.pads.last = {}
-assert look("guide")[1] is False
+assert look("guide")[1] == ""
+app.pads.lost = lambda: True
+assert look("guide")[1] == "lost"
+app.pads.lost = lambda: False
 app.pads.last = {1: b""}
 a._start_flight(False)
 a.mode = "flight"

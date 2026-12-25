@@ -19,6 +19,7 @@ GUIDE = (("L STICK", "speed, yaw"), ("R STICK", "steer"), ("RT", "fire"), ("LT",
          ("RB", "energy bomb"), ("A", "jump drive"), ("B", "dock computer"), ("X", "hyperspace"),
          ("Y", "screens"), ("D-PAD", "views"), ("START", "pause"))
 
+LOST = "GAMEPAD LOST"
 # the badge's own controls, without a pad
 BADGE_GUIDE = (("JOYSTICK", "steer, choose"), ("C", "fire, select"), ("D", "missile"), ("B", "energy bomb"),
                ("F", "faster"), ("E", "slower"), ("A", "pause menu"))
@@ -29,13 +30,14 @@ def _ly(d):
 
 
 def page(app, legal_name, hold_used):
-    """app: the AceCockpit. What to show: ("load", done), ("guide", pad?) or
-    ("status", pad?, title, condition, rows); in flight also ("view", pad?, which view, condition,
-    a line: the target and how far, or the fuel)."""
+    """app: the AceCockpit. What to show: ("load", done), ("guide", pad) or
+    ("status", pad, title, condition, rows); in flight also ("view", pad, which view, condition,
+    a line: the target and how far, or the fuel). pad: "pad", "" for none, or "lost" for one that has
+    just gone."""
     if app.said is not None or app.real is None:
         return ("load", app.done)
     a = app.real
-    pad = app.pads is not None and bool(app.pads.last)
+    pad = "" if app.pads is None else "pad" if app.pads.last else "lost" if app.pads.lost() else ""
     g, c = a.game, a.cmdr
     flying = a.mode == "flight" and not a.paused and g is not None and not g.over
     see = app.badge_view and (
@@ -115,10 +117,10 @@ def view(ctx, p, ck, config, g):
     ctx.rectangle(111, -30, 7, 60).fill()
     if p[2] == 0:               # (the game writes REAR VIEW itself)
         _text(ctx, "FRONT VIEW", 0, -84, 11, GREY, ctx.CENTER)
-    if p[1]:
-        _text(ctx, p[4], 0, 82, 14, CYAN, ctx.CENTER)
+    if p[1] == "lost":
+        _text(ctx, LOST, 0, 82, 14, RED, ctx.CENTER)
     else:
-        _text(ctx, "NO GAMEPAD", 0, 82, 14, RED, ctx.CENTER)
+        _text(ctx, p[4], 0, 82, 14, CYAN, ctx.CENTER)
 
 
 def draw(ctx, p):
@@ -138,15 +140,16 @@ def draw(ctx, p):
         _text(ctx, "HDMI enabled", 0, 56, 15, GREY, C)
         return
     if kind == "guide":
-        _text(ctx, "GAMEPAD" if p[1] else "NO GAMEPAD", 0, -88, 14, YELLOW if p[1] else RED, C)
+        pad = p[1] == "pad"
+        lost = p[1] == "lost"
+        _text(ctx, "GAMEPAD" if pad else LOST if lost else "CONTROLS", 0, -88, 14, RED if lost else YELLOW, C)
         y = -67
-        for name, does in GUIDE if p[1] else BADGE_GUIDE:
+        for name, does in GUIDE if pad else BADGE_GUIDE:
             _text(ctx, name, -14, y, 14, WHITE, R)
             _text(ctx, does, -4, y, 14, CYAN, L)
             y += 14.5
-        if not p[1]:
-            _text(ctx, "or plug one in", 0, 54, 12, GREY, C)
-            _text(ctx, "Title screen: F quits", 0, 78, 14, YELLOW, C)
+        if not pad:
+            _text(ctx, "Title screen: F quits", 0, 66, 14, YELLOW, C)
         return
     _text(ctx, p[2], 0, -84, 20, WHITE, C)
     _text(ctx, WORDS.get(p[3], p[3]), 0, -59, 20, rgb, C)
@@ -155,5 +158,5 @@ def draw(ctx, p):
         _text(ctx, name, -32, y, 13, GREY, R)
         _text(ctx, value, -24, y, 16, colour, L)
         y += 18
-    if not p[1]:
-        _text(ctx, "NO GAMEPAD", 0, 92, 13, RED, C)
+    if p[1] == "lost":
+        _text(ctx, LOST, 0, 92, 13, RED, C)

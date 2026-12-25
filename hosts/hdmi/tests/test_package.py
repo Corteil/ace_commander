@@ -220,6 +220,48 @@ a, mod = run(pictures=300, each=to_quit)
 assert a.leaving and steps[0] > 2, "the joystick reaches QUIT, C picks it"
 
 
+# the hints: the badge's letters, or a gamepad's names (and as the Pi names them)
+import re
+sys.path[:0] = [os.path.join(REPO, "hosts", "pi"), os.path.join(REPO, "hosts", "hdmi", "app")]
+import ctx_pygame
+import hints
+import pad_core
+for f in ("ace", "docked", "screens", "chart", "title", "briefing", "optmenu", "cockpit"):
+    for s in re.findall(r'"([^"\n]*:[^"\n]*)"', open(os.path.join(REPO, f + ".py")).read()):
+        for names in (pad_core.BADGE_LABELS, pad_core.SCREEN_LABELS):
+            assert hints.relabel(s, names) == ctx_pygame.relabel(s, names), s
+assert hints.relabel("C, D or F: back   ABC: x  C", pad_core.BADGE_LABELS) == "A, X or B: back   ABC: x  C"
+
+
+def said(pad, lost=False):
+    """What the title screen writes on the monitor."""
+    words = []
+
+    def each(a, n):
+        if pad:
+            a.pads.last = {1: b""}
+        a.pads.lost = lambda: lost
+        if n == 30:
+            real = a.monitor.ctx
+            import apps.ace_hdmi.monitor as m
+            old = m.Ctx.text
+            m.Ctx.text = lambda self, s: (words.append(s), old(self, s))[1]
+            del real.text           # (the app's wrapping, made again round the one that listens)
+            a.hints.wrap(real, a._labels)
+        if n == 40:
+            raise KeyboardInterrupt
+    run(pictures=60, each=each)
+    return set(words)
+
+
+w = said(False)
+assert "< > choose   C: select   F: quit" in w and "GAMEPAD LOST" not in w, w
+w = said(True)
+assert "< > choose   A: select" in w and not [s for s in w if "C:" in s or "F:" in s], w
+assert "GAMEPAD LOST" in said(False, lost=True)
+print("hints: the badge's letters or the gamepad's, as on the Pi; a lost gamepad is said: ok")
+
+
 def padded(a, n):
     a.pads.last = {1: b""}      # a gamepad: a stray B is the badge's F
     if n == 24:

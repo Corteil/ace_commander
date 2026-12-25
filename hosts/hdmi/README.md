@@ -50,6 +50,9 @@ If your pad's letters are laid out as Nintendo's (A on the right), put a file `p
 
     {"labels": "nintendo"}
 
+The hints on the monitor name the gamepad's buttons while one is connected, and the badge's own when not. If
+a gamepad drops out, GAMEPAD LOST shows until it is back, for ten seconds at most.
+
 The pause menu has a line BADGE: VIEW / STATUS for what the badge's screen shows in flight.
 
 ## Good to know

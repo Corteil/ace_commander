@@ -112,6 +112,7 @@ class AceCockpit(app.App):
         self.rate = None
         self.pads = None        # the gamepad (pad_usb.UsbPads)
         self.game_module = None     # ace.py
+        self.hints = None
 
     # ---- the two copies of the game --------------------------------------------
     def _enter(self):
@@ -157,6 +158,7 @@ class AceCockpit(app.App):
         self.rate = platform_hdmi.Rate()
         pad_usb = __import__(here + ".pad_usb", None, None, ["x"])
         self.pads = pad_usb.UsbPads(lambda: self.real)
+        self.hints = __import__(here + ".hints", None, None, ["x"])
         self.badge_page = __import__(here + ".badge_page", None, None, ["x"])
         for name in STEPS:
             self.said = name
@@ -200,8 +202,14 @@ class AceCockpit(app.App):
         self.port = self.monitor.port
         self.monitor.split(layout.SPLIT)
         self._canvas()
+        if self.hints is not None:
+            self.hints.wrap(self.monitor.ctx, self._labels)
         if self.pads is not None:       # (the first time: once the game has loaded)
             self.pads.start()
+
+    def _labels(self):
+        """The gamepad's names for the badge's buttons, or None without one."""
+        return self.pads.pads.labels() if self.pads.last else None
 
     def _close(self):
         if self.pads is not None:
@@ -240,6 +248,7 @@ class AceCockpit(app.App):
             self.game_module = self._import("ace")
             self.real = self.game_module.AceCommander(self)
             self._menu_line(self.real)
+            self.hints.wrap(self.monitor.ctx, self._labels)
             self.pads.start()
             await self.real.run(render_update)
         except Exception as e:
@@ -263,6 +272,8 @@ class AceCockpit(app.App):
             self.colours(self.monitor, self.real)
         c = self._canvas()
         self.real.draw(c)
+        if self.pads.lost():
+            self.hints.notice(c, "GAMEPAD LOST")
         d = us()
         if self.monitor is not None:
             self.monitor.show()
