@@ -63,7 +63,10 @@ class AceCockpit(app.App):
         self.real = None
         self.leaving = False
         self.error = None
-        self.said = "STARTING"
+        self.said = "STARTING"  # loading
+        self.done = 0           # how much of it, 0 to 1
+        self.page = None        # what the badge's own screen shows (badge_page.page)
+        self.badge_page = None
         self.ours = {}          # our copy of the game's modules, while it isn't in use
         self.theirs = {}        # the badge game's
         self.inside = False
@@ -97,10 +100,15 @@ class AceCockpit(app.App):
         self.rate = platform_hdmi.Rate()
         pad_usb = __import__(here + ".pad_usb", None, None, ["x"])
         self.pads = pad_usb.UsbPads(lambda: self.real)
-        self.lcd_every = platform_hdmi.LCD_EVERY
+        self.badge_page = __import__(here + ".badge_page", None, None, ["x"])
         for name in STEPS:
             self.said = name
             self._loading(STEPS.index(name))
+            done = STEPS.index(name) * 4 // len(STEPS) / 4
+            if done != self.done or self.page is None:      # (in quarters: each picture takes a while)
+                self.done = done
+                self.page = ("load", done)
+                await render_update()
             try:
                 m = self._import(name)
             except ImportError:
@@ -121,6 +129,8 @@ class AceCockpit(app.App):
             gc.collect()
             await asyncio.sleep(0)
         self.said = None
+        self.legal_name = self._import("game").legal_name
+        self.hold_used = self._import("market").hold_used
 
     def _open(self):
         monitor = __import__(__name__.rsplit(".", 1)[0] + ".monitor", None, None, ["x"])
@@ -190,7 +200,8 @@ class AceCockpit(app.App):
     async def frames(self, game, render_update):
         from system.scheduler import scheduler
         self.real = game
-        last = lcd = time.ticks_ms()
+        last = lcd = drawn = time.ticks_ms()
+        self.page = None
         await render_update()
         while True:
             if self.leaving or not scheduler.app_is_foregrounded(self):
@@ -210,9 +221,13 @@ class AceCockpit(app.App):
             now = time.ticks_ms()
             self.frame(min(250, time.ticks_diff(now, last)))
             last = now
-            if time.ticks_diff(now, lcd) > self.lcd_every:
+            if time.ticks_diff(now, lcd) > 1000:    # the badge's own screen, if it has changed
                 lcd = now
-                scheduler.render_needed.set()
+                page = self.badge_page.page(self, self.legal_name, self.hold_used)
+                if page != self.page or time.ticks_diff(now, drawn) > 15000:   # (or something drew over it)
+                    self.page = page
+                    drawn = now
+                    scheduler.render_needed.set()
             # no more pictures than the monitor shows; the badge's other tasks get the time
             await asyncio.sleep_ms(max(0, 17 - time.ticks_diff(time.ticks_ms(), now)))
 
@@ -228,6 +243,10 @@ class AceCockpit(app.App):
 
     def draw(self, ctx):
         ctx.save()
+        if self.error is None and self.page is not None:
+            self.badge_page.draw(ctx, self.page)
+            ctx.restore()
+            return
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
         ctx.text_align = ctx.CENTER
         ctx.font_size = 22

@@ -1,0 +1,93 @@
+"""The badge's own screen while the game is on the monitor: what the cockpit has no room for
+(where to, fuel, cash, cargo...) in flight and docked, and what the gamepad's buttons do
+everywhere else: on the title, and on the pause menu.
+
+page(app) says what to show, as a tuple. A picture costs the game about 25 ms or more, so app.py
+draws one only when that has changed."""
+import math
+
+GREEN, YELLOW, RED = (0.3, 1, 0.4), (1, 0.85, 0.2), (1, 0.25, 0.2)
+CYAN, GREY, WHITE = (0.3, 0.9, 1), (0.6, 0.6, 0.65), (1, 1, 1)
+RING = {"GREEN": GREEN, "YELLOW": YELLOW, "RED": RED, "DOCKED": CYAN}
+
+# pad_core.FLIGHT_MAP, in words
+GUIDE = (("L STICK", "speed, yaw"), ("R STICK", "steer"), ("RT", "fire"), ("LT", "missile"),
+         ("RB", "energy bomb"), ("A", "jump drive"), ("B", "dock computer"), ("X", "hyperspace"),
+         ("Y", "screens"), ("D-PAD", "views"), ("START", "pause"))
+
+
+def _ly(d):
+    return "%d.%d LY" % (d // 10, d % 10)
+
+
+def page(app, legal_name, hold_used):
+    """app: the AceCockpit. What to show: ("load", done), ("guide", pad?) or
+    ("status", pad?, title, condition, rows)."""
+    if app.said is not None or app.real is None:
+        return ("load", app.done)
+    a = app.real
+    pad = app.pads is not None and bool(app.pads.last)
+    g, c = a.game, a.cmdr
+    flying = a.mode == "flight" and not a.paused and g is not None and not g.over
+    if flying and not a.career:
+        return ("status", pad, "PRACTICE", g.condition(),
+                (("KILLS", str(g.kills), YELLOW), ("SCORE", str(g.score), CYAN), ("WAVE", str(g.wave), CYAN)))
+    if not (flying or a.mode == "docked") or c is None or a.galaxy is None or c.system is None:
+        return ("guide", pad)
+    gal = a.galaxy
+    here = "WITCHSPACE" if flying and a.witch is not None else gal.system(c.system).name.upper()
+    cond = g.condition() if flying else "DOCKED"
+    if a.target is None:
+        to = (("TO", "no target", GREY),)
+    else:
+        dist = gal.distance(c.system, a.target)
+        far = CYAN if 0 < dist <= c.fuel else RED
+        to = (("TO", gal.system(a.target).name, far), ("AWAY", _ly(dist), far))
+    legal = legal_name(g.legal if flying else c.legal)
+    return ("status", pad, here, cond, to + (
+        ("FUEL", _ly(c.fuel), RED if c.fuel < 10 else CYAN), ("CASH", c.cash_text(), CYAN),
+        ("CARGO", "%d of %d t" % (hold_used(c.cargo), c.hold), CYAN),
+        ("LEGAL", legal, GREEN if legal == "CLEAN" else RED), ("RATING", c.rank(), YELLOW)))
+
+
+def _text(ctx, s, x, y, size, rgb, align):
+    ctx.font_size = size
+    ctx.text_align = align
+    ctx.rgb(*rgb).move_to(x, y).text(s)
+
+
+def draw(ctx, p):
+    ctx.text_baseline = ctx.MIDDLE
+    ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+    C, L, R = ctx.CENTER, ctx.LEFT, ctx.RIGHT
+    kind = p[0]
+    rgb = RING[p[3]] if kind == "status" else YELLOW
+    ctx.line_width = 5
+    ctx.begin_path()
+    ctx.rgb(*rgb).arc(0, 0, 116, 0, 2 * math.pi, 0).stroke()
+    if kind == "load":
+        _text(ctx, "ACE", 0, -44, 40, YELLOW, C)
+        _text(ctx, "COMMANDER", 0, -10, 24, YELLOW, C)
+        ctx.rgb(0.15, 0.3, 0.18).rectangle(-70, 24, 140, 8).fill()
+        ctx.rgb(*GREEN).rectangle(-70, 24, 140 * p[1], 8).fill()
+        _text(ctx, "on the big screen", 0, 56, 15, GREY, C)
+        return
+    if kind == "guide":
+        _text(ctx, "GAMEPAD" if p[1] else "NO GAMEPAD", 0, -88, 14, YELLOW if p[1] else RED, C)
+        y = -67
+        for name, does in GUIDE:
+            _text(ctx, name, -14, y, 14, WHITE, R)
+            _text(ctx, does, -4, y, 14, CYAN, L)
+            y += 14.5
+        if not p[1]:
+            _text(ctx, "plug it in", 0, 95, 12, RED, C)
+        return
+    _text(ctx, p[2], 0, -84, 20, WHITE, C)
+    _text(ctx, p[3], 0, -59, 20, rgb, C)
+    y = -34
+    for name, value, colour in p[4]:
+        _text(ctx, name, -32, y, 13, GREY, R)
+        _text(ctx, value, -24, y, 16, colour, L)
+        y += 18
+    if not p[1]:
+        _text(ctx, "NO GAMEPAD", 0, 92, 13, RED, C)
