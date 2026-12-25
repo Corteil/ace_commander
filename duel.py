@@ -724,6 +724,7 @@ class Duel:
         self.hslot = 0          # the host's slot in a game: always 0
         self.served = False     # a server's game (we are its server or a guest): its slot 0 has no ship
         self.count_t = 0.0      # the countdown before a match (COUNTDOWN), while > 0
+        self.opening = ""       # what the match opens with ("RED TEAM"), shown over the countdown
         self.held = False       # our ship held (frozen()): harmless meanwhile (_hold)
         self.god_was = False
         self.teams = [0, 1, 0, 1, 0]    # in a game: each slot's team (MAX_SLOTS)
@@ -2683,10 +2684,12 @@ class Duel:
         self.match = match
         self.death_no, self.claim_no = keep
         self._respawn(g, keep_npcs=False)
-        g.say(self._round_say(), 2.0)       # (every mode: ROUND, Brian, build 190)
+        self.opening = self._round_say()    # (every mode: ROUND, Brian, build 190)
         self.count_t = COUNTDOWN    # each match starts with the countdown
         if self.count_t > 0:
             g.speed = 0.0
+        else:
+            g.say(self.opening, 2.0)
 
     # ---- flying ----------------------------------------------------------------------
 
@@ -2752,18 +2755,23 @@ class Duel:
         self._respawn(g, keep_npcs=False)
         if self.count_t > 0:
             g.speed = 0.0           # held for the countdown
+        # (kept, not said: the countdown's numbers took the message's place at once, so none
+        # of these was ever seen; Brian, 2026-12-25, FIRST TO 5)
+        self.opening = ""
         o = self.other
         if self.mode == DUEL:
             if o is not None and not self.deaths and not self.kills:
-                g.say("VS " + o.name, 2.0)
+                self.opening = "VS " + o.name
         elif TEAMED[self.mode]:
             t = self.team_of(self.slot)
             thing = "STATION" if STATIONED[self.mode] else "CONVOY"
             what = ("DEFEND THE " if t == 0 else "RAID THE ") + thing if RAIDED[self.mode] else (
                 TEAM_NAMES[t] + " TEAM")
-            g.say(what, 2.5)
+            self.opening = what
         else:
-            g.say(MODE_NAMES[self.mode] + (": FIRST TO %d" % self.win_kills() if self.mode == FFA else ""), 2.0)
+            self.opening = MODE_NAMES[self.mode] + (": FIRST TO %d" % self.win_kills() if self.mode == FFA else "")
+        if self.count_t <= 0 and self.opening:
+            g.say(self.opening, 2.5)    # (no countdown: said as ever)
 
     def _respawn(self, g, keep_npcs=True, launch=False):
         """You at your start (after being destroyed, or a new match); the arena's rings,
@@ -3149,7 +3157,8 @@ class Duel:
         rectangle digits, no text, which costs ~4-12 ms a call on the badge): a tuple of
         (kind, x, dy, a, b, rgb), dy below the line's top. kind "bar": a bar a wide, b full
         (0-1); "num": the number a, aligned by b (-1 left, 0 centre, 1 right); "clock": a
-        seconds as m:ss from x; "pips": b marks, the first a lit. Made with hud()."""
+        seconds as m:ss from x; "pips": b marks, the first a lit;
+        "of": /b, right after the number a that starts at x. Made with hud()."""
         self.hud()
         return self.rows
 
@@ -3175,9 +3184,12 @@ class Duel:
         """The fights' score rows, or None for a guarded mode."""
         m = self.mode
         if m == FFA or m == DUEL:   # your kills, a bar, the best
-            return (("num", -8, 0, self.scores[self.slot], 1, self._rgb(self.slot)),
+            rows = (("num", -8, 0, self.scores[self.slot], 1, self._rgb(self.slot)),
                     ("bar", -1, 2, 2, 1.0, ck.GREY),
                     ("num", 8, 0, max(self.scores), -1, ck.GREY))
+            if m == FFA:            # of how many: 3/5 (Brian, build 281)
+                rows += (("of", 8, 0, max(self.scores), self.win_kills(), ck.GREY),)
+            return rows
         if m == TEAMS or m == CTF:
             return (("num", -30, 0, self.team[0], 0, TEAM_RGB[0]),
                     ("num", 30, 0, self.team[1], 0, TEAM_RGB[1]))
