@@ -11,6 +11,8 @@ import math
 GREEN, YELLOW, RED = (0.3, 1, 0.4), (1, 0.85, 0.2), (1, 0.25, 0.2)
 CYAN, GREY, WHITE = (0.3, 0.9, 1), (0.6, 0.6, 0.65), (1, 1, 1)
 RING = {"GREEN": GREEN, "YELLOW": YELLOW, "RED": RED, "DOCKED": CYAN}
+# Game.condition() in words (Brian asked what GREEN meant). RED: a hostile ship or a missile near, or shields low
+WORDS = {"GREEN": "ALL CLEAR", "YELLOW": "SHIPS NEAR", "RED": "DANGER"}
 
 # pad_core.FLIGHT_MAP, in words
 GUIDE = (("L STICK", "speed, yaw"), ("R STICK", "steer"), ("RT", "fire"), ("LT", "missile"),
@@ -142,7 +144,7 @@ def draw(ctx, p):
             _text(ctx, "plug it in", 0, 95, 12, RED, C)
         return
     _text(ctx, p[2], 0, -84, 20, WHITE, C)
-    _text(ctx, p[3], 0, -59, 20, rgb, C)
+    _text(ctx, WORDS.get(p[3], p[3]), 0, -59, 20, rgb, C)
     y = -34
     for name, value, colour in p[4]:
         _text(ctx, name, -32, y, 13, GREY, R)
