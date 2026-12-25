@@ -19,9 +19,14 @@ def make(pt, cockpit_app):
             cockpit_app.leaving = True
             pt.Platform.minimise(self)
 
+    def controls_in(owner, controls):
+        """The badge's buttons and keyboard, and the gamepad."""
+        cockpit_app.pads.feed.attach(controls)
+        return pt.Input(owner, controls)
+
     class Module:
         App = pt.App
-        Input = pt.Input
+        Input = staticmethod(controls_in)
         owner_name = staticmethod(pt.owner_name)
     Module.Platform = Platform
     return Module

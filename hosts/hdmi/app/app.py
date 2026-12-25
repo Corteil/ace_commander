@@ -36,6 +36,7 @@ class AceCockpit(app.App):
         self.theirs = {}        # the badge game's
         self.inside = False
         self.rate = None
+        self.pads = None        # the gamepad (pad_usb.UsbPads)
 
     # ---- the two copies of the game --------------------------------------------
     def _enter(self):
@@ -60,6 +61,8 @@ class AceCockpit(app.App):
         layout_hdmi = __import__(here + ".layout_hdmi", None, None, ["x"])
         dash = __import__(here + ".dash_pi", None, None, ["x"])
         self.rate = platform_hdmi.Rate()
+        pad_usb = __import__(here + ".pad_usb", None, None, ["x"])
+        self.pads = pad_usb.UsbPads(lambda: self.real)
         self.lcd_every = platform_hdmi.LCD_EVERY
         for name in STEPS:
             self.said = name
@@ -89,8 +92,12 @@ class AceCockpit(app.App):
         self.port = self.monitor.port
         self.monitor.split(layout.SPLIT)
         self._canvas()
+        if self.pads is not None:       # (the first time: once the game has loaded)
+            self.pads.start()
 
     def _close(self):
+        if self.pads is not None:
+            self.pads.stop()
         m, self.monitor = self.monitor, None
         if m is not None:
             m.close()
@@ -116,6 +123,7 @@ class AceCockpit(app.App):
             self._open()
             await self._load(render_update)
             self.real = self._import("ace").AceCommander(self)
+            self.pads.start()
             await self.real.run(render_update)
         except Exception as e:
             sys.print_exception(e)
@@ -130,6 +138,7 @@ class AceCockpit(app.App):
         """One frame: the game's update, its drawing, and the picture sent."""
         us = time.ticks_us
         a = us()
+        self.pads.poll(ms)
         self.real.update(ms)
         b = us()
         c = self._canvas()

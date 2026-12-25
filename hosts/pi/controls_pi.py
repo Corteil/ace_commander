@@ -49,7 +49,7 @@ def _keyboard(k):
         names.append("k_view%d" % (int(k) - 1))     # the views: Elite's f0-f3
     if k in _SPEED:
         names.append(_SPEED[k])
-    ch = " " if k == "SPACE" else (k if len(k) == 1 and k.isalnum() else None)
+    ch = " " if k == "SPACE" else (k if len(k) == 1 and (k.isalpha() or k.isdigit()) else None)
     badge = (k, _DIRECTION[k]) if k in _DIRECTION else _AS_BADGE.get(k)
     return Key(k, "Keyboard", names, ch, badge)
 

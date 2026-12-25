@@ -1,0 +1,82 @@
+"""pad_usb.py with a stand-in for the firmware's usbhost: reports in, the game's controls out."""
+import importlib.util
+import os
+import struct
+import sys
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+host = types.ModuleType("usbhost")
+host.on, host.queue, host.devs, host.n = False, [], [], 0
+host.active = lambda: host.on
+host.start = lambda: setattr(host, "on", True)
+host.stop = lambda: setattr(host, "on", False)
+host.hid_changes = lambda: host.n
+host.hid_devices = lambda: host.devs
+host.hid_read = lambda: host.queue.pop(0) if host.queue else None
+sys.modules["usbhost"] = host
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(REPO, path))
+    m = sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+pkg = sys.modules["cockpit"] = types.ModuleType("cockpit")
+pkg.__path__ = []
+pkg.controls_pi = load("cockpit.controls_pi", "hosts/pi/controls_pi.py")
+pkg.pad_core = load("cockpit.pad_core", "hosts/pi/pad_core.py")
+pad_usb = load("cockpit.pad_usb", "hosts/hdmi/app/pad_usb.py")
+Controls = load("controls", "controls.py").Controls
+
+
+def report(buttons=0, lt=0, rt=0, lx=0, ly=0, rx=0, ry=0):
+    return struct.pack("<BBHBBhhhh", 0, 20, buttons, lt, rt, lx, ly, rx, ry) + bytes(6)
+
+
+class Game:
+    over = False
+    ejected = False
+    autodock = False
+
+
+class Ace:
+    mode, paused, fsub, analog, game = "menu", False, None, None, Game()
+
+
+ace, controls = Ace(), Controls()
+p = pad_usb.UsbPads(lambda: ace)
+p.feed.attach(controls)
+p.start()
+assert host.on and p.ours
+p.poll(20)
+host.devs, host.n = [(1, 1, 5, 6, b""), (7, 3, 0x45e, 0x28e, b"")], 1
+host.queue = [(1, bytes(8)), (7, report(1 << 12))]
+p.poll(20)
+assert controls.hit("confirm") and controls.held("C") and ace.analog is None
+# a press and its release between two frames still count
+controls.end_frame()
+host.queue = [(7, report()), (7, report(1 << 13)), (7, report())]
+p.poll(20)
+assert controls.hit("cancel") and not controls.held("cancel") and not controls.held("C")
+# off the flight the left stick is the joystick: up is up
+host.queue = [(7, report(ly=32767))]
+p.poll(20)
+assert controls.held("j_up") and not controls.held("j_down")
+# flying: analogue, up on the right stick is a negative pitch, triggers fire
+ace.mode = "flight"
+host.queue = [(7, report(rt=255, ly=32767, rx=32767, ry=32767, lx=-32768))]
+p.poll(20)
+a = ace.analog
+assert (a.roll, a.pitch, a.yaw, a.speed) == (1, -1, -1, 1), (a.roll, a.pitch, a.yaw, a.speed)
+assert controls.held("k_SPACE") and not controls.held("j_up")
+# unplugged with the trigger held: it lets go
+host.devs, host.n = [], 2
+p.poll(20)
+assert not controls.held("k_SPACE") and ace.analog is None and not p.last
+p.stop()
+assert not host.on
+print("pad_usb.py: all passed")
