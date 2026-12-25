@@ -3,6 +3,7 @@ import importlib.util
 import os
 import struct
 import sys
+import tempfile
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,4 +80,23 @@ p.poll(20)
 assert not controls.held("k_SPACE") and ace.analog is None and not p.last
 p.stop()
 assert not host.on
+# a pad with Nintendo's labels: the right-hand button (Xbox's B) is printed A, and chooses
+assert p.names is pad_usb._BITS
+real_open = open
+pad_usb.open = lambda path: real_open(settings) if path.endswith("/pad.json") else real_open(path)
+settings = os.path.join(tempfile.mkdtemp(), "pad.json")
+with real_open(settings, "w") as f:
+    f.write('{"labels": "nintendo"}')
+ace.mode = "menu"
+controls.clear()
+n = pad_usb.UsbPads(lambda: ace)
+n.feed.attach(controls)
+n.start()
+host.devs, host.n = [(8, 3, 0x45e, 0x28e, b"")], 3
+host.queue = [(8, report(1 << 13))]
+n.poll(20)
+assert controls.held("confirm") and not controls.held("cancel")
+host.queue = [(8, report(1 << 12))]
+n.poll(20)
+assert controls.held("cancel") and not controls.held("confirm")
 print("pad_usb.py: all passed")

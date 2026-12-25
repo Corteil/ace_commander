@@ -1,6 +1,7 @@
 """A wired gamepad in the badge's second USB socket (J8), for the cockpit: pads that speak the
 Xbox 360 protocol (firmware with usbhost and its gamepad driver). What each control does is
 pad_core.py's, the Pi's. While this is on, the badge is not a USB device: no REPL on J7."""
+import json
 import struct
 import time
 
@@ -12,33 +13,59 @@ except ImportError:         # firmware without it: no pad
 from . import controls_pi, pad_core
 
 TRY_MS = 2500               # no pad after this long: its power goes off and on again...
-TRIES = 3                   # ... this many times
+TRIES = 2                   # ... this many times
+OFF_MS = 400                # how long the power stays off
 PAD = 3                     # usbhost.hid_devices()'s kind
 _BITS = ("dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "rightstick",
          "leftshoulder", "rightshoulder", "guide", None, "a", "b", "x", "y")
 
 
-def power_cycle():
-    """J8's 5 V off and on. The pad here often stops answering once the socket has been switched
-    off, until its power goes. Only if the 5 V is on: the firmware does that for a device."""
+# A pad labelled as Nintendo's (A right, B bottom, X top, Y left) still sends Xbox's names by
+# place, and nothing it says tells the two apart. pad.json in the app's folder, {"labels":
+# "nintendo"}, makes each button do what is printed on it, as the hints on the screen say.
+_NINTENDO = {"a": "b", "b": "a", "x": "y", "y": "x"}
+
+
+def _names():
+    try:
+        with open(__file__.rsplit("/", 1)[0] + "/pad.json") as f:
+            if json.load(f).get("labels") == "nintendo":
+                return tuple([_NINTENDO.get(b, b) for b in _BITS])
+    except (OSError, ValueError, NameError, AttributeError):
+        pass
+    return _BITS
+
+
+def host_on():
+    """Turn the USB host on, and J8's 5 V off and on around it. The pad here stops answering
+    once a host has gone, until its power goes; and it looks for a host only in the first
+    second after it gets power, so the host comes first. (Measured 2026-12-25: found 5 times in 5
+    this way, never when it had waited 1 s.) It connects, drops and connects as it starts up:
+    firmware without the fix in ESP-IDF's hub driver can restart the badge at that.
+    Only if the 5 V is on already: the badge's firmware does that when a device is plugged in."""
     try:
         import power
         from machine import I2C
-        if not I2C(7).readfrom_mem(0x5A, 2, 1)[0] & 0x10:   # the switch's pin, on the port expander
-            return False
-        power.Enable5V(False)
-        time.sleep_ms(400)
-        power.Enable5V(True)
-        time.sleep_ms(100)
-        return True
+        on = I2C(7).readfrom_mem(0x5A, 2, 1)[0] & 0x10      # the switch's pin, on the port expander
     except (ImportError, OSError):      # (a computer's tests; a chip that doesn't answer)
-        return False
+        on = 0
+    if on:
+        power.Enable5V(False)
+        time.sleep_ms(OFF_MS)
+    try:
+        usbhost.start()
+        if on:
+            time.sleep_ms(200)
+    finally:
+        if on:
+            power.Enable5V(True)
 
 
 class UsbPads:
     def __init__(self, app):
         self.feed = controls_pi.Feed()
         self.pads = pad_core.Pads(self.feed, app)
+        self.names = _names()
         self.ours = False       # we turned the USB host on
         self.seen = -1
         self.tries = 0
@@ -51,8 +78,7 @@ class UsbPads:
         self.tries = TRIES
         self.waited = 0
         if not usbhost.active():
-            power_cycle()
-            usbhost.start()
+            host_on()
             self.ours = True
         self.seen = -1
 
@@ -89,7 +115,8 @@ class UsbPads:
                 self.waited = 0
                 self.tries -= 1
                 if not usbhost.connected() and not usbhost.hid_devices():
-                    power_cycle()
+                    usbhost.stop()
+                    host_on()
         for _ in range(40):             # (a pad can send 250 a second)
             got = usbhost.hid_read()
             if got is None:
@@ -114,5 +141,5 @@ class UsbPads:
         changed = now ^ (old[2] | old[3] << 8 if old else 0)
         if changed:
             for i in range(16):
-                if changed >> i & 1 and _BITS[i]:
-                    pads.button(pid, _BITS[i], bool(now >> i & 1))
+                if changed >> i & 1 and self.names[i]:
+                    pads.button(pid, self.names[i], bool(now >> i & 1))

@@ -75,6 +75,8 @@ class AceCockpit(app.App):
                 continue
             if name == "config":
                 m.more_hints = True
+                m.title_quit = True         # as on the Pi: QUIT leaves, and a stray B or F doesn't
+                m.title_cancel = False
                 if DATA_DIR:
                     m.data_dir = DATA_DIR
             elif name == "cockpit":
@@ -155,9 +157,14 @@ class AceCockpit(app.App):
         await render_update()
         while True:
             if self.leaving or not scheduler.app_is_foregrounded(self):
-                self.leaving = False
                 self._close()       # the mirror and the badge's game as they were
                 self._leave()
+                # minimise() only asks: until it has happened we still look like the app in front
+                for _ in range(100):
+                    if not self.leaving or not scheduler.app_is_foregrounded(self):
+                        break
+                    await asyncio.sleep(0.02)
+                self.leaving = False
                 while not scheduler.app_is_foregrounded(self):
                     await asyncio.sleep(0.2)
                 self._enter()
