@@ -1,6 +1,10 @@
 # Ace Commander on a monitor: HDMI cockpit and gamepad
 
-Status: **plan, 25 December 2026.** Brian asked for it to be planned, then built and tested overnight.
+Status, 25 December 2026: **stages 1 and 2 are written and build, and the cockpit runs on a computer
+(`hosts/hdmi/tests/shots.py`). Nothing has run on the Pico or the badge yet.** Stage 5 isn't started.
+
+Brian chose a **general monitor mode** that any badge app can use (`monitor.py`, in the HDMI hexpansion's repo;
+Ace has a copy), and asked for a **640 x 480 framebuffer** too: the BLIT command and `Monitor.blit()`.
 
 The badge runs the game. A monitor on the HDMI hexpansion shows the Pi version's full cockpit: a wide 3D view over
 the dashboard. It is flown with a wired gamepad in the badge's second USB-C socket (J8).
