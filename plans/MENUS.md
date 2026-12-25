@@ -25,7 +25,7 @@ Settings are spread over **nine places**. Some can only be reached from one of t
 | DOCKING (MANUAL / ASSISTED / AUTOMATIC) | with a commander | yes | career only | |
 | CONSTRICTOR (2 MIN / ORIGINAL) | with a commander | yes | career only | |
 | LEDS | badge | badge | badge | |
-| SOUND / VOLUME / SOUND PORT | with sound | with sound | with sound | |
+| SOUND / VOLUME / SOUND PORT / TEST SOUND | with sound | with sound | with sound | |
 | NAMES (multiplayer labels) | with a radio | with a radio | with a radio | |
 | TEXT ENTRY (PICKER / BADGE) | badge | badge | badge | |
 | DATA (OWN / ELITE) | with the Elite files | yes | **no** | |
@@ -134,7 +134,8 @@ OPTIONS
 ├─ SOUND & LIGHTS ▸
 │   ├─ SOUND: ON / MUTED                           (sound)
 │   ├─ VOLUME: 1-11                                (sound on)
-│   ├─ SOUND PORT: 1-6                             (badge I2S, sound on)
+│   ├─ SOUND PORT: 1-6                             (badge I2S, sound on; IN USE: another hexpansion's)
+│   ├─ TEST SOUND                                  (plays a tune on that port; changing the port is silent)
 │   └─ LEDS: ON / OFF                              (LED ring, real or drawn)
 ├─ DISPLAY ▸
 │   ├─ LAYOUT: BADGE / ELITE                       (Pi: same as F10)
@@ -200,7 +201,7 @@ OPTIONS
 ├─ GAME ▸       LEVEL · HARDCORE · PRACTICE LEVEL · PRACTICE HARDCORE · DATA (Elite files only)
 ├─ COMMANDER ▸  NAME · DOCKING · CONSTRICTOR · SAVE COMMANDER (Hardcore, docked)
 ├─ CONTROLS ▸   STEER · CONTROLS · TILT SETUP · TEXT ENTRY
-├─ SOUND & LIGHTS ▸  SOUND · VOLUME · SOUND PORT · LEDS
+├─ SOUND & LIGHTS ▸  SOUND · VOLUME · SOUND PORT · TEST SOUND · LEDS
 ├─ DISPLAY ▸    FRAME TIME
 ├─ MULTIPLAYER ▸  PLAYER · NAMES
 └─ DEBUG ▸      (debug.txt or the Easter egg)
