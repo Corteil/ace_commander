@@ -88,7 +88,9 @@ A ship tumbles under the name. Joystick left / right picks, C chooses, F leaves 
     player destroyed that many times is out until the next match: every defender out loses
     the station (in the raid, every raider out holds it).
   - **STATION RAID**: red defends the station, blue raids it, with the same choices and the
-    same help for outnumbered defenders as the convoy raid.
+    same help for outnumbered defenders as the convoy raid. With the station's shield down a
+    raider can dock: fly slowly (half speed or less) into the slot. It counts with the
+    pirates that dock, and the raider starts again from its own side.
   In both raids the host picks the defenders' colour (DEFENDERS: RED or BLUE); the raiders
   are the other.
   Except in a duel, a destroyed ship comes back after 5 seconds at its team's start (behind
