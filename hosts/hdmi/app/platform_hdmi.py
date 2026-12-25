@@ -7,6 +7,10 @@ LCD_EVERY = 3000        # ms between pictures on the badge's own screen: each co
 
 
 def make(pt, cockpit_app):
+    # The game's sound may be set to the monitor's port: it is left alone, as with the mirror.
+    mirror_on = pt.mirror_on
+    pt.mirror_on = lambda port: port == cockpit_app.port or mirror_on(port)
+
     class Platform(pt.Platform):
         async def run(self, render_update):
             await cockpit_app.frames(self.app, render_update)

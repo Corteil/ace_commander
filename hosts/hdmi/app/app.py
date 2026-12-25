@@ -27,6 +27,7 @@ class AceCockpit(app.App):
     def __init__(self):
         super().__init__()
         self.monitor = None
+        self.port = None        # the monitor's
         self.real = None
         self.leaving = False
         self.error = None
@@ -85,6 +86,7 @@ class AceCockpit(app.App):
         monitor = __import__(__name__.rsplit(".", 1)[0] + ".monitor", None, None, ["x"])
         layout = __import__(__name__.rsplit(".", 1)[0] + ".layout_hdmi", None, None, ["x"])
         self.monitor = monitor.Monitor()
+        self.port = self.monitor.port
         self.monitor.split(layout.SPLIT)
         self._canvas()
 
