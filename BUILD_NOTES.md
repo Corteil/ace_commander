@@ -3709,3 +3709,10 @@ what is now `ace.py` (renamed in build 50).
     `cockpit.draw_countdown`), on the badge, the Pi and the Tufty.
   - Free for all's score is of how many: 2 | 3/5 (yours, the best, KILLS TO WIN). The line along the top is centred in
     every mode: the raids' was 12 to the left, a duel's leaned at two digits.
+- **Build 282** (2026-12-25, Brian: "was unable to dock with space station when shields were down, was playing as a
+  pirate"): in STATION RAID a raider can dock. With the station's shield down, in front of the slot (as docking B:
+  `SLOT_CONE_B`, `HEAD_B`; the roll doesn't matter) and at `DOCK_SPEED` or slower, it counts as a pirate docked: the
+  fourth wins the round. The raider is back at its start, held and unhurt for the usual wait. Faster: SLOW DOWN TO
+  DOCK, then a crash as before. Raiders are told SHIELDS DOWN: DOCK NOW. Before, only the computer's pirates docked.
+  - CLAIM has a third kind, DOCK (PROTOCOL.md 4.9): the envelope is still 0xA5, but the host and the raider both
+    need this build. The Pi's computer pilots don't dock.

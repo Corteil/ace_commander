@@ -32,7 +32,8 @@ Modes (MODE_NAMES; Brian, 2026-11-25):
   STATION CO-OP  everyone defends a space station (the host picks which, how long and
                  whether the waves grow) from pirates: some attack it, some try to dock.
                  Lost if it is destroyed or more than DOCK_LIMIT pirates dock.
-  STATION RAID   red defends the station, blue raids it.
+  STATION RAID   red defends the station, blue raids it: its shield down, a raider flying
+                 slowly into the slot docks, one of the DOCK_LIMIT (build 282).
 A ship destroyed comes back after RESPAWN seconds at its team's start (behind its
 home ring in Capture Flag), unless out of LIVES; a match won shows who won for
 RESULT_FOR seconds, then the next starts.
@@ -87,9 +88,10 @@ NPC_HIT_PKT = 9             # a hit on one of the host's ships: npc id, damage x
 NPC_HIT_FMT = "<2sBBH"
 KILLED_PKT = 10             # we were destroyed: by whom (a slot, NPC_SRC or NOBODY), our death number
 KILLED_FMT = "<2sBBH"
-CLAIM_PKT = 11              # through a ring (Capture Flag): TAKE or CAPTURE, the ring's team, a number
+CLAIM_PKT = 11              # through a ring (Capture Flag): TAKE or CAPTURE, the ring's team, a number;
+                            # or DOCK (Station Raid, build 282): a raider docked, 0, a number
 CLAIM_FMT = "<2sBBBH"
-TAKE, CAPTURE = 1, 2
+TAKE, CAPTURE, DOCK = 1, 2, 3
 STATE_PKT = 12              # the host's: match, result, time x10, scores, team scores, flags, convoy,
 STATE_FMT = "<2sBBBH" + "h" * MAX_SLOTS + "hhBBBBB" + "B" * MAX_SLOTS + "B"
 # (match, result, time, a score per slot, team scores, flags, convoy, docked, shield, matches
@@ -325,6 +327,11 @@ SHIELD_RECHARGE = 20.0
 # lost; in a raid, all the raiders out, it is held.
 STATION_PENALTY = 10.0
 LAUNCH_OUT = 300.0          # launched this far out in front of the slot
+# a raider docks (Brian, 2026-12-25: "was unable to dock with space station when shields were
+# down"): in front of the slot and heading in, as the main game's docking B, at its DOCK_SPEED
+DOCK_REACH = 80.0           # this far off the station's face, or off where touching it is a crash
+DOCK_HINT = 1500.0          # nearer than this and too fast: told to slow down
+DOCK_LATE = 100.0           # the host lets one in with the shield just back up this much (the radio)
 GROW_EVERY = 60.0           # growing waves: one more pirate a wave each this many seconds
 DOCKED = 4                  # NPCS flags: this ship docked (gone, no explosion)
 # the stations to defend: (role, whose): the game's own Drum and Halo, and Elite's Coriolis
@@ -725,6 +732,7 @@ class Duel:
         self.served = False     # a server's game (we are its server or a guest): its slot 0 has no ship
         self.count_t = 0.0      # the countdown before a match (COUNTDOWN), while > 0
         self.opening = ""       # what the match opens with ("RED TEAM"), shown over the countdown
+        self.dock_t = 0.0       # docked with the station (a raider): held at our start, while > 0
         self.held = False       # our ship held (frozen()): harmless meanwhile (_hold)
         self.god_was = False
         self.teams = [0, 1, 0, 1, 0]    # in a game: each slot's team (MAX_SLOTS)
@@ -1418,10 +1426,13 @@ class Duel:
             return c
         return None
 
-    @staticmethod
-    def _shield_say(was, now):
+    def raiding(self):
+        """We are a raider in STATION RAID: we may dock with the station."""
+        return self.mode == SRAID and not self.is_server and self.team_of(self.slot) == 1
+
+    def _shield_say(self, was, now):
         if now == 0 and was > 0:
-            return "STATION SHIELDS DOWN"
+            return "SHIELDS DOWN: DOCK NOW" if self.raiding() else "STATION SHIELDS DOWN"
         if now > 0 and was == 0:
             return "STATION SHIELDS UP"
         return None
@@ -2394,7 +2405,18 @@ class Duel:
         return 0
 
     def _claim(self, slot, what, ring):
-        """Host: slot flew through ring (a team's): taking that flag, or bringing one home."""
+        """Host: slot flew through ring (a team's): taking that flag, or bringing one home;
+        or DOCK: a raider docked with the station."""
+        if what == DOCK:
+            c = self.convoy
+            if (self.mode == SRAID and not self.result and self.team_of(slot) == 1
+                    and c is not None and not c.dead and self.shield <= DOCK_LATE):
+                self.docked += 1        # (over DOCK_LIMIT: _host_step ends the round)
+                self.hud_cache = None
+                self.state_t = 0.0
+                if self.g is not None:
+                    self.g.say(self._dock_say(), 2.5)
+            return
         if self.mode != CTF or self.result:
             return
         t = self.team_of(slot)
@@ -2579,6 +2601,10 @@ class Duel:
             return head
         return head + ", " + self._rounds_line()
 
+    def _dock_say(self):
+        """A pirate, or a raider, docked: YOU, if it was us (held at our start since)."""
+        return "%s DOCKED %d/%d" % ("YOU" if self.dock_t > 0 else "PIRATE", self.docked, DOCK_LIMIT)
+
     def _set_state(self, match, result, t, scores, team, carrier, hp, docked=None, shield=None,
                    wins=None, final=None):
         """The host's word (made here if we host, or heard in STATE): say what changed."""
@@ -2624,9 +2650,10 @@ class Duel:
                 say = self._shield_say(self.shield_b, shield) or say
             self.shield_b = shield
         if docked is not None and docked != self.docked:
-            if docked > self.docked and not new_match:
-                say = "PIRATE DOCKED %d/%d" % (docked, DOCK_LIMIT)
+            more = docked > self.docked
             self.docked = docked
+            if more and not new_match:
+                say = self._dock_say()
         if self.hosting():          # the host keeps the game's score
             if result and not self.result and result != DRAW:
                 k = result - 10 if result >= 10 else result - 1
@@ -2808,7 +2835,7 @@ class Duel:
         self.watched = {}
         self.dead_here = False
         self.wants_launch = False
-        self.respawn_t = 0.0
+        self.respawn_t = self.dock_t = 0.0
         self.last_by = NOBODY
         self.last_by_t = 99.0
         self.ring_rel = None
@@ -3364,6 +3391,10 @@ class Duel:
             for p in list(self.roster.values()):
                 self._show_player(g, p, dt)
             return
+        if self.dock_t > 0:             # docked: held at our start, then off again
+            self.dock_t -= dt
+            g.speed = START_SPEED if self.dock_t <= 0 else 0.0
+            g.beam = 0
         if self.result and self.result_t > 0:
             self.result_t -= dt
             if self.result_t <= 0 and self.final:   # the last match: the game is over, the lobby
@@ -3381,8 +3412,38 @@ class Duel:
         else:
             self._show_npcs(g, dt)
         self._mode_step(g, dt)
+        if self.dock_t <= 0 and self.shield_b == 0 and self.raiding() and self._docking(g):
+            return                      # (at our start again: the others are placed next frame)
         for p in list(self.roster.values()):
             self._show_player(g, p, dt)
+
+    def _docking(self, g):
+        """A raider, the station's shield down: into the slot slowly enough, docked. Back at
+        our start for the usual wait; the host counts it. True if we docked."""
+        c = self.convoy
+        if g.over or self.result or c is None or c.dead or c.ram_t > 0:
+            return False                # (ram_t: just crashed into it, which slows us too)
+        ax, ay, az = int(c.x), int(c.y), int(c.z)
+        if not (-DOCK_HINT < ax < DOCK_HINT and -DOCK_HINT < ay < DOCK_HINT and -DOCK_HINT < az < DOCK_HINT):
+            return False
+        x, y, z, m = g.world_pose()     # the station at 0, its slot to +z
+        d = math.sqrt(x * x + y * y + z * z)
+        if z < game.SLOT_CONE_B * d or -m[8] < game.HEAD_B:
+            return False                # not in front of the slot, or not heading in
+        if g.speed > game.DOCK_SPEED:
+            if g.msg_t <= 0 or g.msg == "SHIELDS DOWN: DOCK NOW":
+                g.say("SLOW DOWN TO DOCK", 1.0)
+            return False
+        if d > max(c.bp.front, c.bp.crash_r) + DOCK_REACH:
+            return False
+        wait = self.respawn_time()
+        self._respawn(g)
+        g.speed = 0.0
+        self.dock_t = wait
+        g.say("YOU DOCKED", 2.5)
+        g.sfx("beep")
+        self._send_claim(DOCK, 0)
+        return True
 
     def _countdown(self, g, dt):
         """The countdown before a match: our ship held at its start, the number said on
@@ -3401,8 +3462,9 @@ class Duel:
 
     def frozen(self):
         """True while every ship is held (ace gives the flight no controls): the countdown,
-        and a match's result screen (build 187, Brian: no fighting on MATCH OVER)."""
-        return self.count_t > 0 or (self.result != 0 and self.result_t > 0)
+        and a match's result screen (build 187, Brian: no fighting on MATCH OVER). And ours
+        alone for the wait after docking (build 282)."""
+        return self.count_t > 0 or self.dock_t > 0 or (self.result != 0 and self.result_t > 0)
 
     def _hold(self, g):
         """Held ships come to no harm: the game's own god flag while held (pirates' lasers,

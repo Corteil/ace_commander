@@ -1711,6 +1711,105 @@ check("missiles: when B's game says GONE, C's copy goes too", not c_.watched
       and not [o for o in gc.objs if o.kind == "pmissile" and not o.dead])
 check("missiles: C took no harm from it", gc.shield >= e0)
 
+# ---- build 282 (Brian): in STATION RAID a raider docks once the shield is down ------------
+
+
+def raid(seed, teams=(0, 1), down=True):
+    """ANN and BEN at a station with no pirates of the computer's, its shield down or up."""
+    R = Match(duel.SRAID, 2, seed=seed, teams=teams, pirates=False)
+    R.fly(3)
+    if down:
+        shield_down(R)
+        R.fly(int(0.4 / DT))
+    return R
+
+
+def shield_down(R):
+    c_ = R.d[0].convoy
+    c_.energy -= R.d[0].shield
+    R.fly(1)
+    R.d[0].shield_quiet = -999.0            # (it stays down)
+
+
+def at_slot(R, i, speed, side=False, out=600.0):
+    """Player i that far out of the slot (or off the station's side), heading for it."""
+    d_, g_ = R.d[i], R.g[i]
+    k = d_.convoy.bp.front + out
+    g_.set_anchor(*(duel._pose(k, 0.0, 0.0, -1.0, 0.0, 0.0) if side
+                    else duel._pose(0.0, 0.0, k, 0.0, 0.0, -1.0)))
+    d_._place_marks(g_)
+    d_._place_convoy(g_)
+    g_.speed, g_.shield, g_.msg_t = speed, 100.0, 0.0
+
+
+def fly_in(R, i, speed, secs, **kw):
+    at_slot(R, i, speed, **kw)
+    seen = []
+    for _ in range(int(secs / DT)):
+        if not R.d[i].frozen():
+            R.g[i].speed = speed
+        R.fly(1, {i: (0.0, 0.0, 0.0, False, False)})
+        if R.g[i].msg_t > 0 and R.g[i].msg not in seen:
+            seen.append(R.g[i].msg)
+        if R.d[i].dock_t > 0:
+            break
+    return seen
+
+
+R = raid(240)
+check("raid: SHIELDS DOWN: the raider is told to dock, the defender as before",
+      R.g[1].msg == "SHIELDS DOWN: DOCK NOW" and R.g[0].msg == "STATION SHIELDS DOWN",
+      "%s / %s" % (R.g[1].msg, R.g[0].msg))
+said_ = fly_in(R, 1, 15.0, 4)
+R.fly(int(0.4 / DT))
+check("raid: slowly into the slot: docked, once, for both", R.d[0].docked == 1 and R.d[1].docked == 1
+      and R.d[1].dock_t > 0, "%d %d %.1f %s" % (R.d[0].docked, R.d[1].docked, R.d[1].dock_t, said_))
+check("raid: each told", R.g[1].msg == "YOU DOCKED 1/3" and R.g[0].msg == "PIRATE DOCKED 1/3",
+      "%s / %s" % (R.g[1].msg, R.g[0].msg))
+check("raid: unhurt, not a death or a kill", R.g[1].shield == 100.0 and not R.g[1].over
+      and R.d[1].deaths == 0 and sum(R.d[0].scores) == 0)
+p0_ = R.g[1].world_pose()[:3]
+check("raid: at our start, held, no weapons", math.hypot(*p0_) > 3000 and R.d[1].frozen()
+      and R.g[1].weapons_off and not R.d[0].frozen(), str(p0_))
+R.fly(int((R.d[1].respawn_time() + 0.5) / DT), {1: (0.0, 0.0, 0.0, False, False)})
+check("raid: then off again", R.d[1].dock_t <= 0 and not R.d[1].frozen() and R.g[1].speed > 0
+      and not R.g[1].weapons_off)
+for n_ in (2, 3):
+    fly_in(R, 1, 15.0, 4)
+    R.fly(int((R.d[1].respawn_time() + 0.5) / DT))
+    check("raid: again: %d, the round goes on" % n_, R.d[0].docked == n_ and R.d[0].result == 0)
+fly_in(R, 1, 15.0, 4)
+R.fly(int(0.4 / DT))
+check("raid: the fourth wins it for the raiders", [d_.result for d_ in R.d] == [2, 2], str([d_.result for d_ in R.d]))
+R.fly(int((duel.RESULT_FOR + 1) / DT))
+check("raid: the next round starts afresh", R.d[0].match == 1 and R.d[0].docked == 0 and R.d[1].docked == 0
+      and R.d[1].dock_t <= 0)
+
+R = raid(241)
+said_ = fly_in(R, 1, 40.0, 1.5, out=1400.0)
+check("raid: too fast: told to slow down, a crash, not docked", "SLOW DOWN TO DOCK" in said_ and R.d[0].docked == 0
+      and R.g[1].shield < 100.0, "%s %d %.0f" % (said_, R.d[0].docked, R.g[1].shield))
+fly_in(R, 1, 15.0, 3, side=True)
+check("raid: into its side: a crash, not docked", R.d[0].docked == 0 and R.g[1].shield < 100.0)
+fly_in(R, 0, 15.0, 3)
+check("raid: a defender doesn't dock", R.d[0].docked == 0 and R.d[0].dock_t <= 0)
+R.g[1].speed = 15.0
+R.d[0]._claim(0, duel.DOCK, 0)
+R.d[0].shield = 500.0
+R.d[0]._claim(1, duel.DOCK, 0)
+check("raid: the host refuses a defender's, or with the shield up", R.d[0].docked == 0)
+
+R = raid(242, down=False)
+fly_in(R, 1, 15.0, 3)
+check("raid: the shield up: a crash, not docked", R.d[0].docked == 0 and R.g[1].shield < 100.0)
+
+R = raid(243, teams=(1, 0))                 # the host raids
+fly_in(R, 0, 15.0, 4)
+R.fly(int(0.4 / DT))
+check("raid: the host docks too", R.d[0].docked == 1 and R.d[1].docked == 1 and R.g[0].msg == "YOU DOCKED 1/3"
+      and R.g[1].msg == "PIRATE DOCKED 1/3" and R.d[0].dock_t > 0 and not R.d[1].frozen(),
+      "%s / %s" % (R.g[0].msg, R.g[1].msg))
+
 # ---- build 279 (Brian): KILLS TO WIN in free for all, co-op's pirate kills ------------------
 rows_of = ace_commander.ace.AceCommander._host_rows
 hk = duel.Duel(Link(Air(), bytes([2, 0, 0, 0, 8, 7])), "ANN", 1)

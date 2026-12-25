@@ -84,7 +84,7 @@ Every game packet starts with `MAGIC` "AM" (2 bytes) and a kind (1 byte).
 | 8 | NEXT | 6 | Either duellist | A duel's next round | No |
 | 9 | NPC_HIT | 6 | A player | A laser hit on one of the host's ships | No |
 | 10 | KILLED | 6 | The player destroyed | Destroyed | 3 times |
-| 11 | CLAIM | 7 | A player | Through a ring in Capture Flag | 3 times |
+| 11 | CLAIM | 7 | A player | Through a ring in Capture Flag, or a raider docked in Station Raid | 3 times |
 | 12 | STATE | 44 | Host or server | Every 0.25 s flying, and at once on a change | Steady |
 | 13 | NPCS | 4 + 22 each, at most 224 | Host or server | Every 0.1 s, when it has ships | Steady |
 | 14 | RESULTS | 13 | Server | Game over, one per player | Every 0.1 s for 1 s |
@@ -279,16 +279,16 @@ Only the host acts on it.
 
 The host scores it and says so in STATE.
 
-### 4.9 CLAIM (11): through a ring (Capture Flag)
+### 4.9 CLAIM (11): through a ring (Capture Flag), or docked (Station Raid)
 
 | Offset | Size | Type | Field |
 |---|---|---|---|
 | 0 | 3 | | "AM", 11 |
-| 3 | 1 | B | 1 TAKE (their flag), 2 CAPTURE (home with it) |
-| 4 | 1 | B | The ring's team |
+| 3 | 1 | B | 1 TAKE (their flag), 2 CAPTURE (home with it), 3 DOCK (a raider docked, build 282) |
+| 4 | 1 | B | The ring's team (0 for DOCK) |
 | 5 | 2 | H | Claim number (repeats are dropped) |
 
-Only the host decides whether it counts.
+Only the host decides whether it counts. A host before build 282 ignores DOCK.
 
 ### 4.10 STATE (12): the host's score and match
 
