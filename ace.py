@@ -3020,7 +3020,10 @@ class AceCommander(PLATFORM.App):
                     add(("VOLUME: %d" % self.volume, None))
                 port = getattr(p, "sound_port", None)
                 if port is not None and self.use_sound:     # where the I2S amp is (build 145)
-                    add(("SOUND PORT: %d" % port, None))
+                    used = getattr(p, "port_used", None)
+                    used = used is not None and used()
+                    add(("SOUND PORT: %d%s" % (port, " IN USE" if used else ""), None))
+                    add(("TEST SOUND", "PORT IN USE" if used else None))
             if p.leds:
                 add(("LEDS: " + ("ON" if self.use_leds else "OFF"), None))
         elif page == "DISPLAY":
@@ -3164,8 +3167,9 @@ class AceCommander(PLATFORM.App):
         elif item.startswith("SOUND PORT"):    # 1-6, left back (build 145)
             p = self.platform
             p.set_sound_port((p.sound_port - 1 + (-1 if left else 1)) % 6 + 1)
-            self._save_options()
-            self._play("beep")      # heard if the amp is on this port
+            self._save_options()    # silent: the ports stepped past may be something else's
+        elif item == "TEST SOUND":  # (Brian: a line of its own; each step of SOUND PORT beeped)
+            self._play("win")         # a short tune: hard to miss
         elif item.startswith("VOLUME"):        # 1-11, left quieter; stops at the ends
             v = max(1, min(VOLUME_MAX, self.volume + (-1 if left else 1)))
             if v != self.volume:

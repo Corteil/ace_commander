@@ -58,7 +58,7 @@ Other devices are in `hosts/`: the Pi, the Tufty 2350 since build 109 (`hosts/tu
   (build 145; replaced the Qwiic buzzer): `Synth` makes square waves and noise as they play
   (viper inner loops on the badge), writing only ~`LEAD_MS` ahead each frame; `open_i2s(port)`
   as BadgeRadio (HS1 BCLK, HS2 LRC, HS3 DIN). Opened on the first sound, closed by `minimise`.
-  Options: SOUND ON / MUTED, VOLUME 1-11 (`sfx.VOLUMES`), SOUND PORT 1-6 (default 2).
+  Options: SOUND ON / MUTED, VOLUME 1-11 (`sfx.VOLUMES`), SOUND PORT 1-6 (default 2; IN USE if another hexpansion's app has it), TEST SOUND.
   The Pi makes its sounds with it too (`Synth.render`, build 146); the Tufty has a Qwiic
   buzzer instead (`hosts/tufty/buzzer_tufty.py`: SparkFun, or Arduino Modulino).
 - `layout.py` - how flight is laid out (build 105, platform layer step 4; imports nothing):

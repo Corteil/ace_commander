@@ -3699,3 +3699,13 @@ what is now `ace.py` (renamed in build 50).
   the game is silent, with a line in the log. Asked again at each sound, so sound comes back when the mirror is detached.
   For both, set SOUND PORT to another port. Moving it to port 1 cured the freeze on the dev badge, and with the
   check the mirror keeps going with SOUND PORT 2 too (Brian, 2026-12-23).
+- **Build 281** (2026-12-25, Brian's test sheet): two finds.
+  - Options > SOUND PORT is silent as it changes, and **TEST SOUND** (Brian's idea) plays a tune on the port chosen. Each
+    step used to beep, opening the I2S on every port passed; its data pin is the Keyboard Hexpansion's key interrupt, and
+    the arrow keys and joystick stopped in the menus until a restart (the likely cause, not measured). A port where
+    another hexpansion's app runs is left alone, as the mirror's is: IN USE (`platform_tildagon.port_used`).
+  - What a match opens with (FREE FOR ALL: FIRST TO 5, RED TEAM, DEFEND THE CONVOY, ROUND 2) was never seen: since build
+    184 the countdown's 3 took its place on the next frame. Now it is over the numbers (`Duel.opening`,
+    `cockpit.draw_countdown`), on the badge, the Pi and the Tufty.
+  - Free for all's score is of how many: 2 | 3/5 (yours, the best, KILLS TO WIN). The line along the top is centred in
+    every mode: the raids' was 12 to the left, a duel's leaned at two digits.

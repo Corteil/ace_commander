@@ -294,7 +294,9 @@ a.platform.sound_port = 2       # the badge: its I2S port (build 145)
 a.platform.set_sound_port = lambda p: (ports.append(p), setattr(a.platform, "sound_port", p))
 assert "SOUND PORT: 2" in a._settings(False), a._settings(False)
 a._change("SOUND PORT: 2", False)
-assert ports == [3] and "SOUND PORT: 3" in a._settings(False) and dev.played == ["beep"]
+assert ports == [3] and "SOUND PORT: 3" in a._settings(False) and dev.played == [], "silent"
+a._change("TEST SOUND", False)
+assert dev.played == ["win"] and "win" in sfx.SOUNDS
 a._change("SOUND PORT: 3", True); a._change("SOUND PORT: 2", True)
 assert ports == [3, 2, 1]
 a._change("SOUND PORT: 1", True)
@@ -391,9 +393,43 @@ assert opened == [3], opened
 mirrors.clear()
 bp.sound("beep")
 assert opened == [3, 2] and bp.synth is not None, "sound comes back once the mirror is detached"
+# the menu's line stepped from 2 round to 1 (Brian, 2026-12-25: past the Keyboard Hexpansion, whose
+# key interrupt is the I2S's data pin: no keys until a restart): nothing is opened until TEST SOUND
+del opened[:]
+real_platform, a.platform = a.platform, bp
+bp.leds = False
+a.use_sound = True
+for _ in range(5):
+    a._change([i for i in a._settings(False) if i.startswith("SOUND PORT")][0], False)
+    bp.sound_step()
+assert bp.sound_port == 1 and opened == [] and bp.synth is None, (bp.sound_port, opened)
+assert "TEST SOUND" in a._settings(False)
+a._change("TEST SOUND", False)
+assert opened == [1] and bp.synth is not None, opened
+a.platform = real_platform
+# and a port where another hexpansion's app runs isn't, unless it is a sound one's own
+slots = types.SimpleNamespace(hexpansion_apps={4: object(), 5: object()}, hexpansion_headers={
+    4: types.SimpleNamespace(friendly_name="Keebdex"), 5: types.SimpleNamespace(friendly_name="AudioHex"),
+    6: types.SimpleNamespace(friendly_name="no app")})
+for m in ("system", "system.hexpansion"):
+    sys.modules.setdefault(m, types.ModuleType(m))
+sys.modules["system.hexpansion"].app = sys.modules["system.hexpansion.app"] = types.SimpleNamespace(
+    _hexpansion_manager=slots)
+for port in (4, 5, 6):
+    bp.set_sound_port(port)
+    bp.sound("beep")
+    assert bp.port_used() == (port == 4)
+assert opened == [1, 5, 6], opened
+del sys.modules["system.hexpansion.app"], sys.modules["system.hexpansion"].app
+a.platform.port_used = lambda: True
+a.use_sound = True
+assert any(i.startswith("SOUND PORT: ") and i.endswith(" IN USE") for i in a._settings(False)), a._settings(False)
+a.om.page = "SOUND & LIGHTS"
+assert ("TEST SOUND", "PORT IN USE") in a._opt_lines(a.om.page), "faded, and says why"
+a.om.reset()
 sys.modules["display"] = types.SimpleNamespace()
 assert not pt.mirror_on(2), "firmware without mirroring"
 i2s_sound.open_i2s = real_open
 del sys.modules["display"]
-print("badge: no I2S on a port with an HDMI mirror: ok")
+print("badge: no I2S on a port with an HDMI mirror or another hexpansion, or one only stepped past; TEST SOUND: ok")
 print("ALL SOUND TESTS PASSED")

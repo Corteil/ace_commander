@@ -1738,7 +1738,94 @@ def first_to_3(h):
 M = Match(duel.FFA, 3, seed=79, setup=first_to_3)
 M.fly(5)
 check("279: the guests have the host's", [d_.win_kills() for d_ in M.d] == [3, 3, 3])
+check("281: the score is of how many: 0/3", M.d[1].hud_rows()[3][0] == "of"
+      and M.d[1].hud_rows()[3][3:5] == (0, 3), str(M.d[1].hud_rows()))
+
+
+class Rects:
+    """How far left and right the score line's rectangles go."""
+    lo, hi = 999, -999
+
+    def rgb(self, *a): return self
+
+    def fill(self): return self
+
+    def rectangle(self, x, y, w, h):
+        self.lo, self.hi = min(self.lo, x), max(self.hi, x + w)
+        return self
+
+
+for me_, best_, win_ in ((0, 0, 3), (2, 3, 5), (9, 11, 50), (48, 49, 50), (12, 12, 15)):
+    M.d[1].scores[:] = [best_, me_, 0] + [0] * (len(M.d[1].scores) - 3)
+    M.d[1].kills_to_win, M.d[1].hud_cache = win_, None
+    c_ = Rects()
+    cockpit.draw_net_line(c_, M.g[1], -98)
+    check("281: the score line is centred: %d | %d/%d" % (me_, best_, win_), abs(c_.lo + c_.hi) <= 5     # (a 1 is thin)
+          and -60 <= c_.lo and c_.hi <= 60, "%s to %s" % (c_.lo, c_.hi))
+M.d[1].scores[:] = [0] * len(M.d[1].scores)
+M.d[1].kills_to_win, M.d[1].hud_cache = 3, None
+for m_ in range(len(duel.MODE_NAMES)):      # and in every other mode
+    O = Match(m_, 2, seed=70 + m_, teams=(0, 1) if duel.TEAMED[m_] else None)
+    O.fly(3)
+    for s0_, s1_ in ((2, 3), (9, 10)):
+        O.d[0].scores[:2] = [s0_, s1_]
+        O.d[0].team[:] = [s0_, s1_]
+        O.d[0].hud_cache = None
+        c_ = Rects()
+        cockpit.draw_net_line(c_, O.g[0], -98)
+        check("281: the score line is centred: %s, %d and %d" % (duel.MODE_NAMES[m_], s0_, s1_),
+              c_.hi > c_.lo and abs(c_.lo + c_.hi) <= 5, "%s to %s" % (c_.lo, c_.hi))
 check("279: and on their HUD", M.d[1].hud()[0][0] == "KILLS 0  BEST 0/3", str(M.d[1].hud()))
+
+# what a match opens with is over the countdown (Brian, 2026-12-25: FIRST TO 5 never seen: the
+# countdown's numbers replaced it on the next frame)
+from PIL import ImageFont
+from badge_stubs import PilCtx
+from ace_commander import cockpit
+
+
+class Texts(PilCtx):
+    """What was written, and how wide the widest was, but for the countdown's own number."""
+
+    def text(self, s):
+        self.said = getattr(self, "said", []) + [s]
+        if len(s) > 3:
+            self.widest = max(getattr(self, "widest", 0),
+                              self.d.textlength(s, font=ImageFont.truetype(
+                                  "DejaVuSans.ttf", int(self.font_size * self.s))) / self.s)
+        return PilCtx.text(self, s)
+
+
+def on_screen(g_):
+    c_ = Texts(2)
+    cockpit.draw_countdown(c_, g_)
+    return getattr(c_, "said", []), getattr(c_, "widest", 0)
+
+
+duel.COUNTDOWN, count_was = 3.0, duel.COUNTDOWN
+M.d[1]._new_match(M.g[1])
+M.d[1].match = 1
+M.d[1].opening = M.d[1]._round_say()
+M.d[1]._countdown(M.g[1], DT)
+check("opening: a later round's", "ROUND 2: FIRST TO 3" in on_screen(M.g[1])[0], str(on_screen(M.g[1])))
+WANT = {duel.DUEL: ("VS BEN", "VS ANN"), duel.FFA: ("FREE FOR ALL: FIRST TO 10",) * 2,
+        duel.TEAMS: ("RED TEAM", "BLUE TEAM"), duel.CTF: ("RED TEAM", "BLUE TEAM"),
+        duel.RAID: ("DEFEND THE CONVOY", "RAID THE CONVOY"), duel.SRAID: ("DEFEND THE STATION", "RAID THE STATION")}
+for m_ in range(len(duel.MODE_NAMES)):
+    O = Match(m_, 2, seed=90 + m_, teams=(0, 1) if duel.TEAMED[m_] else None)
+    want_ = WANT.get(m_, (duel.MODE_NAMES[m_],) * 2)
+    for n_ in (1, 30, 30):              # 3, 2, 1
+        O.fly(n_)
+        for i_ in (0, 1):
+            said_, w_ = on_screen(O.g[i_])
+            check("opening: %s, player %d, at %s" % (duel.MODE_NAMES[m_], i_, O.g[i_].msg),
+                  O.g[i_].msg.isdigit() and want_[i_] in said_ and w_ <= 184, "%s %d" % (said_, w_))
+    O.fly(40)
+    check("opening: %s: gone at GO" % duel.MODE_NAMES[m_], O.d[0].count_t == 0
+          and not any(w_ in on_screen(O.g[0])[0] for w_ in want_), str(on_screen(O.g[0])))
+duel.COUNTDOWN = count_was
+M = Match(duel.FFA, 3, seed=79, setup=first_to_3)
+M.fly(5)
 for n_ in range(3):                     # BEN (slot 1) destroys CAT three times
     check("279: no winner at %d kills" % n_, M.d[0].result == 0 and M.d[0].scores[1] == n_, str(M.d[0].scores))
     M.d[2].last_by, M.d[2].last_by_t = 1, 0.0

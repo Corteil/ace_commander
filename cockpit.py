@@ -278,6 +278,10 @@ def draw_countdown(ctx, g, y=0):
         return False
     text(ctx, m, 1, y + 1, size, (0, 0, 0))     # a shadow, so it reads against anything
     text(ctx, m, 0, y, size, YELLOW)
+    m = getattr(g.net, "opening", None) if size == COUNT_SIZE else None
+    if m:                       # over the number: FREE FOR ALL: FIRST TO 5, RED TEAM, ROUND 2
+        ctx.rgba(0, 0, 0, 0.6).rectangle(-92, y - 75, 184, 18).fill()
+        text(ctx, m, 0, y - 66, 13, YELLOW)
     return True
 
 
@@ -2397,6 +2401,12 @@ def draw_net_line(ctx, g, y):
             x += 4
             x += number(ctx, (a % 60) // 10, x, yy, _BIG, -1) + 3
             number(ctx, a % 10, x, yy, _BIG, -1)
+        elif kind == "of":      # /b after the number a: a slash of five steps
+            ctx.rgb(*rgb)
+            x += 10 * len(str(a)) + 1
+            for i in range(5):
+                ctx.rectangle(x + 4 - i, yy + 2 * i, 2, 3).fill()
+            number(ctx, b, x + 9, yy, _BIG, -1)
         else:                   # pips: b marks, a of them lit
             for i in range(b):
                 ctx.rgb(*(rgb if i < a else NET_DIM)).rectangle(x + i * 9, yy, 6, 6).fill()

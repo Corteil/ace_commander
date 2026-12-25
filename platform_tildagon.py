@@ -35,7 +35,8 @@ owner_name:
       .sound_port               optional: the hexpansion port the I2S amp is on
       .radio()                  optional: a link for a duel (duel.py: .id, .send(msg),
                                 .recv()); missing: no DUEL on the title screen
-                                (1-6, build 145), with .set_sound_port(n); missing
+                                (1-6, build 145), with .set_sound_port(n) and optional
+                                .port_used(): something else is on it; missing
                                 or None: no SOUND PORT line
       .set_volume(v)            optional: Options > VOLUME, 1-11 (build 145);
                                 missing: no VOLUME line
@@ -226,6 +227,26 @@ def mirror_on(port):
         return False
 
 
+SOUND_NAMES = ("AUDIO", "SOUND", "SPEAK", "RADIO", "I2S", "DAC", "AMP")     # a sound hexpansion's own app
+
+
+def port_used(port):
+    """True if this hexpansion port is something else's: the HDMI mirror, or a hexpansion whose own
+    app is running (the Keyboard Hexpansion's key interrupt is on the I2S's data pin: taking it
+    stopped the keyboard until a restart, 2026-12-25)."""
+    if mirror_on(port):
+        return True
+    try:
+        from system.hexpansion import app as slots
+        slots = slots._hexpansion_manager
+        if slots.hexpansion_apps.get(port) is None:
+            return False
+        name = str(getattr(slots.hexpansion_headers.get(port), "friendly_name", "")).upper()
+        return not any(w in name for w in SOUND_NAMES)
+    except (ImportError, AttributeError):
+        return False
+
+
 class Platform:
     """The badge's firmware, for the game (see the top of this file)."""
 
@@ -249,17 +270,17 @@ class Platform:
         self.synth = None           # i2s_sound.Synth, made on the first sound
         self.i2s = None             # its machine.I2S
         self.sound_failed = False   # the port wouldn't open: silent until it changes
-        self.sound_blocked = False  # an HDMI mirror has the port (said once in the log)
+        self.sound_blocked = False  # something else has the port (said once in the log)
         self.volume = 8             # Options > VOLUME 1-11 (sfx.VOLUME_DEFAULT; ace.py sets it)
 
     def _open_sound(self):
         """The synthesiser on the SOUND PORT's I2S, the first time a sound plays."""
         if self.sound_failed:
             return None
-        if mirror_on(self.sound_port):      # its pins are the I2S's: opening would freeze the
-            if not self.sound_blocked:      # picture. Looked at again on each sound, so sound
-                self.sound_blocked = True   # comes back when the mirror is detached
-                print("I2S sound off: an HDMI mirror is on port %d" % self.sound_port)
+        if port_used(self.sound_port):      # its pins are the I2S's: opening would freeze a
+            if not self.sound_blocked:      # mirror's picture. Looked at again on each sound, so
+                self.sound_blocked = True   # sound comes back when the port is free
+                print("I2S sound off: something else is on port %d" % self.sound_port)
             return None
         self.sound_blocked = False
         try:
@@ -290,6 +311,10 @@ class Platform:
             self.close_sound()
             self.sound_port = port
             self.sound_failed = self.sound_blocked = False
+
+    def port_used(self):
+        """The SOUND PORT is something else's: silent (the options line says so)."""
+        return port_used(self.sound_port)
 
     def sound_warm(self):
         """Open the I2S now (the game starting with SOUND ON), so the first
