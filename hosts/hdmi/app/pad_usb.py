@@ -15,6 +15,8 @@ from . import controls_pi, pad_core
 TRY_MS = 2500               # no pad after this long: its power goes off and on again...
 TRIES = 2                   # ... this many times
 OFF_MS = 400                # how long the power stays off
+LOST_MS = 1500              # a pad gone this long is lost (it drops and comes back as it starts up)
+NOTICE_MS = 10000           # and how long that is said
 BOUNCE_MS = 40              # a button let go of for less than this was never let go of: its
                             # contacts bounce, and one press counted as several
 PAD = 3                     # usbhost.hid_devices()'s kind
@@ -120,6 +122,7 @@ class UsbPads:
         self.tries = 0
         self.waited = 0         # ms without a pad
         self.last = {}          # a pad's id -> its last report
+        self.gone = None        # ms since the last pad went, or None: there is one, or never was
 
     def start(self):
         if usbhost is None or self.ours:
@@ -132,6 +135,11 @@ class UsbPads:
             host_on()
             self.ours = True
         self.seen = -1
+        self.gone = None
+
+    def lost(self):
+        """True for a while after a pad has gone, until one is back."""
+        return self.gone is not None and LOST_MS <= self.gone < LOST_MS + NOTICE_MS
 
     def stop(self):
         for pid in list(self.last):
@@ -161,10 +169,13 @@ class UsbPads:
             for pid in list(self.last):
                 if pid not in now:
                     self._gone(pid)
+                    self.gone = 0
             for pid, d in now.items():
                 if pid not in self.last:
                     self.last[pid] = b""
                     self.pads.add(pid, "%04x:%04x" % (d[2], d[3]))
+        if self.gone is not None:
+            self.gone = None if self.last else self.gone + ms
         if self.last:
             self.waited = 0
         elif self.ours and self.tries:

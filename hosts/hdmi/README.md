@@ -22,7 +22,9 @@ Copy the folder `ace_hdmi` into the badge's `/apps`, for example with mpremote:
     mpremote fs cp -r ace_hdmi :/apps/
     mpremote reset
 
-Then choose **Ace: HDMI** in the badge's menu. To go back, choose QUIT on its title screen; the
+Then choose **Ace: HDMI** in the badge's menu. To go back, choose QUIT on its title screen, or press
+the badge's F there if no gamepad is connected. From a flight, A (or Start on the pad) opens the
+pause menu, which has QUIT TO TITLE. The
 monitor returns to the mirror.
 
 ## Gamepad
@@ -47,6 +49,9 @@ If your pad's letters are laid out as Nintendo's (A on the right), put a file `p
 `/apps/ace_hdmi` with:
 
     {"labels": "nintendo"}
+
+The hints on the monitor name the gamepad's buttons while one is connected, and the badge's own when not. If
+a gamepad drops out, GAMEPAD LOST shows until it is back, for ten seconds at most.
 
 The pause menu has a line BADGE: VIEW / STATUS for what the badge's screen shows in flight.
 

@@ -140,8 +140,9 @@ class Enough(Exception):
     pass
 
 
-def run(slots=(2,), pictures=5):
-    """Start it from the badge's menu. Returns the app, after some pictures or its error message."""
+def run(slots=(2,), pictures=5, each=None):
+    """Start it from the badge's menu. Returns the app, after some pictures or its error message.
+    each(app, picture): called after every picture."""
     badge(slots)
     mod = importlib.import_module("apps.ace_hdmi.app")
     mod.APPS = APPS
@@ -154,6 +155,8 @@ def run(slots=(2,), pictures=5):
     def counted(ms):
         frame(ms)
         count[0] += 1
+        if each is not None:
+            each(a, count[0])
         if count[0] >= pictures:
             raise KeyboardInterrupt
     a.frame = counted
@@ -182,6 +185,94 @@ ace = a.ours["apps." + STORE + ".ace"]
 assert ace.SAVE_PATH.startswith(os.path.join(APPS, STORE)), ace.SAVE_PATH
 assert a.pads.ours is False and SPI.sent > 5 and SPI.open is False and I2C.mode == b"\x00"
 print("in the app store's folder, no gamepad firmware: runs, with that game's save, and closes the monitor: ok")
+
+# leaving with the badge's own buttons, no gamepad (Brian, 2026-12-25: there was no way to quit)
+def presses(names, at=20):
+    todo = list(names)
+
+    def each(a, n):
+        if a.leaving:
+            raise KeyboardInterrupt
+        if n >= at and n % 6 == 0:
+            bs.press([todo.pop(0)] if todo else [])
+        elif n % 6 == 3:
+            bs.press([])
+    return each
+
+
+a, mod = run(pictures=200, each=presses(["F"]))
+assert a.leaving, "F leaves the title without a gamepad"
+steps = [0]
+
+
+def to_quit(a, n):
+    if a.leaving:
+        raise KeyboardInterrupt
+    if n >= 20 and n % 6 == 0:
+        real = a.real
+        bs.press(["C"] if real.choices()[real.menu] == "QUIT" else ["JOYRIGHT"])
+        steps[0] += 1
+    elif n % 6 == 3:
+        bs.press([])
+
+
+a, mod = run(pictures=300, each=to_quit)
+assert a.leaving and steps[0] > 2, "the joystick reaches QUIT, C picks it"
+
+
+# the hints: the badge's letters, or a gamepad's names (and as the Pi names them)
+import re
+sys.path[:0] = [os.path.join(REPO, "hosts", "pi"), os.path.join(REPO, "hosts", "hdmi", "app")]
+import ctx_pygame
+import hints
+import pad_core
+for f in ("ace", "docked", "screens", "chart", "title", "briefing", "optmenu", "cockpit"):
+    for s in re.findall(r'"([^"\n]*:[^"\n]*)"', open(os.path.join(REPO, f + ".py")).read()):
+        for names in (pad_core.BADGE_LABELS, pad_core.SCREEN_LABELS):
+            assert hints.relabel(s, names) == ctx_pygame.relabel(s, names), s
+assert hints.relabel("C, D or F: back   ABC: x  C", pad_core.BADGE_LABELS) == "A, X or B: back   ABC: x  C"
+
+
+def said(pad, lost=False):
+    """What the title screen writes on the monitor."""
+    words = []
+
+    def each(a, n):
+        if pad:
+            a.pads.last = {1: b""}
+        a.pads.lost = lambda: lost
+        if n == 30:
+            real = a.monitor.ctx
+            import apps.ace_hdmi.monitor as m
+            old = m.Ctx.text
+            m.Ctx.text = lambda self, s: (words.append(s), old(self, s))[1]
+            del real.text           # (the app's wrapping, made again round the one that listens)
+            a.hints.wrap(real, a._labels)
+        if n == 40:
+            raise KeyboardInterrupt
+    run(pictures=60, each=each)
+    return set(words)
+
+
+w = said(False)
+assert "< > choose   C: select   F: quit" in w and "GAMEPAD LOST" not in w, w
+w = said(True)
+assert "< > choose   A: select" in w and not [s for s in w if "C:" in s or "F:" in s], w
+assert "GAMEPAD LOST" in said(False, lost=True)
+print("hints: the badge's letters or the gamepad's, as on the Pi; a lost gamepad is said: ok")
+
+
+def padded(a, n):
+    a.pads.last = {1: b""}      # a gamepad: a stray B is the badge's F
+    if n == 24:
+        bs.press(["F"])
+    elif n == 27:
+        bs.press([])
+
+
+a, mod = run(pictures=60, each=padded)
+assert not a.leaving and a.count == 60, "with a gamepad only QUIT leaves"
+print("quit: F without a gamepad, QUIT with the badge's joystick and C, not a stray B on a pad: ok")
 
 # both copies: the newest
 game("ace_commander", version="9.0.0")

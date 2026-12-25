@@ -15,6 +15,7 @@ host.start = lambda: setattr(host, "on", True)
 host.stop = lambda: setattr(host, "on", False)
 host.hid_changes = lambda: host.n
 host.hid_devices = lambda: host.devs
+host.connected = lambda: bool(host.devs)
 host.hid_read = lambda: host.queue.pop(0) if host.queue else None
 sys.modules["usbhost"] = host
 leds = [True]               # how the badge sends its LEDs' data: True, in small pieces
@@ -98,6 +99,19 @@ assert controls.held("k_SPACE") and not controls.held("j_up")
 host.devs, host.n = [], 2
 p.poll(20)
 assert not controls.held("k_SPACE") and ace.analog is None and not p.last
+# lost: not said at once (a pad drops and comes back as it starts), nor for ever, nor once it is back
+assert not p.lost()
+p.poll(1600)
+assert p.lost()
+host.devs, host.n = [(9, 3, 0x45e, 0x28e, b"")], 21
+p.poll(20)
+assert not p.lost() and p.last
+host.devs, host.n = [], 22
+p.poll(20)
+p.poll(5000)
+assert p.lost()
+p.poll(7000)
+assert not p.lost()
 p.stop()
 assert not host.on and leds == [True]
 # a pad with Nintendo's labels: the right-hand button (Xbox's B) is printed A, and chooses
