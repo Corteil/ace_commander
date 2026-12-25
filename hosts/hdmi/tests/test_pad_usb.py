@@ -140,4 +140,15 @@ host.queue = [(8, report())]
 n.poll(20)
 n.poll(50)
 assert [x.split(": ", 1)[1] for x in n.log.lines] == ["pad: b up", "  game: up F"], n.log.lines
+# the badge's setting, from the USB gamepad app: it goes before pad.json, and nonsense is ignored
+badge = types.ModuleType("settings")
+sys.modules["settings"] = badge
+for saved, want in (("xbox", "a"), ("nintendo", "b"), (None, "b"), (5, "b")):
+    badge.get = lambda key, default=None: saved if key == "gamepad_labels" else default
+    assert pad_usb._names(pad_usb._settings())[12] == want, saved
+settings = settings + ".none"       # no pad.json
+badge.get = lambda key, default=None: "nintendo"
+assert pad_usb._names(pad_usb._settings())[12] == "b"
+badge.get = lambda key, default=None: None
+assert pad_usb._names(pad_usb._settings()) == pad_usb._BITS
 print("pad_usb.py: all passed")
