@@ -19,11 +19,43 @@ OPTIONAL = ("ship_data", "game_data")
 DATA_DIR = None         # another folder for the save, for tests
 
 
+SYSTEM_KEEP = 420 * 1024        # what more_memory() leaves the badge's firmware: Wi-Fi and the rest
+
+
+def more_memory():
+    """Give Python most of the memory the badge has spare, before the game loads. Each clean-up
+    of old objects stops the game for 0.2 s, and comes when the free part is full: with this,
+    about a third as often. The firmware grows the heap by doubling it, or by just enough for one
+    big request: so one is made, while the heap is still small enough for that, and then cut to
+    its first few bytes, which keep the new part from being handed back. Returns those (the part
+    lasts as long as they do), or None."""
+    try:
+        import esp32
+        gc.collect()
+        spare = max([r[2] for r in esp32.idf_heap_info(esp32.HEAP_DATA)])
+        size = spare - SYSTEM_KEEP
+        total = gc.mem_alloc() + gc.mem_free() - spare      # (mem_free counts the spare too)
+        if size < total + 65536:
+            return None
+        keep = [None] * ((size - size // 32) // 4)
+        # Not to nothing: MicroPython takes a part of the heap with only its first 16 bytes in
+        # use for an empty one, and frees it. Each pop() halves a list much longer than it needs.
+        del keep[100:]
+        while len(keep) > 80:
+            keep.pop()
+        gc.collect()
+        return keep
+    except (ImportError, AttributeError, MemoryError, ValueError):
+        return None
+
+
 def _game_modules():
     return [k for k in sys.modules if k == GAME or k.startswith(GAME + ".")]
 
 
 class AceCockpit(app.App):
+    room = None             # see more_memory()
+
     def __init__(self):
         super().__init__()
         self.monitor = None
@@ -60,6 +92,8 @@ class AceCockpit(app.App):
         platform_hdmi = __import__(here + ".platform_hdmi", None, None, ["x"])
         layout_hdmi = __import__(here + ".layout_hdmi", None, None, ["x"])
         dash = __import__(here + ".dash_pi", None, None, ["x"])
+        globe = __import__(here + ".globe", None, None, ["x"])
+        wire = __import__(here + ".wire", None, None, ["x"])
         self.rate = platform_hdmi.Rate()
         pad_usb = __import__(here + ".pad_usb", None, None, ["x"])
         self.pads = pad_usb.UsbPads(lambda: self.real)
@@ -77,10 +111,11 @@ class AceCockpit(app.App):
                 m.more_hints = True
                 m.title_quit = True         # as on the Pi: QUIT leaves, and a stray B or F doesn't
                 m.title_cancel = False
+                m.perf_log = 0              # its PERF lines: 28 ms each time (Rate has our own)
                 if DATA_DIR:
                     m.data_dir = DATA_DIR
             elif name == "cockpit":
-                self._import("config").layout = layout_hdmi.HdmiLayout(m, dash)
+                self._import("config").layout = layout_hdmi.HdmiLayout(m, dash, globe, wire)
             elif name == "platform_tildagon":
                 self._import("config").platform = platform_hdmi.make(m, self)
             gc.collect()
@@ -122,6 +157,8 @@ class AceCockpit(app.App):
         await render_update()
         self._enter()
         try:
+            if AceCockpit.room is None:
+                AceCockpit.room = more_memory()
             self._open()
             await self._load(render_update)
             self.real = self._import("ace").AceCommander(self)
