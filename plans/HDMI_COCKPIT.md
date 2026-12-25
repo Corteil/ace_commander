@@ -1,8 +1,7 @@
 # Ace Commander on a monitor: HDMI cockpit and gamepad
 
-Status, 25 December 2026: **stages 1 and 2 are written and build, and the cockpit runs on a computer
-(`hosts/hdmi/tests/shots.py`). Stages 1-4 run on the badge
-and the monitor (2026-12-25): flight 20-28 pictures a second, title 16.** Stage 5 (gamepad): the driver builds, not yet
+Status, 25 December 2026: **stages 1-4 run on the badge and the monitor** (flight 20-28
+pictures a second, title 16), and on a computer (`hosts/hdmi/tests/shots.py`). Stage 5 (gamepad): the driver builds, not yet
 run on a badge.
 
 Brian chose a **general monitor mode** that any badge app can use (`monitor.py`, in the HDMI hexpansion's repo;
