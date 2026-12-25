@@ -1,22 +1,44 @@
 """Ace Commander on a monitor: the badge's game, with the Pi's cockpit on the HDMI hexpansion.
 
-It runs the game installed in /apps/ace_commander, with its save, on a different platform. The
+It runs the game that is installed (find_game), with its save, on a different platform. The
 game reads its settings (config.py) as it loads, so this gives it its own copy of the modules
 and puts the badge game's back whenever it isn't in front: both can be started in one session.
 """
 import asyncio
 import gc
+import json
 import sys
 import time
 
 import app
 
-GAME = "apps.ace_commander"
+APPS = "/apps"
+# as copied by hand, and as the app store names it
+FOLDERS = ("ace_commander", "Corteil_ace_commander")
+GAME = "apps." + FOLDERS[0]         # find_game() sets it
 STEPS = ("ship_data", "game_data", "config", "layout", "content", "commander", "galaxy", "market", "ships",
          "equipment", "rules", "game", "cockpit", "chart", "find", "screens", "title", "viewer", "describe",
          "missions", "briefing", "optmenu", "docked", "controls", "platform_tildagon", "ace")
 OPTIONAL = ("ship_data", "game_data")
 DATA_DIR = None         # another folder for the save, for tests
+
+
+def find_game():
+    """The game's package: the newest, if it is there twice. Its save is in its own folder."""
+    best = None
+    for name in FOLDERS:
+        try:
+            with open(APPS + "/" + name + "/metadata.json") as f:
+                version = [int(n) for n in json.load(f)["version"].split(".")]
+        except OSError:
+            continue
+        except (ValueError, KeyError, AttributeError):
+            version = []
+        if best is None or version > best[0]:
+            best = (version, name)
+    if best is None:
+        raise OSError("Ace Commander isn't on the badge: install it from the app store first")
+    return "apps." + best[1]
 
 
 SYSTEM_KEEP = 420 * 1024        # what more_memory() leaves the badge's firmware: Wi-Fi and the rest
@@ -159,6 +181,8 @@ class AceCockpit(app.App):
             elif name == "cockpit":
                 self._import("config").layout = layout_hdmi.HdmiLayout(m, dash, globe, wire)
             elif name == "platform_tildagon":
+                if not hasattr(m, "mirror_on"):         # (1.3.0 and before)
+                    raise OSError("This needs Ace Commander 1.4.0 or newer: update it in the app store")
                 self._import("config").platform = platform_hdmi.make(m, self)
             gc.collect()
             await asyncio.sleep(0)
@@ -200,9 +224,14 @@ class AceCockpit(app.App):
         self.monitor.show()
 
     async def run(self, render_update):
+        global GAME
         await render_update()
-        self._enter()
         try:
+            GAME = find_game()
+            import display
+            if not hasattr(display, "attach_mirror"):
+                raise OSError("The badge needs the firmware with HDMI support: see the README")
+            self._enter()
             if AceCockpit.room is None:
                 AceCockpit.room = more_memory()
             self._open()
