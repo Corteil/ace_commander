@@ -3184,11 +3184,15 @@ class Duel:
         """The fights' score rows, or None for a guarded mode."""
         m = self.mode
         if m == FFA or m == DUEL:   # your kills, a bar, the best
-            rows = (("num", -8, 0, self.scores[self.slot], 1, self._rgb(self.slot)),
-                    ("bar", -1, 2, 2, 1.0, ck.GREY),
-                    ("num", 8, 0, max(self.scores), -1, ck.GREY))
+            me, best, win = self.scores[self.slot], max(self.scores), self.win_kills()
+            x = 0
+            if m == FFA:            # the whole line centred (Brian), a digit being 10 wide
+                x = (10 * (len(str(me)) - len(str(best)) - len(str(win))) - 10) // 2
+            rows = (("num", x - 8, 0, me, 1, self._rgb(self.slot)),
+                    ("bar", x - 1, 2, 2, 1.0, ck.GREY),
+                    ("num", x + 8, 0, best, -1, ck.GREY))
             if m == FFA:            # of how many: 3/5 (Brian, build 281)
-                rows += (("of", 8, 0, max(self.scores), self.win_kills(), ck.GREY),)
+                rows += (("of", x + 8, 0, best, win, ck.GREY),)
             return rows
         if m == TEAMS or m == CTF:
             return (("num", -30, 0, self.team[0], 0, TEAM_RGB[0]),

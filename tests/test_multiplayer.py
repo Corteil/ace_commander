@@ -1738,7 +1738,32 @@ def first_to_3(h):
 M = Match(duel.FFA, 3, seed=79, setup=first_to_3)
 M.fly(5)
 check("279: the guests have the host's", [d_.win_kills() for d_ in M.d] == [3, 3, 3])
-check("281: the score is of how many: 0/3", M.d[1].hud_rows()[3][:5] == ("of", 8, 0, 0, 3), str(M.d[1].hud_rows()))
+check("281: the score is of how many: 0/3", M.d[1].hud_rows()[3][0] == "of"
+      and M.d[1].hud_rows()[3][3:5] == (0, 3), str(M.d[1].hud_rows()))
+
+
+class Rects:
+    """How far left and right the score line's rectangles go."""
+    lo, hi = 999, -999
+
+    def rgb(self, *a): return self
+
+    def fill(self): return self
+
+    def rectangle(self, x, y, w, h):
+        self.lo, self.hi = min(self.lo, x), max(self.hi, x + w)
+        return self
+
+
+for me_, best_, win_ in ((0, 0, 3), (2, 3, 5), (9, 11, 50), (48, 49, 50), (12, 12, 15)):
+    M.d[1].scores[:] = [best_, me_, 0] + [0] * (len(M.d[1].scores) - 3)
+    M.d[1].kills_to_win, M.d[1].hud_cache = win_, None
+    c_ = Rects()
+    cockpit.draw_net_line(c_, M.g[1], -98)
+    check("281: the score line is centred: %d | %d/%d" % (me_, best_, win_), abs(c_.lo + c_.hi) <= 5     # (a 1 is thin)
+          and -60 <= c_.lo and c_.hi <= 60, "%s to %s" % (c_.lo, c_.hi))
+M.d[1].scores[:] = [0] * len(M.d[1].scores)
+M.d[1].kills_to_win, M.d[1].hud_cache = 3, None
 check("279: and on their HUD", M.d[1].hud()[0][0] == "KILLS 0  BEST 0/3", str(M.d[1].hud()))
 
 # what a match opens with is over the countdown (Brian, 2026-12-25: FIRST TO 5 never seen: the
