@@ -45,10 +45,9 @@ monitor returns to the mirror.
 | Start | pause menu | launch |
 | Guide | escape pod (hold) | |
 
-If your pad's letters are laid out as Nintendo's (A on the right), put a file `pad.json` in
-`/apps/ace_hdmi` with:
-
-    {"labels": "nintendo"}
+If A and B are the wrong way round, your pad's letters are laid out as Nintendo's (A on the right). Open the
+[USB gamepad](https://github.com/Corteil/tildagon-firmware-builds/tree/main/apps/usb_gamepad) app, go to Setup and press
+C: it asks for A, then B, and saves what it finds for Ace: HDMI too. It also tests the buttons and sticks.
 
 The hints on the monitor name the gamepad's buttons while one is connected, and the badge's own when not. If
 a gamepad drops out, GAMEPAD LOST shows until it is back, for ten seconds at most.

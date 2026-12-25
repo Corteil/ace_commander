@@ -25,8 +25,9 @@ _BITS = ("dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "r
 
 
 # A pad labelled as Nintendo's (A right, B bottom, X top, Y left) still sends Xbox's names by
-# place, and nothing it says tells the two apart. pad.json in the app's folder, {"labels":
-# "nintendo"}, makes each button do what is printed on it, as the hints on the screen say.
+# place, and nothing it says tells the two apart. The USB gamepad app asks the player and saves it
+# in the badge's settings (gamepad_labels: "xbox" or "nintendo"), so each button does what is printed
+# on it, as the hints on the screen say. Without that, pad.json in the app's folder: {"labels": "nintendo"}.
 _NINTENDO = {"a": "b", "b": "a", "x": "y", "y": "x"}
 
 
@@ -34,9 +35,18 @@ def _settings():
     try:
         with open(__file__.rsplit("/", 1)[0] + "/pad.json") as f:
             got = json.load(f)
-            return got if isinstance(got, dict) else {}
     except (OSError, ValueError, NameError):
-        return {}
+        got = None
+    if not isinstance(got, dict):
+        got = {}
+    try:
+        import settings
+        labels = settings.get("gamepad_labels")
+    except (ImportError, AttributeError):       # (a computer's tests)
+        labels = None
+    if labels in ("xbox", "nintendo"):
+        got["labels"] = labels
+    return got
 
 
 def _names(settings):
