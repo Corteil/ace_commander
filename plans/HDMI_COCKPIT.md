@@ -1,7 +1,9 @@
 # Ace Commander on a monitor: HDMI cockpit and gamepad
 
 Status, 25 December 2026: **stages 1 and 2 are written and build, and the cockpit runs on a computer
-(`hosts/hdmi/tests/shots.py`). Nothing has run on the Pico or the badge yet.** Stage 5 isn't started.
+(`hosts/hdmi/tests/shots.py`). Stages 1-4 run on the badge
+and the monitor (2026-12-25): flight 20-28 pictures a second, title 16.** Stage 5 (gamepad): the driver builds, not yet
+run on a badge.
 
 Brian chose a **general monitor mode** that any badge app can use (`monitor.py`, in the HDMI hexpansion's repo;
 Ace has a copy), and asked for a **640 x 480 framebuffer** too: the BLIT command and `Monitor.blit()`.
@@ -31,7 +33,7 @@ All the game's drawing goes through one `ctx` object, which the Pi and the Tufty
 | Old Pico firmware | The app asks for `DRW1` before it writes anything | Older firmware could have its ID data overwritten |
 | Badge screen | Redrawn rarely, with a simple status page | Sending a frame to it costs about 25 ms |
 | App | A small second app, `ace_cockpit`, using the installed game's modules | Little flash needed; the normal game is unchanged |
-| Gamepad | Ordinary HID pads first | Xbox and XInput pads need a different driver |
+| Gamepad | Xbox 360 protocol pads | What Brian's pad speaks; HID pads would be more work |
 
 ## Stages
 
@@ -56,7 +58,8 @@ Each has a test, and the next one starts when it passes.
 - Nothing is merged or released: branches `hdmi-cockpit`, `feature/draw-mode` and one for the badge firmware.
 - Single player only. Multiplayer on the monitor comes later.
 - Only the dev badge, 7c4fad. The save is backed up first.
-- Stages 1-4 don't depend on 5. If the pad turns out to be XInput, 5 stops at a report of what it is.
+- Stages 1-4 don't depend on 5. The pad is XInput (Xbox 360 protocol, 045e:028e): it has its own small
+  driver in usbhost (firmware patch 0004) and needs no description read.
 
 ## Going back
 
