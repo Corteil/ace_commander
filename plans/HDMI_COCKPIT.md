@@ -73,3 +73,29 @@ Each has a test, and the next one starts when it passes.
   written in viper, and leaving out the badge's screen should win back about 25 ms.
 - **SPI2 is shared** with the mirror and with an SD card in SPI mode: the app detaches the mirror and puts it back.
 - **USB goes away** while the pad is in use, so stage 5 is watched over the serial link on port 5.
+
+## Speed (2026-12-25)
+
+Whole frames on the dev badge, pauses included, without the app system's own share (about 4 ms):
+
+| Scene | First version | Now |
+|---|---|---|
+| Practice, one ship | 32.8 ms | 15.9 ms |
+| Fight, 8 ships | 48.8 ms | 28.6 ms |
+| Career, just launched | 52.8 ms | 17.1 ms |
+| Career, station ahead | 61.7 ms | 20.9 ms |
+
+The real app with the gamepad
+on: 32-42 pictures a second (first version, in play: 16).
+
+- `buf[a:b] = data` on a long bytearray also moves everything after it: 0.9 ms a command. Compiled copies instead.
+- The planet and sun (`globe.py`) and ships (`wire.py`) are worked out in viper.
+- Gauges, digits and the fixed parts are packed only when they change.
+- Floats are objects: rectangles go through an array and are read as bits. 10-19 KB of garbage a frame is now 3-10.
+- A clean-up stops everything for 0.2 s. `more_memory()` makes them about a third as often.
+- The monitor shows 60 pictures a second, each in turn: the pause menu sent 80-90, and ran 1.4-2 s behind. `show()`
+  and the frame loop now keep to 60: a press is drawn in about 0.02 s.
+- An `import` inside a function searches the badge's storage each time: 64 ms.
+- The pad's reports made the badge's LEDs flicker; `pad_usb.steady_leds()` sends their data in one go.
+
+Tests: `hosts/hdmi/tests/test_draw.py` on a computer, `badge_same.py` on the badge (compiled against plain).

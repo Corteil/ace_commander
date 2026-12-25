@@ -61,12 +61,26 @@ def host_on():
             power.Enable5V(True)
 
 
+def steady_leds(on, was=None):
+    """The badge's LEDs flicker with a pad on: their data is sent in small pieces that an interrupt
+    must top up in time, and the pad's 250 reports a second make it late. On: sent in one go
+    instead, with interrupts off (0.6 ms). Returns how it was, to give back as was."""
+    try:
+        from esp32 import RMT
+        before = RMT.bitstream_rmt()
+        RMT.bitstream_rmt(False if on else was)
+        return before
+    except (ImportError, AttributeError):
+        return None
+
+
 class UsbPads:
     def __init__(self, app):
         self.feed = controls_pi.Feed()
         self.pads = pad_core.Pads(self.feed, app)
         self.names = _names()
         self.ours = False       # we turned the USB host on
+        self.leds = None        # how the LEDs' data was sent before (steady_leds)
         self.seen = -1
         self.tries = 0
         self.waited = 0         # ms without a pad
@@ -77,6 +91,8 @@ class UsbPads:
             return
         self.tries = TRIES
         self.waited = 0
+        if self.leds is None:
+            self.leds = steady_leds(True)
         if not usbhost.active():
             host_on()
             self.ours = True
@@ -88,6 +104,9 @@ class UsbPads:
         if self.ours:
             self.ours = False
             usbhost.stop()
+        if self.leds is not None:
+            steady_leds(False, self.leds)
+            self.leds = None
 
     def _gone(self, pid):
         self.last.pop(pid, None)
@@ -117,17 +136,23 @@ class UsbPads:
                 if not usbhost.connected() and not usbhost.hid_devices():
                     usbhost.stop()
                     host_on()
+        moved = {}                      # a pad's id -> its sticks as this frame began
         for _ in range(40):             # (a pad can send 250 a second)
             got = usbhost.hid_read()
             if got is None:
                 break
             pid, r = got
             if pid in self.last and r != self.last[pid] and len(r) >= 14:
-                self._report(pid, r, self.last[pid])
+                old = self.last[pid]
+                if pid not in moved:
+                    moved[pid] = old
+                self._buttons(pid, r, old)      # every report: a quick tap may be in two of them
                 self.last[pid] = r
+        for pid, old in moved.items():          # the sticks: only where they are now
+            self._axes(pid, self.last[pid], old)
         self.pads.tick(ms / 1000)
 
-    def _report(self, pid, r, old):
+    def _axes(self, pid, r, old):
         pads = self.pads
         if r[4:14] != old[4:14]:
             lt, rt, lx, ly, rx, ry = struct.unpack("<BBhhhh", r[4:14])
@@ -137,6 +162,9 @@ class UsbPads:
             pads.axis(pid, "lefty", max(-1.0, -ly / 32767))      # the pad's up is positive
             pads.axis(pid, "rightx", max(-1.0, rx / 32767))
             pads.axis(pid, "righty", max(-1.0, -ry / 32767))
+
+    def _buttons(self, pid, r, old):
+        pads = self.pads
         now = r[2] | r[3] << 8
         changed = now ^ (old[2] | old[3] << 8 if old else 0)
         if changed:

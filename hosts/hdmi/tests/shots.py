@@ -17,6 +17,8 @@ HDMI = os.environ.get("HDMI_REPO", os.path.join(os.path.dirname(REPO), "rp2350-h
 sys.path[:0] = [os.path.join(HDMI, "firmware/monitor/tests"), os.path.join(REPO, "hosts/hdmi/app"),
                 os.path.join(REPO, "hosts/pi")]
 import dash_pi
+import globe
+import wire
 import layout_hdmi
 import monitor
 import platform_pi
@@ -37,7 +39,7 @@ config.perf_log = 0
 pads = []
 config.input = lambda controls, owner: pads.append(controls)
 ck = importlib.import_module(PKG + ".cockpit")
-config.layout = layout_hdmi.HdmiLayout(ck, dash_pi)
+config.layout = layout_hdmi.HdmiLayout(ck, dash_pi, globe, wire)
 ace = importlib.import_module(PKG + ".ace")
 
 
