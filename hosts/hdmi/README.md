@@ -2,18 +2,19 @@
 
 Ace Commander's full cockpit on a monitor, from a Tildagon badge with the
 [HDMI hexpansion](https://github.com/Corteil/tildagon-HDMI-hextension). While you fly, the badge's
-own screen shows the rear view, or a status page. It has been tried on one 2026 badge with one gamepad so far.
+own screen shows the rear view, or a status page. It has been tried on a 2024 and a 2026 badge, with one
+gamepad, so far.
 
 ## What you need
 
-- A 2026 badge with **Ace Commander 1.4.0 or newer**, from the app store. Ace: HDMI runs that game, with
+- A 2024 or 2026 badge with **Ace Commander 1.4.0 or newer**, from the app store. Ace: HDMI runs that game, with
   the same save.
 - The HDMI hexpansion with firmware **pico2-v8 or newer**, and a monitor.
-- The custom badge firmware with HDMI support. The badge's ordinary firmware can't drive the
-  hexpansion's picture, and Ace: HDMI says so if you start it there.
-- For a gamepad: the version of that firmware with USB host and gamepad support, and a **wired** pad
-  that speaks the Xbox 360 protocol, in the badge's second USB-C socket. It needs an adapter made for
-  hosts ("OTG"). Without a gamepad, play with the badge's own buttons and joystick.
+- The custom badge firmware
+  [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost). The
+  badge's ordinary firmware can't drive the hexpansion's picture, and Ace: HDMI says so if you start it there.
+- For a gamepad: a **wired** one that speaks the Xbox 360 protocol, in the badge's second USB-C socket. It
+  needs an adapter made for hosts ("OTG"). Without a gamepad, play with the badge's own buttons.
 
 ## Putting it on
 
@@ -46,7 +47,7 @@ monitor returns to the mirror.
 | Guide | escape pod (hold) | |
 
 If A and B are the wrong way round, your pad's letters are laid out as Nintendo's (A on the right). Open the
-[USB gamepad](https://github.com/Corteil/tildagon-firmware-builds/tree/main/apps/usb_gamepad) app, go to Setup and press
+[USB gamepad](https://github.com/Corteil/tildagon-firmware-builds/tree/main/apps/usb_gamepad) app (in the firmware's zip), go to Setup and press
 C: it asks for A, then B, and saves what it finds for Ace: HDMI too. It also tests the buttons and sticks.
 
 The hints on the monitor name the gamepad's buttons while one is connected, and the badge's own when not. If
