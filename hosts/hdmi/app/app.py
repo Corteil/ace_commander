@@ -241,10 +241,14 @@ class AceCockpit(app.App):
         from system.scheduler import scheduler
         self.real = game
         last = lcd = drawn = time.ticks_ms()
+        half = None             # the badge's picture, drawn but not yet shown
         self.page = None
         await render_update()
         while True:
             if self.leaving or not scheduler.app_is_foregrounded(self):
+                if half is not None:
+                    display.end_frame(half)
+                    half = None
                 self._close()       # the mirror and the badge's game as they were
                 self._leave()
                 # minimise() only asks: until it has happened we still look like the app in front
@@ -261,6 +265,9 @@ class AceCockpit(app.App):
             now = time.ticks_ms()
             self.frame(min(250, time.ticks_diff(now, last)))
             last = now
+            if half is not None:
+                display.end_frame(half)
+                half = None
             seen = self.page is not None and self.page[0] == "view"
             if time.ticks_diff(now, lcd) > (VIEW_MS if seen else 1000):     # the badge's own screen
                 lcd = now
@@ -269,20 +276,19 @@ class AceCockpit(app.App):
                     self.page = page
                     drawn = now
                     if page[0] == "view":
-                        self._badge_now(scheduler, display)
+                        half = self._badge_now(scheduler, display.get_ctx())
                     else:
                         scheduler.render_needed.set()
             # no more pictures than the monitor shows; the badge's other tasks get the time
             await asyncio.sleep_ms(max(0, 17 - time.ticks_diff(time.ticks_ms(), now)))
 
-    def _badge_now(self, scheduler, display):
-        """A picture on the badge's own screen at once: half the time the badge's usual way takes
-        (52 ms against 100), which is for apps drawn all the time."""
-        ctx = display.get_ctx()
+    def _badge_now(self, scheduler, ctx):
+        """A picture on the badge's own screen, not by the badge's usual way: that takes 100 ms, and
+        this 45, half now and half (display.end_frame) after the monitor's next picture."""
         self.draw(ctx)
         for a in scheduler.on_top_stack:    # a notification, say
             a.draw(ctx)
-        display.end_frame(ctx)
+        return ctx
 
     # ---- the badge's own screen ----------------------------------------------------
     def update(self, delta):
