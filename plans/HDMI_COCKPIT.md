@@ -1,8 +1,9 @@
 # Ace Commander on a monitor: HDMI cockpit and gamepad
 
 Status, 25 December 2026: **stages 1-4 run on the badge and the monitor** (flight 20-28
-pictures a second, title 16), and on a computer (`hosts/hdmi/tests/shots.py`). Stage 5 (gamepad): the driver builds, not yet
-run on a badge.
+pictures a second, title 16), and on a computer (`hosts/hdmi/tests/shots.py`). Stage 5: the gamepad is read in
+the cockpit (25-27 a second); its buttons and sticks are still to be tried by hand. The pad can stop answering after the
+socket is switched off, so `pad_usb.py` switches its 5 V off and on at each start.
 
 Brian chose a **general monitor mode** that any badge app can use (`monitor.py`, in the HDMI hexpansion's repo;
 Ace has a copy), and asked for a **640 x 480 framebuffer** too: the BLIT command and `Monitor.blit()`.
