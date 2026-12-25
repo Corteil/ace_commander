@@ -61,12 +61,26 @@ def host_on():
             power.Enable5V(True)
 
 
+def steady_leds(on, was=None):
+    """The badge's LEDs flicker with a pad on: their data is sent in small pieces that an interrupt
+    must top up in time, and the pad's 250 reports a second make it late. On: sent in one go
+    instead, with interrupts off (0.6 ms). Returns how it was, to give back as was."""
+    try:
+        from esp32 import RMT
+        before = RMT.bitstream_rmt()
+        RMT.bitstream_rmt(False if on else was)
+        return before
+    except (ImportError, AttributeError):
+        return None
+
+
 class UsbPads:
     def __init__(self, app):
         self.feed = controls_pi.Feed()
         self.pads = pad_core.Pads(self.feed, app)
         self.names = _names()
         self.ours = False       # we turned the USB host on
+        self.leds = None        # how the LEDs' data was sent before (steady_leds)
         self.seen = -1
         self.tries = 0
         self.waited = 0         # ms without a pad
@@ -77,6 +91,8 @@ class UsbPads:
             return
         self.tries = TRIES
         self.waited = 0
+        if self.leds is None:
+            self.leds = steady_leds(True)
         if not usbhost.active():
             host_on()
             self.ours = True
@@ -88,6 +104,9 @@ class UsbPads:
         if self.ours:
             self.ours = False
             usbhost.stop()
+        if self.leds is not None:
+            steady_leds(False, self.leds)
+            self.leds = None
 
     def _gone(self, pid):
         self.last.pop(pid, None)

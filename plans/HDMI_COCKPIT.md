@@ -93,5 +93,9 @@ on: 32-42 pictures a second (first version, in play: 16).
 - Gauges, digits and the fixed parts are packed only when they change.
 - Floats are objects: rectangles go through an array and are read as bits. 10-19 KB of garbage a frame is now 3-10.
 - A clean-up stops everything for 0.2 s. `more_memory()` makes them about a third as often.
+- The monitor shows 60 pictures a second, each in turn: the pause menu sent 80-90, and ran 1.4-2 s behind. `show()`
+  and the frame loop now keep to 60: a press is drawn in about 0.02 s.
+- An `import` inside a function searches the badge's storage each time: 64 ms.
+- The pad's reports made the badge's LEDs flicker; `pad_usb.steady_leds()` sends their data in one go.
 
 Tests: `hosts/hdmi/tests/test_draw.py` on a computer, `badge_same.py` on the badge (compiled against plain).

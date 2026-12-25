@@ -17,6 +17,9 @@ host.hid_changes = lambda: host.n
 host.hid_devices = lambda: host.devs
 host.hid_read = lambda: host.queue.pop(0) if host.queue else None
 sys.modules["usbhost"] = host
+leds = [True]               # how the badge sends its LEDs' data: True, in small pieces
+sys.modules["esp32"] = types.SimpleNamespace(RMT=types.SimpleNamespace(
+    bitstream_rmt=lambda *v: leds.__setitem__(slice(None), v or leds) or leds[0]))
 
 
 def load(name, path):
@@ -52,7 +55,7 @@ ace, controls = Ace(), Controls()
 p = pad_usb.UsbPads(lambda: ace)
 p.feed.attach(controls)
 p.start()
-assert host.on and p.ours
+assert host.on and p.ours and leds == [False]
 p.poll(20)
 host.devs, host.n = [(1, 1, 5, 6, b""), (7, 3, 0x45e, 0x28e, b"")], 1
 host.queue = [(1, bytes(8)), (7, report(1 << 12))]
@@ -79,7 +82,7 @@ host.devs, host.n = [], 2
 p.poll(20)
 assert not controls.held("k_SPACE") and ace.analog is None and not p.last
 p.stop()
-assert not host.on
+assert not host.on and leds == [True]
 # a pad with Nintendo's labels: the right-hand button (Xbox's B) is printed A, and chooses
 assert p.names is pad_usb._BITS
 real_open = open

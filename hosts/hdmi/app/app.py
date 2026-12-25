@@ -213,7 +213,8 @@ class AceCockpit(app.App):
             if time.ticks_diff(now, lcd) > self.lcd_every:
                 lcd = now
                 scheduler.render_needed.set()
-            await asyncio.sleep(0)
+            # no more pictures than the monitor shows; the badge's other tasks get the time
+            await asyncio.sleep_ms(max(0, 17 - time.ticks_diff(time.ticks_ms(), now)))
 
     # ---- the badge's own screen ----------------------------------------------------
     def update(self, delta):
