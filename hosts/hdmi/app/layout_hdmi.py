@@ -3,6 +3,17 @@ its dashboard, 320 x 60 (dash_pi.py), at two monitor pixels a unit. Everything e
 is drawn on its 240 x 240 canvas in the middle, at the same scale."""
 K = 2                   # monitor pixels a canvas unit
 SPLIT = 360             # the dashboard has its own 16 colours from this line down
+PAGES = ("status", "inventory", "market", "chart", "data")      # ace.SCREENS: instead of the flight
+
+
+def colours(monitor, real):
+    """Before a picture is drawn: the dashboard's own 16 colours only while it is there. On any
+    other page a line of text across SPLIT had its lower half in the wrong ones, or in black."""
+    dash = real.mode == "flight" and not real.paused and real.fsub not in PAGES
+    want = SPLIT if dash else 480
+    if monitor.ctx.split_at != want:
+        monitor.ctx._still.clear()      # (packed for the other)
+        monitor.split(want)
 
 
 class HdmiLayout:
@@ -15,8 +26,9 @@ class HdmiLayout:
     def __init__(self, ck, dash, globe, wire):
         self.ck = ck
         # the game's own drawing, done quicker for this screen
-        ck._globe = lambda ctx, *a: globe.draw(ctx, ck, *a)
         old = ck.draw_ship
+        self.own = (ck._globe, old, ck.number)      # for the badge's own screen (badge_page.view)
+        ck._globe = lambda ctx, *a: globe.draw(ctx, ck, *a)
 
         def draw_ship(ctx, o, rgb=None, wire_min=ck.WIRE_MIN, solid=False):
             return wire.draw(ctx, ck, old, o, rgb, wire_min, solid)

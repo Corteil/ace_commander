@@ -15,6 +15,8 @@ from . import controls_pi, pad_core
 TRY_MS = 2500               # no pad after this long: its power goes off and on again...
 TRIES = 2                   # ... this many times
 OFF_MS = 400                # how long the power stays off
+BOUNCE_MS = 40              # a button let go of for less than this was never let go of: its
+                            # contacts bounce, and one press counted as several
 PAD = 3                     # usbhost.hid_devices()'s kind
 _BITS = ("dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "rightstick",
          "leftshoulder", "rightshoulder", "guide", None, "a", "b", "x", "y")
@@ -26,14 +28,43 @@ _BITS = ("dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "r
 _NINTENDO = {"a": "b", "b": "a", "x": "y", "y": "x"}
 
 
-def _names():
+def _settings():
     try:
         with open(__file__.rsplit("/", 1)[0] + "/pad.json") as f:
-            if json.load(f).get("labels") == "nintendo":
-                return tuple([_NINTENDO.get(b, b) for b in _BITS])
-    except (OSError, ValueError, NameError, AttributeError):
-        pass
+            got = json.load(f)
+            return got if isinstance(got, dict) else {}
+    except (OSError, ValueError, NameError):
+        return {}
+
+
+def _names(settings):
+    if settings.get("labels") == "nintendo":
+        return tuple([_NINTENDO.get(b, b) for b in _BITS])
     return _BITS
+
+
+class Log:
+    """{"log": true} in pad.json: what the pad sent and what the game was told, into pad_log.txt
+    as the game is left. n: reports so far (4 ms each on most pads); ms: the game's clock."""
+
+    def __init__(self, feed):
+        self.lines = []
+        self.n = self.ms = 0
+        down, up = feed.down, feed.up
+        feed.down = lambda key: (self.add("  game: down " + key.name), down(key))
+        feed.up = lambda key: (self.add("  game: up " + key.name), up(key))
+
+    def add(self, what):
+        if len(self.lines) < 600:
+            self.lines.append("%d ms, report %d: %s" % (self.ms, self.n, what))
+
+    def save(self):
+        try:
+            with open(__file__.rsplit("/", 1)[0] + "/pad_log.txt", "w") as f:
+                for line in self.lines:
+                    f.write(line + "\n")
+        except OSError as e:
+            print("pad log:", e)
 
 
 def host_on():
@@ -78,7 +109,11 @@ class UsbPads:
     def __init__(self, app):
         self.feed = controls_pi.Feed()
         self.pads = pad_core.Pads(self.feed, app)
-        self.names = _names()
+        settings = _settings()
+        self.names = _names(settings)
+        self.log = Log(self.feed) if settings.get("log") else None
+        self.now = 0            # ms, by the game's clock
+        self.letting = {}       # (pad's id, button) -> when it was let go of (BOUNCE_MS)
         self.ours = False       # we turned the USB host on
         self.leds = None        # how the LEDs' data was sent before (steady_leds)
         self.seen = -1
@@ -101,6 +136,8 @@ class UsbPads:
     def stop(self):
         for pid in list(self.last):
             self._gone(pid)
+        if self.log is not None:
+            self.log.save()
         if self.ours:
             self.ours = False
             usbhost.stop()
@@ -110,6 +147,8 @@ class UsbPads:
 
     def _gone(self, pid):
         self.last.pop(pid, None)
+        for key in [k for k in self.letting if k[0] == pid]:
+            del self.letting[key]
         self.pads.remove(pid)
 
     def poll(self, ms):
@@ -136,12 +175,18 @@ class UsbPads:
                 if not usbhost.connected() and not usbhost.hid_devices():
                     usbhost.stop()
                     host_on()
+        self.now += ms
+        log = self.log
+        if log is not None:
+            log.ms = self.now
         moved = {}                      # a pad's id -> its sticks as this frame began
         for _ in range(40):             # (a pad can send 250 a second)
             got = usbhost.hid_read()
             if got is None:
                 break
             pid, r = got
+            if log is not None:
+                log.n += 1
             if pid in self.last and r != self.last[pid] and len(r) >= 14:
                 old = self.last[pid]
                 if pid not in moved:
@@ -150,6 +195,10 @@ class UsbPads:
                 self.last[pid] = r
         for pid, old in moved.items():          # the sticks: only where they are now
             self._axes(pid, self.last[pid], old)
+        if self.letting:
+            for key in [k for k, t in self.letting.items() if self.now - t >= BOUNCE_MS]:
+                del self.letting[key]
+                self.pads.button(key[0], key[1], False)
         self.pads.tick(ms / 1000)
 
     def _axes(self, pid, r, old):
@@ -164,10 +213,15 @@ class UsbPads:
             pads.axis(pid, "righty", max(-1.0, -ry / 32767))
 
     def _buttons(self, pid, r, old):
-        pads = self.pads
         now = r[2] | r[3] << 8
         changed = now ^ (old[2] | old[3] << 8 if old else 0)
         if changed:
             for i in range(16):
-                if changed >> i & 1 and self.names[i]:
-                    pads.button(pid, self.names[i], bool(now >> i & 1))
+                name = self.names[i]
+                if changed >> i & 1 and name:
+                    if self.log is not None:
+                        self.log.add("pad: %s %s" % (name, "down" if now >> i & 1 else "up"))
+                    if not now >> i & 1:
+                        self.letting[(pid, name)] = self.now
+                    elif self.letting.pop((pid, name), None) is None:   # (else a bounce)
+                        self.pads.button(pid, name, True)

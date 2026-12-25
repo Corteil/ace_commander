@@ -65,7 +65,24 @@ assert controls.hit("confirm") and controls.held("C") and ace.analog is None
 controls.end_frame()
 host.queue = [(7, report()), (7, report(1 << 13)), (7, report())]
 p.poll(20)
-assert controls.hit("cancel") and not controls.held("cancel") and not controls.held("C")
+assert controls.hit("cancel")
+p.poll(50)
+assert not controls.held("cancel") and not controls.held("C")
+# contacts that bounce, on the way down and up, across frames: one press
+hits = 0
+for b in (1, 0, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0):
+    controls.end_frame()
+    host.queue = [(7, report(b << 12))]
+    p.poll(17)
+    hits += controls.hit("confirm")
+assert hits == 1 and not controls.held("C"), hits
+# two real presses, 70 ms apart, are two
+for b in (1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0):
+    controls.end_frame()
+    host.queue = [(7, report(b << 12))]
+    p.poll(17)
+    hits += controls.hit("confirm")
+assert hits == 3, hits
 # off the flight the left stick is the joystick: up is up
 host.queue = [(7, report(ly=32767))]
 p.poll(20)
@@ -101,5 +118,12 @@ n.poll(20)
 assert controls.held("confirm") and not controls.held("cancel")
 host.queue = [(8, report(1 << 12))]
 n.poll(20)
+n.poll(50)          # (it lets go BOUNCE_MS later)
 assert controls.held("cancel") and not controls.held("confirm")
+# the log says what came and what the game was told
+n.log = pad_usb.Log(n.feed)
+host.queue = [(8, report())]
+n.poll(20)
+n.poll(50)
+assert [x.split(": ", 1)[1] for x in n.log.lines] == ["pad: b up", "  game: up F"], n.log.lines
 print("pad_usb.py: all passed")

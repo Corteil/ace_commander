@@ -98,4 +98,16 @@ on: 32-42 pictures a second (first version, in play: 16).
 - An `import` inside a function searches the badge's storage each time: 64 ms.
 - The pad's reports made the badge's LEDs flicker; `pad_usb.steady_leds()` sends their data in one go.
 
-Tests: `hosts/hdmi/tests/test_draw.py` on a computer, `badge_same.py` on the badge (compiled against plain).
+## The badge's own screen (2026-12-25)
+
+`badge_page.py`: in flight the rear view (the front, when the monitor looks another way), 4 a second; docked the status
+page; on the title and paused the gamepad's buttons. BADGE in the pause menu: VIEW or STATUS.
+
+| Pictures a second on the monitor | STATUS | VIEW |
+|---|---|---|
+| Career flight | 38.9 | 33.7 |
+| Fight | 35.6 | 30.3 |
+
+The badge's usual way of drawing took 100 ms a picture (a black one 58); straight to the display, without the ring, about 45.
+
+Tests: `hosts/hdmi/tests/test_page.py`, `test_draw.py` on a computer, `badge_same.py` on the badge (compiled against plain).

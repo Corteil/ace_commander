@@ -65,6 +65,7 @@ class Run:
 
     def frame(self, ms=50):
         self.app.update(ms)
+        layout_hdmi.colours(self.m, self.app)
         c = self.m.ctx
         c.ox, c.oy, c.scale, c.line_width = 320, 240, 2, 1
         self.app.draw(c)

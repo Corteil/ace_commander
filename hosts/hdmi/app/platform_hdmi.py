@@ -1,9 +1,7 @@
 """The badge's platform (platform_tildagon.py) with the monitor for a screen. make() gives what
 config.platform wants: App, Input, owner_name and a Platform whose frame loop draws on the
-monitor, and only now and then on the badge."""
+monitor, and on the badge only what badge_page.py has."""
 import time
-
-LCD_EVERY = 3000        # ms between pictures on the badge's own screen: each costs about 25 ms
 
 
 def make(pt, cockpit_app):

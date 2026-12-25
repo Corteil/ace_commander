@@ -49,6 +49,22 @@ def more_memory():
         return None
 
 
+VIEW_MS = 250           # between pictures of the rear or front view on the badge's own screen
+_SETTING = __file__.rsplit("/", 1)[0] + "/badge.txt"
+
+
+def _badge_view(new=None):
+    """The pause menu's BADGE line, kept in a file: True for the view, False for the status page."""
+    try:
+        if new is not None:
+            with open(_SETTING, "w") as f:
+                f.write("VIEW" if new else "STATUS")
+        with open(_SETTING) as f:
+            return f.read() != "STATUS"
+    except OSError:
+        return True if new is None else new
+
+
 def _game_modules():
     return [k for k in sys.modules if k == GAME or k.startswith(GAME + ".")]
 
@@ -63,7 +79,11 @@ class AceCockpit(app.App):
         self.real = None
         self.leaving = False
         self.error = None
-        self.said = "STARTING"
+        self.said = "STARTING"  # loading
+        self.done = 0           # how much of it, 0 to 1
+        self.page = None        # what the badge's own screen shows (badge_page.page)
+        self.badge_page = None
+        self.badge_view = _badge_view()     # in flight: the rear or front view (else the status page)
         self.ours = {}          # our copy of the game's modules, while it isn't in use
         self.theirs = {}        # the badge game's
         self.inside = False
@@ -83,6 +103,22 @@ class AceCockpit(app.App):
             sys.modules.update(self.theirs)
             self.inside = False
 
+    def _menu_line(self, real):
+        """BADGE: VIEW / STATUS in the pause menu, under the game's own VIEW line."""
+        top, pick = real._fitems_top, real._fpick
+
+        def items():
+            got = top()
+            got.insert(min(2, len(got)), "BADGE: " + ("VIEW" if self.badge_view else "STATUS"))
+            return got
+
+        def picked(item):
+            if item.startswith("BADGE: "):
+                self.badge_view = _badge_view(not self.badge_view)
+            else:
+                pick(item)
+        real._fitems_top, real._fpick = items, picked
+
     # ---- start and stop ----------------------------------------------------------
     def _import(self, name):
         return __import__(GAME + "." + name, None, None, ["x"])
@@ -94,13 +130,19 @@ class AceCockpit(app.App):
         dash = __import__(here + ".dash_pi", None, None, ["x"])
         globe = __import__(here + ".globe", None, None, ["x"])
         wire = __import__(here + ".wire", None, None, ["x"])
+        self.colours = layout_hdmi.colours
         self.rate = platform_hdmi.Rate()
         pad_usb = __import__(here + ".pad_usb", None, None, ["x"])
         self.pads = pad_usb.UsbPads(lambda: self.real)
-        self.lcd_every = platform_hdmi.LCD_EVERY
+        self.badge_page = __import__(here + ".badge_page", None, None, ["x"])
         for name in STEPS:
             self.said = name
             self._loading(STEPS.index(name))
+            done = STEPS.index(name) * 4 // len(STEPS) / 4
+            if done != self.done or self.page is None:      # (in quarters: each picture takes a while)
+                self.done = done
+                self.page = ("load", done)
+                await render_update()
             try:
                 m = self._import(name)
             except ImportError:
@@ -121,6 +163,10 @@ class AceCockpit(app.App):
             gc.collect()
             await asyncio.sleep(0)
         self.said = None
+        self.legal_name = self._import("game").legal_name
+        self.hold_used = self._import("market").hold_used
+        self.cockpit = self._import("cockpit")
+        self.config = self._import("config")
 
     def _open(self):
         monitor = __import__(__name__.rsplit(".", 1)[0] + ".monitor", None, None, ["x"])
@@ -162,6 +208,7 @@ class AceCockpit(app.App):
             self._open()
             await self._load(render_update)
             self.real = self._import("ace").AceCommander(self)
+            self._menu_line(self.real)
             self.pads.start()
             await self.real.run(render_update)
         except Exception as e:
@@ -180,6 +227,8 @@ class AceCockpit(app.App):
         self.pads.poll(ms)
         self.real.update(ms)
         b = us()
+        if self.monitor is not None:
+            self.colours(self.monitor, self.real)
         c = self._canvas()
         self.real.draw(c)
         d = us()
@@ -188,12 +237,18 @@ class AceCockpit(app.App):
         self.rate.add(a, b, d, us())
 
     async def frames(self, game, render_update):
+        import display
         from system.scheduler import scheduler
         self.real = game
-        last = lcd = time.ticks_ms()
+        last = lcd = drawn = time.ticks_ms()
+        half = None             # the badge's picture, drawn but not yet shown
+        self.page = None
         await render_update()
         while True:
             if self.leaving or not scheduler.app_is_foregrounded(self):
+                if half is not None:
+                    display.end_frame(half)
+                    half = None
                 self._close()       # the mirror and the badge's game as they were
                 self._leave()
                 # minimise() only asks: until it has happened we still look like the app in front
@@ -210,11 +265,30 @@ class AceCockpit(app.App):
             now = time.ticks_ms()
             self.frame(min(250, time.ticks_diff(now, last)))
             last = now
-            if time.ticks_diff(now, lcd) > self.lcd_every:
+            if half is not None:
+                display.end_frame(half)
+                half = None
+            seen = self.page is not None and self.page[0] == "view"
+            if time.ticks_diff(now, lcd) > (VIEW_MS if seen else 1000):     # the badge's own screen
                 lcd = now
-                scheduler.render_needed.set()
+                page = self.badge_page.page(self, self.legal_name, self.hold_used)
+                if page != self.page or (page[0] == "view" and not self.real.paused) or time.ticks_diff(now, drawn) > 15000:   # (or something drew over it)
+                    self.page = page
+                    drawn = now
+                    if page[0] == "view":
+                        half = self._badge_now(scheduler, display.get_ctx())
+                    else:
+                        scheduler.render_needed.set()
             # no more pictures than the monitor shows; the badge's other tasks get the time
             await asyncio.sleep_ms(max(0, 17 - time.ticks_diff(time.ticks_ms(), now)))
+
+    def _badge_now(self, scheduler, ctx):
+        """A picture on the badge's own screen, not by the badge's usual way: that takes 100 ms, and
+        this 45, half now and half (display.end_frame) after the monitor's next picture."""
+        self.draw(ctx)
+        for a in scheduler.on_top_stack:    # a notification, say
+            a.draw(ctx)
+        return ctx
 
     # ---- the badge's own screen ----------------------------------------------------
     def update(self, delta):
@@ -228,6 +302,17 @@ class AceCockpit(app.App):
 
     def draw(self, ctx):
         ctx.save()
+        if self.error is None and self.page is not None:
+            if self.page[0] == "view" and self.inside:
+                try:
+                    self.badge_page.view(ctx, self.page, self.cockpit, self.config, self.real.game)
+                except Exception as e:      # not worth the flight: the status page instead
+                    sys.print_exception(e)
+                    self.badge_view = False
+            elif self.page[0] != "view":
+                self.badge_page.draw(ctx, self.page)
+            ctx.restore()
+            return
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
         ctx.text_align = ctx.CENTER
         ctx.font_size = 22
@@ -244,7 +329,7 @@ class AceCockpit(app.App):
                     line = (line + " " + w).strip()
             ctx.rgb(0.6, 0.6, 0.6).move_to(0, 85).text("F: back")
         else:
-            ctx.rgb(0.6, 0.6, 0.6).move_to(0, 0).text("on the monitor")
+            ctx.rgb(0.6, 0.6, 0.6).move_to(0, 0).text("HDMI enabled")
         ctx.restore()
 
 
