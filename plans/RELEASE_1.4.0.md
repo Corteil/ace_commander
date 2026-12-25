@@ -15,6 +15,9 @@
 - **TEST SOUND** in Options plays a tune on the port you chose. Changing SOUND PORT is now silent, and it leaves a port alone if another hexpansion is using it.
 - Fixed: the HDMI hexpansion's picture froze when the game started with SOUND PORT on the same port.
 
+### Every device
+- **The version is shown** at the bottom of OPTIONS, so you can check that everyone has the same one.
+
 ### Raspberry Pi and PC
 - **Photo mode:** set up ships, lasers and missiles, play the scene in slow motion or a frame at a time, and save pictures. Fly any ship, or open a recorded game. Start it with `--photo`, or from its desktop shortcut.
 
@@ -23,7 +26,7 @@
 - It needs this version of the game, the hexpansion's [pico2-v8](https://github.com/Corteil/tildagon-HDMI-hextension/releases/tag/pico2-v8) firmware, and the badge firmware [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost), which is a test release.
 - Tried on a 2024 and a 2026 badge, with one gamepad.
 
-Builds 275-282.
+Builds 275-283.
 
 ## Installing
 - **Tildagon badge:** install or update Ace Commander from the badge's app store.

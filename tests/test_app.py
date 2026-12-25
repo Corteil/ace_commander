@@ -149,6 +149,13 @@ tick(a, fresh=["A"])
 tick(a, fresh=["D"]); tick(a, fresh=["B"]); assert a.fmenu == 0, "lettered buttons don't move the menu"
 tick(a, fresh=["JOYDOWN"]); assert a.fmenu == 1
 a.fmenu = a._fitems_top().index("OPTIONS"); tick(a, fresh=["C"]); assert a.fsub == "options" and a.om.page is None
+_said = []
+_ck = sys.modules["ace_commander.cockpit"]
+_text = _ck.text
+_ck.text = lambda ctx, t, *rest, **kw: (_said.append(t), _text(ctx, t, *rest, **kw))[1]
+a.draw(CountCtx())
+_ck.text = _text
+assert "VERSION " + sys.modules["ace_commander.ace"].build() in _said and sys.modules["ace_commander.ace"].build() != "?", "OPTIONS says the version (build 283)"
 tx = texts(a)
 assert "OPTIONS" in tx and "CONTROLS" in tx and "QUIT TO TITLE" not in tx
 a.om.sel = [l for l, w in a._opt_lines(None)].index("CONTROLS")

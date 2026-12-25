@@ -3327,6 +3327,8 @@ class AceCommander(PLATFORM.App):
             text(ctx, "more with a commander", 0, 46, 10, cockpit.GREY)
         text(ctx, "C: open / change   < >", 0, 74, 11, cockpit.GREY)
         text(ctx, "F: back", 0, 88, 11, cockpit.GREY)
+        if m.page is None:
+            text(ctx, "VERSION " + build(), 0, 102, 10, cockpit.GREY)
 
     def _fitems(self):
         """The lines on the current page of the in-flight menu."""

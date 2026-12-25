@@ -3716,3 +3716,5 @@ what is now `ace.py` (renamed in build 50).
   DOCK, then a crash as before. Raiders are told SHIELDS DOWN: DOCK NOW. Before, only the computer's pirates docked.
   - CLAIM has a third kind, DOCK (PROTOCOL.md 4.9): the envelope is still 0xA5, but the host and the raider both
     need this build. The Pi's computer pilots don't dock.
+- **Build 283** (2026-12-25, Brian, trying 1.4.0: "unable to see version"): OPTIONS' first page says VERSION 1.4.0 at the
+  bottom. It was only on the DEBUG page, which is hidden unless DEBUG is on.
