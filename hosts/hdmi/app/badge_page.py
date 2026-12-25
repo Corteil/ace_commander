@@ -1,7 +1,8 @@
 """The badge's own screen while the game is on the monitor. In flight: the view behind, or ahead
-while the monitor looks another way (the pause menu's BADGE line changes it to the status page).
+while the monitor looks another way, and ahead when paused (the pause menu's BADGE line changes
+it to the status page, and paused to the gamepad's buttons).
 Docked, and while the docking computer flies: the status page, what the cockpit has no room for.
-Everywhere else, on the title and paused: what the gamepad's buttons do.
+Everywhere else, on the title say: what the gamepad's buttons do.
 
 page(app) says what to show, as a tuple. A picture costs the game about 25 ms or more, so app.py
 draws one only when that has changed."""
@@ -31,19 +32,22 @@ def page(app, legal_name, hold_used):
     pad = app.pads is not None and bool(app.pads.last)
     g, c = a.game, a.cmdr
     flying = a.mode == "flight" and not a.paused and g is not None and not g.over
-    see = flying and app.badge_view and not getattr(g, "autodock", False)
+    see = app.badge_view and (
+        (flying and not getattr(g, "autodock", False))
+        or (a.mode == "flight" and a.paused and g is not None and not g.over))
+    which = 0 if a.paused or (g is not None and g.view) else 1      # paused: always ahead
     if see and (not a.career or c is None or a.galaxy is None or c.system is None):
-        return ("view", pad, 0 if g.view else 1, g.condition(), "KILLS %d" % g.kills)
+        return ("view", pad, which, g.condition(), "KILLS %d" % g.kills)
     if flying and not a.career:
         return ("status", pad, "PRACTICE", g.condition(),
                 (("KILLS", str(g.kills), YELLOW), ("SCORE", str(g.score), CYAN), ("WAVE", str(g.wave), CYAN)))
-    if not (flying or a.mode == "docked") or c is None or a.galaxy is None or c.system is None:
+    if not (see or flying or a.mode == "docked") or c is None or a.galaxy is None or c.system is None:
         return ("guide", pad)
     gal = a.galaxy
     if see:
         words = "FUEL " + _ly(c.fuel) if a.target is None else "%s %s" % (
             gal.system(a.target).name, _ly(gal.distance(c.system, a.target)))
-        return ("view", pad, 0 if g.view else 1, g.condition(), words)
+        return ("view", pad, which, g.condition(), words)
     here = "WITCHSPACE" if flying and a.witch is not None else gal.system(c.system).name.upper()
     cond = g.condition() if flying else "DOCKED"
     if a.target is None:
@@ -82,15 +86,16 @@ def _world(ctx, ck, config, g, which):
     lay = config.layout
     quick = ck._globe, ck.draw_ship, ck.number
     size = ck.VIEW_HW, ck.VIEW_HH
-    view, beam = g.view, g.beam
+    view, beam, auto = g.view, g.beam, g.autodock
     try:
         config.layout = _Round(lay.dust_x)
         ck._globe, ck.draw_ship, ck.number = lay.own    # (the quick ones are for the monitor)
         g.view = which
+        g.autodock = False      # from your ship, not from behind it
         g.beam = 0.0            # your laser is the monitor's view's
         ck.draw_world(ctx, g)
     finally:
-        g.view, g.beam = view, beam
+        g.view, g.beam, g.autodock = view, beam, auto
         ck._globe, ck.draw_ship, ck.number = quick
         ck.VIEW_HW, ck.VIEW_HH = size
         config.layout = lay

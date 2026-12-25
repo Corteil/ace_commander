@@ -130,6 +130,7 @@ class AceCockpit(app.App):
         dash = __import__(here + ".dash_pi", None, None, ["x"])
         globe = __import__(here + ".globe", None, None, ["x"])
         wire = __import__(here + ".wire", None, None, ["x"])
+        self.colours = layout_hdmi.colours
         self.rate = platform_hdmi.Rate()
         pad_usb = __import__(here + ".pad_usb", None, None, ["x"])
         self.pads = pad_usb.UsbPads(lambda: self.real)
@@ -226,6 +227,8 @@ class AceCockpit(app.App):
         self.pads.poll(ms)
         self.real.update(ms)
         b = us()
+        if self.monitor is not None:
+            self.colours(self.monitor, self.real)
         c = self._canvas()
         self.real.draw(c)
         d = us()
@@ -262,7 +265,7 @@ class AceCockpit(app.App):
             if time.ticks_diff(now, lcd) > (VIEW_MS if seen else 1000):     # the badge's own screen
                 lcd = now
                 page = self.badge_page.page(self, self.legal_name, self.hold_used)
-                if page != self.page or page[0] == "view" or time.ticks_diff(now, drawn) > 15000:   # (or something drew over it)
+                if page != self.page or (page[0] == "view" and not self.real.paused) or time.ticks_diff(now, drawn) > 15000:   # (or something drew over it)
                     self.page = page
                     drawn = now
                     if page[0] == "view":

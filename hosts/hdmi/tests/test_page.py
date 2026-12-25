@@ -112,10 +112,34 @@ for career in (False, True):
     g.set_view(2)
     front = see(0, "front")
     assert front != rear
+    a.paused = True             # paused: ahead, whichever way the monitor looked, or docking
+    assert see(0, "paused") == front
+    pages.pop()
     g.set_view(0)
     g.autodock = True
+    assert see(0, "paused, docking") == front and g.autodock
+    pages.pop()
+    a.paused = False
     assert badge_page.page(app, game.legal_name, market.hold_used)[0] == "status"
     g.autodock = False
+# the pause menu on the monitor: every line whole, wherever the dashboard's colours begin
+if a.galaxy is not None:
+    top = a._fitems_top
+    a.paused = True
+    for n in range(4, 12):
+        a._fitems_top = lambda: ["LINE"] * n
+        heights = set()
+        for i in range(n):
+            a.fmenu = i
+            r.frames(1)
+            y = 240 + 2 * ((-44 + 13 * i) if n > 6 else (-40 + 16 * i))
+            lit = [any(r.m.screen.pixel(x, y + d) not in ((0, 0, 0),) for x in range(290, 350)) for d in range(-7, 7)]
+            green = {r.m.screen.pixel(x, y + d) for x in range(290, 350) for d in range(-7, 7)} - {(0, 0, 0)}
+            assert len(green) == 1, ("a menu line in two colours", n, i, green)
+            heights.add(tuple(lit))
+        assert len(heights) == 1, ("a menu line is cut", n, heights)
+    a._fitems_top = top
+    a.paused = False
 if len(sys.argv) > 1:
     sheet = pygame.Surface((480 * 4, 480 * ((len(pages) + 3) // 4)))
     for i, s in enumerate(pages):
