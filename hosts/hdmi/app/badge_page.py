@@ -19,6 +19,10 @@ GUIDE = (("L STICK", "speed, yaw"), ("R STICK", "steer"), ("RT", "fire"), ("LT",
          ("RB", "energy bomb"), ("A", "jump drive"), ("B", "dock computer"), ("X", "hyperspace"),
          ("Y", "screens"), ("D-PAD", "views"), ("START", "pause"))
 
+# the badge's own controls, without a pad
+BADGE_GUIDE = (("JOYSTICK", "steer, choose"), ("C", "fire, select"), ("D", "missile"), ("B", "energy bomb"),
+               ("F", "faster"), ("E", "slower"), ("A", "pause menu"))
+
 
 def _ly(d):
     return "%d.%d LY" % (d // 10, d % 10)
@@ -136,12 +140,13 @@ def draw(ctx, p):
     if kind == "guide":
         _text(ctx, "GAMEPAD" if p[1] else "NO GAMEPAD", 0, -88, 14, YELLOW if p[1] else RED, C)
         y = -67
-        for name, does in GUIDE:
+        for name, does in GUIDE if p[1] else BADGE_GUIDE:
             _text(ctx, name, -14, y, 14, WHITE, R)
             _text(ctx, does, -4, y, 14, CYAN, L)
             y += 14.5
         if not p[1]:
-            _text(ctx, "plug it in", 0, 95, 12, RED, C)
+            _text(ctx, "or plug one in", 0, 54, 12, GREY, C)
+            _text(ctx, "Title screen: F quits", 0, 78, 14, YELLOW, C)
         return
     _text(ctx, p[2], 0, -84, 20, WHITE, C)
     _text(ctx, WORDS.get(p[3], p[3]), 0, -59, 20, rgb, C)

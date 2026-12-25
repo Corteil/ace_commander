@@ -22,7 +22,9 @@ Copy the folder `ace_hdmi` into the badge's `/apps`, for example with mpremote:
     mpremote fs cp -r ace_hdmi :/apps/
     mpremote reset
 
-Then choose **Ace: HDMI** in the badge's menu. To go back, choose QUIT on its title screen; the
+Then choose **Ace: HDMI** in the badge's menu. To go back, choose QUIT on its title screen, or press
+the badge's F there if no gamepad is connected. From a flight, A (or Start on the pad) opens the
+pause menu, which has QUIT TO TITLE. The
 monitor returns to the mirror.
 
 ## Gamepad

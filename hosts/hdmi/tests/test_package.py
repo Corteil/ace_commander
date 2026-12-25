@@ -140,8 +140,9 @@ class Enough(Exception):
     pass
 
 
-def run(slots=(2,), pictures=5):
-    """Start it from the badge's menu. Returns the app, after some pictures or its error message."""
+def run(slots=(2,), pictures=5, each=None):
+    """Start it from the badge's menu. Returns the app, after some pictures or its error message.
+    each(app, picture): called after every picture."""
     badge(slots)
     mod = importlib.import_module("apps.ace_hdmi.app")
     mod.APPS = APPS
@@ -154,6 +155,8 @@ def run(slots=(2,), pictures=5):
     def counted(ms):
         frame(ms)
         count[0] += 1
+        if each is not None:
+            each(a, count[0])
         if count[0] >= pictures:
             raise KeyboardInterrupt
     a.frame = counted
@@ -182,6 +185,52 @@ ace = a.ours["apps." + STORE + ".ace"]
 assert ace.SAVE_PATH.startswith(os.path.join(APPS, STORE)), ace.SAVE_PATH
 assert a.pads.ours is False and SPI.sent > 5 and SPI.open is False and I2C.mode == b"\x00"
 print("in the app store's folder, no gamepad firmware: runs, with that game's save, and closes the monitor: ok")
+
+# leaving with the badge's own buttons, no gamepad (Brian, 2026-12-25: there was no way to quit)
+def presses(names, at=20):
+    todo = list(names)
+
+    def each(a, n):
+        if a.leaving:
+            raise KeyboardInterrupt
+        if n >= at and n % 6 == 0:
+            bs.press([todo.pop(0)] if todo else [])
+        elif n % 6 == 3:
+            bs.press([])
+    return each
+
+
+a, mod = run(pictures=200, each=presses(["F"]))
+assert a.leaving, "F leaves the title without a gamepad"
+steps = [0]
+
+
+def to_quit(a, n):
+    if a.leaving:
+        raise KeyboardInterrupt
+    if n >= 20 and n % 6 == 0:
+        real = a.real
+        bs.press(["C"] if real.choices()[real.menu] == "QUIT" else ["JOYRIGHT"])
+        steps[0] += 1
+    elif n % 6 == 3:
+        bs.press([])
+
+
+a, mod = run(pictures=300, each=to_quit)
+assert a.leaving and steps[0] > 2, "the joystick reaches QUIT, C picks it"
+
+
+def padded(a, n):
+    a.pads.last = {1: b""}      # a gamepad: a stray B is the badge's F
+    if n == 24:
+        bs.press(["F"])
+    elif n == 27:
+        bs.press([])
+
+
+a, mod = run(pictures=60, each=padded)
+assert not a.leaving and a.count == 60, "with a gamepad only QUIT leaves"
+print("quit: F without a gamepad, QUIT with the badge's joystick and C, not a stray B on a pad: ok")
 
 # both copies: the newest
 game("ace_commander", version="9.0.0")

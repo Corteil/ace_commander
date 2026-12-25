@@ -111,6 +111,7 @@ class AceCockpit(app.App):
         self.inside = False
         self.rate = None
         self.pads = None        # the gamepad (pad_usb.UsbPads)
+        self.game_module = None     # ace.py
 
     # ---- the two copies of the game --------------------------------------------
     def _enter(self):
@@ -173,8 +174,8 @@ class AceCockpit(app.App):
                 continue
             if name == "config":
                 m.more_hints = True
-                m.title_quit = True         # as on the Pi: QUIT leaves, and a stray B or F doesn't
-                m.title_cancel = False
+                m.title_quit = True         # as on the Pi: QUIT leaves, and a stray B doesn't
+                m.title_cancel = False      # (without a gamepad F does: frame())
                 m.perf_log = 0              # its PERF lines: 28 ms each time (Rate has our own)
                 if DATA_DIR:
                     m.data_dir = DATA_DIR
@@ -236,7 +237,8 @@ class AceCockpit(app.App):
                 AceCockpit.room = more_memory()
             self._open()
             await self._load(render_update)
-            self.real = self._import("ace").AceCommander(self)
+            self.game_module = self._import("ace")
+            self.real = self.game_module.AceCommander(self)
             self._menu_line(self.real)
             self.pads.start()
             await self.real.run(render_update)
@@ -254,6 +256,7 @@ class AceCockpit(app.App):
         us = time.ticks_us
         a = us()
         self.pads.poll(ms)
+        self.game_module.TITLE_CANCEL = not self.pads.last      # no gamepad: the badge's F leaves the title
         self.real.update(ms)
         b = us()
         if self.monitor is not None:
