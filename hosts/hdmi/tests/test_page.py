@@ -18,7 +18,8 @@ commander = shots.importlib.import_module(shots.PKG + ".commander")
 r = shots.Run()
 r.frames(2)
 a = r.app
-app = types.SimpleNamespace(said="ace", done=0.5, real=None, pads=types.SimpleNamespace(last={1: b""}))
+app = types.SimpleNamespace(said="ace", done=0.5, real=None, pads=types.SimpleNamespace(last={1: b""}),
+                            badge_view=False)
 pages = []
 
 
@@ -68,6 +69,53 @@ if a.galaxy is not None:
     look("guide")
 else:
     print("(no galaxy data here: career pages not looked at)")
+# the view behind, and ahead when the monitor looks another way: the game is left as it was
+app.badge_view, a.paused = True, False
+
+
+def state(g):
+    sp = g.space
+    return (g.view, g.beam, [(o.x, o.y, o.z, tuple(o.m)) for o in g.objs], [tuple(d) for d in g.dust],
+            g.dust_x, sp and (sp.px, sp.py, sp.pz, sp.sx, sp.sz, sp.station and (sp.station.x, sp.station.z)),
+            shots.ck.VIEW_HW, shots.ck.VIEW_HH, shots.ck.draw_ship, shots.ck._globe, shots.ck.number, shots.config.layout)
+
+
+def see(which, name):
+    p = badge_page.page(app, game.legal_name, market.hold_used)
+    assert p[0] == "view" and p[2] == which, p
+    s = pygame.Surface((480, 480))
+    c = Ctx(s)
+    was = state(a.game)
+    badge_page.view(c, p, shots.ck, shots.config, a.game)
+    assert state(a.game) == was
+    pages.append(s)
+    return pygame.image.tobytes(s, "RGB")
+
+
+for career in (False, True):
+    if career and a.galaxy is None:
+        break
+    a._start_flight(career)
+    a.mode = "flight"
+    r.frames(2)
+    g = a.game
+    for _ in range(3):
+        g._spawn_ship()
+    r.frames(1)
+    for i, o in enumerate(g.objs):
+        o.x, o.y, o.z = i * 120 - 100, 60 - 50 * i, (-700 if i % 2 else 900)
+    rear = see(1, "rear")
+    g.beam = 0.1
+    assert see(1, "rear, firing") == rear       # your laser isn't in it
+    pages.pop()
+    g.beam = 0
+    g.set_view(2)
+    front = see(0, "front")
+    assert front != rear
+    g.set_view(0)
+    g.autodock = True
+    assert badge_page.page(app, game.legal_name, market.hold_used)[0] == "status"
+    g.autodock = False
 if len(sys.argv) > 1:
     sheet = pygame.Surface((480 * 4, 480 * ((len(pages) + 3) // 4)))
     for i, s in enumerate(pages):

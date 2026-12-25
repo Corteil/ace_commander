@@ -15,8 +15,9 @@ class HdmiLayout:
     def __init__(self, ck, dash, globe, wire):
         self.ck = ck
         # the game's own drawing, done quicker for this screen
-        ck._globe = lambda ctx, *a: globe.draw(ctx, ck, *a)
         old = ck.draw_ship
+        self.own = (ck._globe, old, ck.number)      # for the badge's own screen (badge_page.view)
+        ck._globe = lambda ctx, *a: globe.draw(ctx, ck, *a)
 
         def draw_ship(ctx, o, rgb=None, wire_min=ck.WIRE_MIN, solid=False):
             return wire.draw(ctx, ck, old, o, rgb, wire_min, solid)

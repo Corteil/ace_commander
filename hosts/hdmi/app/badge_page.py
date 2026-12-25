@@ -1,6 +1,7 @@
-"""The badge's own screen while the game is on the monitor: what the cockpit has no room for
-(where to, fuel, cash, cargo...) in flight and docked, and what the gamepad's buttons do
-everywhere else: on the title, and on the pause menu.
+"""The badge's own screen while the game is on the monitor. In flight: the view behind, or ahead
+while the monitor looks another way (the pause menu's BADGE line changes it to the status page).
+Docked, and while the docking computer flies: the status page, what the cockpit has no room for.
+Everywhere else, on the title and paused: what the gamepad's buttons do.
 
 page(app) says what to show, as a tuple. A picture costs the game about 25 ms or more, so app.py
 draws one only when that has changed."""
@@ -22,19 +23,27 @@ def _ly(d):
 
 def page(app, legal_name, hold_used):
     """app: the AceCockpit. What to show: ("load", done), ("guide", pad?) or
-    ("status", pad?, title, condition, rows)."""
+    ("status", pad?, title, condition, rows); in flight also ("view", pad?, which view, condition,
+    a line: the target and how far, or the fuel)."""
     if app.said is not None or app.real is None:
         return ("load", app.done)
     a = app.real
     pad = app.pads is not None and bool(app.pads.last)
     g, c = a.game, a.cmdr
     flying = a.mode == "flight" and not a.paused and g is not None and not g.over
+    see = flying and app.badge_view and not getattr(g, "autodock", False)
+    if see and (not a.career or c is None or a.galaxy is None or c.system is None):
+        return ("view", pad, 0 if g.view else 1, g.condition(), "KILLS %d" % g.kills)
     if flying and not a.career:
         return ("status", pad, "PRACTICE", g.condition(),
                 (("KILLS", str(g.kills), YELLOW), ("SCORE", str(g.score), CYAN), ("WAVE", str(g.wave), CYAN)))
     if not (flying or a.mode == "docked") or c is None or a.galaxy is None or c.system is None:
         return ("guide", pad)
     gal = a.galaxy
+    if see:
+        words = "FUEL " + _ly(c.fuel) if a.target is None else "%s %s" % (
+            gal.system(a.target).name, _ly(gal.distance(c.system, a.target)))
+        return ("view", pad, 0 if g.view else 1, g.condition(), words)
     here = "WITCHSPACE" if flying and a.witch is not None else gal.system(c.system).name.upper()
     cond = g.condition() if flying else "DOCKED"
     if a.target is None:
@@ -56,6 +65,51 @@ def _text(ctx, s, x, y, size, rgb, align):
     ctx.rgb(*rgb).move_to(x, y).text(s)
 
 
+class _Round:
+    """layout.py's interface: the whole of the badge's screen."""
+    view_hw = view_hh = tunnel_hw = tunnel_hh = 120
+
+    def __init__(self, dust_x):
+        self.dust_x = dust_x    # (the monitor's: the game spreads its stardust by it)
+
+    def view(self, ctx):
+        pass
+
+
+def _world(ctx, ck, config, g, which):
+    """The game's own 3D view, on the badge. Everything is put back as it was: the game doesn't
+    see that its pilot looked round."""
+    lay = config.layout
+    quick = ck._globe, ck.draw_ship, ck.number
+    size = ck.VIEW_HW, ck.VIEW_HH
+    view, beam = g.view, g.beam
+    try:
+        config.layout = _Round(lay.dust_x)
+        ck._globe, ck.draw_ship, ck.number = lay.own    # (the quick ones are for the monitor)
+        g.view = which
+        g.beam = 0.0            # your laser is the monitor's view's
+        ck.draw_world(ctx, g)
+    finally:
+        g.view, g.beam = view, beam
+        ck._globe, ck.draw_ship, ck.number = quick
+        ck.VIEW_HW, ck.VIEW_HH = size
+        config.layout = lay
+
+
+def view(ctx, p, ck, config, g):
+    ctx.text_baseline = ctx.MIDDLE
+    _world(ctx, ck, config, g, p[2])
+    ctx.rgb(*RING[p[3]])        # (the ring itself takes 9 ms, these next to nothing)
+    ctx.rectangle(-118, -30, 7, 60).fill()
+    ctx.rectangle(111, -30, 7, 60).fill()
+    if p[2] == 0:               # (the game writes REAR VIEW itself)
+        _text(ctx, "FRONT VIEW", 0, -84, 11, GREY, ctx.CENTER)
+    if p[1]:
+        _text(ctx, p[4], 0, 82, 14, CYAN, ctx.CENTER)
+    else:
+        _text(ctx, "NO GAMEPAD", 0, 82, 14, RED, ctx.CENTER)
+
+
 def draw(ctx, p):
     ctx.text_baseline = ctx.MIDDLE
     ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
@@ -70,7 +124,7 @@ def draw(ctx, p):
         _text(ctx, "COMMANDER", 0, -10, 24, YELLOW, C)
         ctx.rgb(0.15, 0.3, 0.18).rectangle(-70, 24, 140, 8).fill()
         ctx.rgb(*GREEN).rectangle(-70, 24, 140 * p[1], 8).fill()
-        _text(ctx, "on the big screen", 0, 56, 15, GREY, C)
+        _text(ctx, "HDMI enabled", 0, 56, 15, GREY, C)
         return
     if kind == "guide":
         _text(ctx, "GAMEPAD" if p[1] else "NO GAMEPAD", 0, -88, 14, YELLOW if p[1] else RED, C)
