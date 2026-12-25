@@ -1,0 +1,60 @@
+# Ace: HDMI (beta)
+
+Ace Commander's full cockpit on a monitor, from a Tildagon badge with the
+[HDMI hexpansion](https://github.com/Corteil/tildagon-HDMI-hextension). While you fly, the badge's
+own screen shows the rear view, or a status page. It has been tried on one 2026 badge with one gamepad so far.
+
+## What you need
+
+- A 2026 badge with **Ace Commander 1.4.0 or newer**, from the app store. Ace: HDMI runs that game, with
+  the same save.
+- The HDMI hexpansion with firmware **pico2-v8 or newer**, and a monitor.
+- The custom badge firmware with HDMI support. The badge's ordinary firmware can't drive the
+  hexpansion's picture, and Ace: HDMI says so if you start it there.
+- For a gamepad: the version of that firmware with USB host and gamepad support, and a **wired** pad
+  that speaks the Xbox 360 protocol, in the badge's second USB-C socket. It needs an adapter made for
+  hosts ("OTG"). Without a gamepad, play with the badge's own buttons and joystick.
+
+## Putting it on
+
+Copy the folder `ace_hdmi` into the badge's `/apps`, for example with mpremote:
+
+    mpremote fs cp -r ace_hdmi :/apps/
+    mpremote reset
+
+Then choose **Ace: HDMI** in the badge's menu. To go back, choose QUIT on its title screen; the
+monitor returns to the mirror.
+
+## Gamepad
+
+| | In flight | Docked and in menus |
+|---|---|---|
+| Left stick | speed and yaw | choose |
+| Right stick | steer | |
+| Right trigger | fire | |
+| Left trigger | missile | |
+| Right shoulder | energy bomb | next tab |
+| Left shoulder | E.C.M. (Hardcore) | tab before |
+| A | jump drive (hold) | choose, buy |
+| B | docking computer | back |
+| X | hyperspace; hold for galactic | sell |
+| Y | screens in turn | next tab |
+| D-pad | front, rear, left and right view | choose |
+| Start | pause menu | launch |
+| Guide | escape pod (hold) | |
+
+If your pad's letters are laid out as Nintendo's (A on the right), put a file `pad.json` in
+`/apps/ace_hdmi` with:
+
+    {"labels": "nintendo"}
+
+The pause menu has a line BADGE: VIEW / STATUS for what the badge's screen shows in flight.
+
+## Good to know
+
+- While the gamepad is on, the badge's other USB socket is cut off: no `mpremote` until you quit.
+- A gamepad doesn't work at the same time as a keyboard and mouse in a hub.
+- An SD card in SPI mode can't be used while Ace: HDMI has the monitor.
+- The picture stops for about a quarter of a second now and then, while the badge tidies its memory.
+
+If it can't start, the badge's screen says why: press F to go back.

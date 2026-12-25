@@ -23,6 +23,8 @@ Made in build/release/ (gitignored):
     ace_commander-picosystem-V.uf2    copy to the PicoSystem's RPI-RP2 drive: its firmware and
                                       the game (fighting only). It erases what was there
     ace_commander-picosystem-V-KEY_GUIDE.pdf
+    ace_commander-hdmi-V.zip          Ace: HDMI (beta): copy its ace_hdmi folder to a badge's
+                                      /apps, beside the game (its README.md says how)
     ace_commander-pi-V.zip            unzip anywhere; python3 ace_commander/hosts/pi/run.py
 Each zip holds its device's key guide as ace_commander/KEY_GUIDE.pdf (tools/make_key_guide.py;
 needs ReportLab and the DejaVu fonts).
@@ -210,6 +212,15 @@ def build_presto(v):
     return path
 
 
+def build_hdmi(v):
+    """The badge app for the HDMI hexpansion (it runs the badge's own Ace Commander), and its README."""
+    folder = build_host("hdmi", "--small")
+    path = os.path.join(OUT, "ace_commander-hdmi-%s.zip" % v)
+    zip_dir(path, folder, "ace_commander-hdmi")
+    print("hdmi: %s, %d KB" % (os.path.basename(path), os.path.getsize(path) // 1024))
+    return path
+
+
 def build_picosystem(v):
     """One .uf2 (build 274, Brian: "Pico will release as a uf2 file"), and its key guide."""
     folder = build_host("picosystem", "--uf2")
@@ -332,6 +343,7 @@ def main():
     badge = build_badge(a.version)
     build_tufty(a.version)
     build_presto(a.version)
+    build_hdmi(a.version)
     build_picosystem(a.version)
     build_pi(a.version)
     if a.commit or a.push:
