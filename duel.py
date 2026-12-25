@@ -3171,11 +3171,12 @@ class Duel:
                 rows += (("clock", -14, 14, left, 0, ck.GREY),)
             return rows
         left = max(0, int(self.guard_time() - self.mtime))
-        rows = (("bar", -58, 3, 52, self.hp / 255.0, CONVOY_RGB),   # the station's or convoy's energy
-                ("clock", 4, 0, left, 0, ck.WHITE))
+        x = 0 if COOPED[m] else 12      # centred (Brian): a raid's has no number at the right
+        rows = (("bar", x - 58, 3, 52, self.hp / 255.0, CONVOY_RGB),   # the station's or convoy's energy
+                ("clock", x + 4, 0, left, 0, ck.WHITE))
         if STATIONED[m]:        # its shield, and the pirates docked (DOCK_LIMIT marks)
-            rows += (("bar", -58, 16, 52, self.shield_b / 255.0, ck.CYAN),
-                     ("pips", 6, 15, self.docked, DOCK_LIMIT, ck.RED))
+            rows += (("bar", x - 58, 16, 52, self.shield_b / 255.0, ck.CYAN),
+                     ("pips", x + 6, 15, self.docked, DOCK_LIMIT, ck.RED))
         if COOPED[m]:           # the pirates you have destroyed (build 279), in your colour
             rows += (("num", 58, 0, self.scores[self.slot], 1, self._rgb(self.slot)),)
         return rows
@@ -3185,9 +3186,9 @@ class Duel:
         m = self.mode
         if m == FFA or m == DUEL:   # your kills, a bar, the best
             me, best, win = self.scores[self.slot], max(self.scores), self.win_kills()
-            x = 0
-            if m == FFA:            # the whole line centred (Brian), a digit being 10 wide
-                x = (10 * (len(str(me)) - len(str(best)) - len(str(win))) - 10) // 2
+            x = 5 * (len(str(me)) - len(str(best)))     # the whole line centred (Brian), a
+            if m == FFA:                                # digit being 10 wide
+                x -= 5 * len(str(win)) + 5
             rows = (("num", x - 8, 0, me, 1, self._rgb(self.slot)),
                     ("bar", x - 1, 2, 2, 1.0, ck.GREY),
                     ("num", x + 8, 0, best, -1, ck.GREY))

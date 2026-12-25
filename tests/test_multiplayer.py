@@ -1764,6 +1764,17 @@ for me_, best_, win_ in ((0, 0, 3), (2, 3, 5), (9, 11, 50), (48, 49, 50), (12, 1
           and -60 <= c_.lo and c_.hi <= 60, "%s to %s" % (c_.lo, c_.hi))
 M.d[1].scores[:] = [0] * len(M.d[1].scores)
 M.d[1].kills_to_win, M.d[1].hud_cache = 3, None
+for m_ in range(len(duel.MODE_NAMES)):      # and in every other mode
+    O = Match(m_, 2, seed=70 + m_, teams=(0, 1) if duel.TEAMED[m_] else None)
+    O.fly(3)
+    for s0_, s1_ in ((2, 3), (9, 10)):
+        O.d[0].scores[:2] = [s0_, s1_]
+        O.d[0].team[:] = [s0_, s1_]
+        O.d[0].hud_cache = None
+        c_ = Rects()
+        cockpit.draw_net_line(c_, O.g[0], -98)
+        check("281: the score line is centred: %s, %d and %d" % (duel.MODE_NAMES[m_], s0_, s1_),
+              c_.hi > c_.lo and abs(c_.lo + c_.hi) <= 5, "%s to %s" % (c_.lo, c_.hi))
 check("279: and on their HUD", M.d[1].hud()[0][0] == "KILLS 0  BEST 0/3", str(M.d[1].hud()))
 
 # what a match opens with is over the countdown (Brian, 2026-12-25: FIRST TO 5 never seen: the

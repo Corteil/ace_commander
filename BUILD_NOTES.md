@@ -3707,4 +3707,5 @@ what is now `ace.py` (renamed in build 50).
   - What a match opens with (FREE FOR ALL: FIRST TO 5, RED TEAM, DEFEND THE CONVOY, ROUND 2) was never seen: since build
     184 the countdown's 3 took its place on the next frame. Now it is over the numbers (`Duel.opening`,
     `cockpit.draw_countdown`), on the badge, the Pi and the Tufty.
-  - Free for all's score is of how many: 2 | 3/5 (yours, the best, KILLS TO WIN).
+  - Free for all's score is of how many: 2 | 3/5 (yours, the best, KILLS TO WIN). The line along the top is centred in
+    every mode: the raids' was 12 to the left, a duel's leaned at two digits.
