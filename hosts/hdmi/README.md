@@ -12,7 +12,7 @@ gamepad, so far.
 - The HDMI hexpansion with firmware **pico2-v8 or newer**, and a monitor.
 - For a gamepad, the custom badge firmware
   [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost). Without
-  a gamepad the badge's ordinary firmware should do, but **that has not been tried on a badge yet**.
+  a gamepad the badge's ordinary firmware will do: tried on one badge, with v2.2.1-rc1.
 - For a gamepad: a **wired** one that speaks the Xbox 360 protocol, in the badge's second USB-C socket. It
   needs an adapter made for hosts ("OTG"). Without a gamepad, play with the badge's own buttons.
 
@@ -25,8 +25,8 @@ Copy the folder `ace_hdmi` into the badge's `/apps`, for example with mpremote:
 
 Then choose **Ace: HDMI** in the badge's menu. To go back, choose QUIT on its title screen, or press
 the badge's F there if no gamepad is connected. From a flight, A (or Start on the pad) opens the
-pause menu, which has QUIT TO TITLE. The
-monitor returns to the mirror.
+pause menu, which has QUIT TO TITLE. With the custom firmware the
+monitor returns to the mirror; the ordinary firmware has no mirror.
 
 ## Gamepad
 

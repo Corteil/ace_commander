@@ -3720,6 +3720,8 @@ what is now `ace.py` (renamed in build 50).
   bottom. It was only on the DEBUG page, which is hidden unless DEBUG is on.
 - **Build 284** (2026-12-26, Brian: relax the rules so it runs on a standard badge): Ace: HDMI no longer refuses to start on
   firmware without `display.attach_mirror`. `monitor.py` draws with its own ctx and sends with `machine.SPI` on SPI2; the badge's
-  screen is on SPI3, and the mirror calls were already optional. No gamepad there (no `usbhost`). **Only on a PC's
-  stand-ins so far.** To watch for: an early bench test of `machine.SPI` at 10 MHz hung (5 MHz was stable); if it does,
-  lower `_BAUD` in `monitor.py`. The hexpansion's 5 V boost may also be off, as its own app can't attach the mirror.
+  screen is on SPI3, and the mirror calls were already optional. No gamepad there (no `usbhost`). **Works on
+  the stock badge** (64e833, firmware v2.2.1-rc1, hexpansion in port 1; Brian, 2026-12-26): title, COMBAT PRACTICE, F to quit.
+  About 4 minutes, 4600 pictures, at 10 MHz without a freeze, so `_BAUD` stays; the 5 V boost was no trouble. A first run
+  of 1073 pictures had 0 refused (not read after the long one). 25-33 pictures a second in lighter play, 15-20 for about
+  half of the long run; the custom firmware's 32-42 wasn't measured in the same fights, so the two aren't compared.
