@@ -3718,3 +3718,8 @@ what is now `ace.py` (renamed in build 50).
     need this build. The Pi's computer pilots don't dock.
 - **Build 283** (2026-12-25, Brian, trying 1.4.0: "unable to see version"): OPTIONS' first page says VERSION 1.4.0 at the
   bottom. It was only on the DEBUG page, which is hidden unless DEBUG is on.
+- **Build 284** (2026-12-26, Brian: relax the rules so it runs on a standard badge): Ace: HDMI no longer refuses to start on
+  firmware without `display.attach_mirror`. `monitor.py` draws with its own ctx and sends with `machine.SPI` on SPI2; the badge's
+  screen is on SPI3, and the mirror calls were already optional. No gamepad there (no `usbhost`). **Only on a PC's
+  stand-ins so far.** To watch for: an early bench test of `machine.SPI` at 10 MHz hung (5 MHz was stable); if it does,
+  lower `_BAUD` in `monitor.py`. The hexpansion's 5 V boost may also be off, as its own app can't attach the mirror.

@@ -237,9 +237,6 @@ class AceCockpit(app.App):
         await render_update()
         try:
             GAME = find_game()
-            import display
-            if not hasattr(display, "attach_mirror"):
-                raise OSError("The badge needs the firmware with HDMI support: see the README")
             self._enter()
             if AceCockpit.room is None:
                 AceCockpit.room = more_memory()

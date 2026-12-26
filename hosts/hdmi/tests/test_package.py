@@ -304,7 +304,9 @@ a, mod = run()
 assert "no draw mode" in a.error and I2C.mode is None, a.error
 badge = lambda slots: real_badge(slots, mirror=False)
 a, mod = run()
-assert "firmware with HDMI" in a.error and I2C.mode is None and SPI.sent == 0, a.error
-print("ordinary firmware, no game, an old game, no hexpansion, old hexpansion firmware: each says so: ok")
+assert a.error is None and a.count == 5 and SPI.sent > 5, a.error
+assert SPI.open is False and I2C.mode == b"\x00"
+print("the badge's ordinary firmware (no mirror, no usbhost): runs, and closes the monitor: ok")
+print("no game, an old game, no hexpansion, old hexpansion firmware: each says so: ok")
 shutil.rmtree(ROOT, ignore_errors=True)
 print("ALL PACKAGE TESTS PASSED")

@@ -10,9 +10,9 @@ gamepad, so far.
 - A 2024 or 2026 badge with **Ace Commander 1.4.0 or newer**, from the app store. Ace: HDMI runs that game, with
   the same save.
 - The HDMI hexpansion with firmware **pico2-v8 or newer**, and a monitor.
-- The custom badge firmware
-  [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost). The
-  badge's ordinary firmware can't drive the hexpansion's picture, and Ace: HDMI says so if you start it there.
+- For a gamepad, the custom badge firmware
+  [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost). Without
+  a gamepad the badge's ordinary firmware should do, but **that has not been tried on a badge yet**.
 - For a gamepad: a **wired** one that speaks the Xbox 360 protocol, in the badge's second USB-C socket. It
   needs an adapter made for hosts ("OTG"). Without a gamepad, play with the badge's own buttons.
 
