@@ -1,4 +1,41 @@
-# Handover for the next session (updated 2026-12-22, after build 274)
+# Handover for the next session
+
+## First: Ace: HDMI on a standard badge (2026-12-26, build 284)
+
+Branch `claude/gallant-davinci-f6zier`, from a cloud session with no badge. Not merged, no pull request.
+Same rules as below: copy to or reset a badge only after Brian says OK.
+
+**The question:** does Ace: HDMI (`hosts/hdmi/`) run on the badge's ordinary firmware? Brian asked for its rule to be relaxed,
+so `app.py` no longer stops when `display.attach_mirror` is missing. From the code it should work:
+- `monitor.py` never reads the badge's framebuffer: its own ctx packs drawing calls, sent with `machine.SPI` on SPI2.
+- The badge's screen is on SPI3 in the stock source. The mirror calls are in `try`, and sound keeps off the monitor's port.
+
+**Tried so far:** only stand-ins on a computer. `test_package.py` (now with a no-mirror case), `test_draw.py` and
+`test_pad_usb.py` pass. `test_page.py` failed in the cloud, "text touches the ring", with and without the change: maybe its
+fonts, so run it here. `tests/run_all.py` was not run. The tests need the hexpansion's repo: `HDMI_REPO=PATH`.
+
+**To do:**
+1. `git fetch origin claude/gallant-davinci-f6zier && git checkout claude/gallant-davinci-f6zier`, then the four tests in
+   `hosts/hdmi/tests/`.
+2. Needs a badge on stock firmware with Ace Commander 1.4.0, and the hexpansion on `pico2-v8` or newer. If a badge has to be
+   reflashed for this, ask Brian first and back up its save.
+3. `python3 hosts/hdmi/build_hdmi.py` (keeps line numbers), then from `build/hdmi/`:
+   `mpremote connect PORT fs cp -r ace_hdmi :/apps/` and reset. Brian also has this build as a zip, and one at 5 MHz.
+4. Loading screen, title, some minutes of COMBAT PRACTICE with the badge's buttons, then F on the title. Log the serial:
+   `HDMI ... fps` lines (32-42 on the custom firmware), and `Monitor.status()`'s `refused` should stay 0.
+5. If it freezes: `_BAUD = 5_000_000` in `monitor.py`. An early bench test of `machine.SPI` hung at 10 MHz and was stable at
+   5 (the hexpansion repo's `firmware/testcard/README.md`), with an older receiver, so it may not apply.
+6. If the monitor is blank but the badge carries on: the 5 V boost may be off, as the hexpansion's own app can't attach
+   the mirror there. `I2C(port).writeto_mem(0x50, 0x20, b"\x01", addrsize=16)`.
+
+**Then:** if it works, change "has not been tried" in `hosts/hdmi/README.md`, build 284 in BUILD_NOTES.md, and the firmware line in
+`plans/RELEASE_1.4.0.md`; the hexpansion's README and `docs/index.md` (another repo) also say monitor mode needs the custom
+firmware. `monitor.py` here is a copy of that repo's `firmware/monitor/monitor.py`: change both. If it doesn't, put
+the check back with what was found. The gamepad needs the `usbhost` firmware either way.
+
+---
+
+# The earlier handover (2026-12-22, after build 274; parts are done since, such as the 1.3.0 release)
 
 For the Claude session on Brian's Raspberry Pi, from a cloud session that couldn't reach any device.
 Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in BUILD_NOTES.md.
