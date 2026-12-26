@@ -1,4 +1,19 @@
-# Handover for the next session (updated 2026-12-22, after build 274)
+# Handover for the next session
+
+## Ace: HDMI on a standard badge: done (2026-12-26, build 284)
+
+It works on the stock badge (ordinary firmware v2.2.1-rc1), without a gamepad: results under build 284 in BUILD_NOTES.md.
+Branch `claude/gallant-davinci-f6zier`, no pull request yet. All of `tests/run_all.py` and `hosts/hdmi/tests/` pass on the Pi
+(`test_build_mpy.py` skips itself there: no `mpy_cross` package).
+
+**Left:**
+- The hexpansion's repo says monitor mode needs the custom firmware: README.md ("Monitor mode") and `docs/index.md`.
+- The published 1.4.0 zip is from before build 284: it still stops on ordinary firmware. A new zip needs Brian's OK.
+- Not looked into: 15-20 pictures a second in the busier half of the long run.
+
+---
+
+# The earlier handover (2026-12-22, after build 274; parts are done since, such as the 1.3.0 release)
 
 For the Claude session on Brian's Raspberry Pi, from a cloud session that couldn't reach any device.
 Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in BUILD_NOTES.md.

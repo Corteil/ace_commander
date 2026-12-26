@@ -23,7 +23,7 @@
 
 ### Ace: HDMI (beta)
 - **The full cockpit on a monitor**, from a badge with the [HDMI hexpansion](https://github.com/Corteil/tildagon-HDMI-hextension), and with a wired Xbox 360 type gamepad if you have one. The badge's own screen shows the rear view or a status page.
-- It needs this version of the game, the hexpansion's [pico2-v8](https://github.com/Corteil/tildagon-HDMI-hextension/releases/tag/pico2-v8) firmware, and the badge firmware [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost), which is a test release.
+- It needs this version of the game, the hexpansion's [pico2-v8](https://github.com/Corteil/tildagon-HDMI-hextension/releases/tag/pico2-v8) firmware, and the badge firmware [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost), which is a test release. (Since build 284, after this release's zip, the badge's ordinary firmware will do without a gamepad.)
 - Tried on a 2024 and a 2026 badge, with one gamepad.
 
 Builds 275-283.
