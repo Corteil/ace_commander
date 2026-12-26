@@ -23,14 +23,17 @@
 
 ### Ace: HDMI (beta)
 - **The full cockpit on a monitor**, from a badge with the [HDMI hexpansion](https://github.com/Corteil/tildagon-HDMI-hextension), and with a wired Xbox 360 type gamepad if you have one. The badge's own screen shows the rear view or a status page.
-- It needs this version of the game, the hexpansion's [pico2-v8](https://github.com/Corteil/tildagon-HDMI-hextension/releases/tag/pico2-v8) firmware, and the badge firmware [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost), which is a test release. (Since build 284, after this release's zip, the badge's ordinary firmware will do without a gamepad.)
-- Tried on a 2024 and a 2026 badge, with one gamepad.
+- It needs this version of the game and the hexpansion's [pico2-v8](https://github.com/Corteil/tildagon-HDMI-hextension/releases/tag/pico2-v8) firmware.
+- **Updated 26 December, Ace: HDMI 0.9.1: it now runs on the badge's ordinary firmware**, played with the badge's own buttons. 0.9.0 stopped with a message there. Nothing else in it has changed.
+- A gamepad still needs the badge firmware [v2.2.1-rc1-usbhost](https://github.com/Corteil/tildagon-firmware-builds/releases/tag/v2.2.1-rc1-usbhost), which is a test release.
+- With it, Ace: HDMI has been tried on a 2024 and a 2026 badge, with one gamepad.
+- On ordinary firmware it has been tried on one badge, with v2.2.1-rc1. The picture slows down in busy fights, to 15-20 frames a second.
 
 Builds 275-283.
 
 ## Installing
 - **Tildagon badge:** install or update Ace Commander from the badge's app store.
-- **ace_commander-hdmi-1.4.0.zip**: Ace: HDMI, for the badge. Copy its `ace_hdmi` folder to the badge's `/apps`. README.md in the zip has the steps.
+- **ace_commander-hdmi-0.9.1.zip**: Ace: HDMI, for the badge. Copy its `ace_hdmi` folder to the badge's `/apps`, over the old one if you have it. README.md in the zip has the steps.
 - **ace_commander-pi-1.4.0.zip**: for a Raspberry Pi, Windows or any computer with Python 3 and pygame, and the M5 CardputerZero. README_PI.txt has the details. On a Pi, the one-line setup updates it: `curl -sSL https://raw.githubusercontent.com/Corteil/ace_commander/main/hosts/pi/setup_pi.sh | bash`
 - **ace_commander-tufty-1.4.0.zip**: for the Pimoroni Tufty 2350.
 - **ace_commander-presto-1.4.0.zip**: for the Pimoroni Presto. Not yet tried on a real one.
@@ -39,3 +42,4 @@ Builds 275-283.
 ## Guides
 - **ace_commander-picosystem-1.4.0-KEY_GUIDE.pdf**: the PicoSystem's controls.
 - **Ace_Commander_Multiplayer_Guide.pdf**, **Ace_Commander_Key_Guide.pdf**, **Ace_Commander_Pad_Guide.pdf** and **Ace_Commander_Server_Guide.pdf**.
+

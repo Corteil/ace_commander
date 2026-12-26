@@ -3,12 +3,10 @@
 ## Ace: HDMI on a standard badge: done (2026-12-26, build 284)
 
 It works on the stock badge (ordinary firmware v2.2.1-rc1), without a gamepad: results under build 284 in BUILD_NOTES.md.
-Merged as PR #158. All of `tests/run_all.py` and `hosts/hdmi/tests/` pass on the Pi
+Merged as PR #158, and published as Ace: HDMI 0.9.1 on the 1.4.0 release (zip and notes swapped, no new tag). All of `tests/run_all.py` and `hosts/hdmi/tests/` pass on the Pi
 (`test_build_mpy.py` skips itself there: no `mpy_cross` package).
 
 **Left:**
-- The published 1.4.0 zip (Ace: HDMI 0.9.0) still stops on ordinary firmware. 0.9.1 is built and its notes drafted, not published:
-  ask Brian.
 - Not looked into: 15-20 pictures a second in the busier half of the long run.
 
 ---
