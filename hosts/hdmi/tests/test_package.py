@@ -74,13 +74,19 @@ def game(folder, commit=None, version=None):
 
 
 class I2C:
+    gone = False        # unplugged, or restarting
+
     def __init__(self, port):
         assert port == 2
 
     def readfrom_mem(self, addr, at, n, addrsize=8):
+        if I2C.gone:
+            raise OSError(19)
         return I2C.says[:n]
 
     def writeto_mem(self, addr, at, data, addrsize=8):
+        if I2C.gone:
+            raise OSError(19)
         I2C.mode = data
 
 
@@ -106,6 +112,9 @@ class Pin:
         pass
 
 
+pressed = set()         # the badge's buttons that are down, for an error screen
+
+
 def badge(slots, mirror=True):
     """The firmware's modules, with no usbhost. mirror: False for the ordinary firmware."""
     for k in [k for k in sys.modules if k == "apps" or k.startswith("apps.")]:
@@ -124,6 +133,9 @@ def badge(slots, mirror=True):
     if mirror:
         sys.modules["display"].attach_mirror = sys.modules["display"].detach_mirror = lambda *a, **k: None
     sys.modules.pop("usbhost", None)
+    events = sys.modules["events.input"]
+    events.Buttons = lambda app: types.SimpleNamespace(get=lambda b: b in pressed, clear=pressed.clear)
+    pressed.clear()
     I2C.says, I2C.mode, SPI.sent, SPI.open = b"DRW1" + bytes(12), None, 0, True
     sys.print_exception = lambda e: None
     # MicroPython's clock
@@ -308,5 +320,158 @@ assert a.error is None and a.count == 5 and SPI.sent > 5, a.error
 assert SPI.open is False and I2C.mode == b"\x00"
 print("the badge's ordinary firmware (no mirror, no usbhost): runs, and closes the monitor: ok")
 print("no game, an old game, no hexpansion, old hexpansion firmware: each says so: ok")
+
+
+def leave_and_return(before, put_right):
+    """An error, F, whatever was missing put right, and the app opened again."""
+    badge(before)
+    mod = importlib.import_module("apps.ace_hdmi.app")
+    mod.APPS = APPS
+    a = mod.__app_export__()
+    sys.modules["system.scheduler"] = types.SimpleNamespace(scheduler=types.SimpleNamespace(
+        app_is_foregrounded=lambda x: True, on_top_stack=[], render_needed=types.SimpleNamespace(set=lambda: None)))
+    left, errors, turns, frames = [], [], [0], [0]
+    a.minimise = lambda: left.append(a.error)
+    frame = a.frame
+
+    def counted(ms):
+        frame(ms)
+        frames[0] += 1
+        if frames[0] >= 3:
+            raise KeyboardInterrupt
+    a.frame = counted
+
+    async def render_update():
+        a.draw(bs.CountCtx())
+        if left and len(errors) == 0:
+            errors.append(left[0])
+            put_right()
+            return True                 # in front again
+        if a.error is not None:
+            turns[0] += 1
+            assert left or turns[0] < 10, "F does nothing"
+            if turns[0] == 3:
+                assert not left         # not before it is pressed
+                pressed.add(sys.modules["events.input"].BUTTON_TYPES["CANCEL"])
+            if turns[0] > 20:
+                raise Enough
+        return False
+    try:
+        asyncio.run(a.run(render_update))
+    except (Enough, KeyboardInterrupt):
+        pass
+    return a, errors, frames[0]
+
+
+badge = real_badge
+shutil.rmtree(os.path.join(APPS, STORE))
+a, errors, frames = leave_and_return((2,), lambda: game(STORE))
+assert "app store" in errors[0] and a.error is None and frames == 3, (errors, a.error, frames)
+shutil.rmtree(os.path.join(APPS, STORE))
+a, errors, frames = leave_and_return((2,), lambda: None)
+assert "app store" in errors[0] and "app store" in a.error and frames == 0      # still not there: says so again
+game(STORE, OLD)
+a, errors, frames = leave_and_return((2,), lambda: game(STORE))
+assert "1.4.0" in errors[0] and a.error is None and frames == 3, (errors, a.error, frames)
+print("F leaves an error, and opening the app again tries again: ok")
+
+
+def unplug(quick=False, leave=False, match=False, hold=0):
+    """Play, take the hexpansion out in flight, and put it back (or press F)."""
+    slots, mirrors, log = [2], set(), []
+    badge(slots)
+    sys.modules["system.hexpansion.util"].get_slots_by_vid_pid = lambda v, p: list(slots)
+    d = sys.modules["display"]
+    d.is_mirror_active = lambda p: p in mirrors
+    d.attach_mirror = lambda port, **k: (log.append("attach %d" % port), mirrors.add(port))
+    d.detach_mirror = lambda p: mirrors.discard(p)
+    mod = importlib.import_module("apps.ace_hdmi.app")
+    mod.APPS = APPS
+    mod.PLUG_MS, mod.SETTLE_MS, mod.AGAIN_MS, mod.F_UP_MS = 0, 60, 20, 20
+    a = mod.__app_export__()
+    front, pages, st = [True], [], {"frames": 0, "polls": 0, "played": 0}
+    sys.modules["system.scheduler"] = types.SimpleNamespace(scheduler=types.SimpleNamespace(
+        app_is_foregrounded=lambda x: front[0], on_top_stack=[],
+        render_needed=types.SimpleNamespace(set=lambda: (a.draw(bs.CountCtx()), pages.append(a.page)))))
+    a.minimise = lambda: front.__setitem__(0, False)
+    frame, wait = a.frame, a._no_monitor
+
+    def counted(ms):
+        assert a.monitor is not None
+        frame(ms)
+        st["frames"] += 1
+        r = a.real
+        if st["frames"] == 3:
+            r._start_flight(False)
+        if st["frames"] == 5:
+            assert r.mode == "flight" and r.game is not None and not r.paused
+            r.dueling = match
+            if quick:
+                mirrors.add(2)              # out and in between two looks: its app has restarted it
+            else:
+                slots.clear()
+                I2C.gone = True
+            st["update"] = r.update         # (there is no real match here: only whether it goes on)
+            r.update = lambda ms: st.__setitem__("played", st["played"] + 1)
+        if st["frames"] == 12:
+            raise KeyboardInterrupt
+    a.frame = counted
+    sleep = asyncio.sleep
+
+    async def nap(ms):
+        await sleep(0.005)
+        if a.page and a.page[0] == "unplugged":
+            st["polls"] += 1
+            if st["polls"] == 1 and not quick:
+                assert a.monitor is None and "attach 2" not in log and not mirrors     # the port is free
+                assert match or a.real.paused
+            if st["polls"] <= hold and st["polls"] % 2:     # held: the firmware says "pressed" again and again
+                pressed.add(sys.modules["events.input"].BUTTON_TYPES["CANCEL"])
+            if st["polls"] == hold + 10 and leave:
+                assert front[0], "left before F was pressed"
+                pressed.add(sys.modules["events.input"].BUTTON_TYPES["CANCEL"])
+            if st["polls"] == max(5, hold + 2) and not leave:
+                a.real.update, a.real.dueling = st["update"], False
+                if not quick:
+                    slots.append(2)
+            if st["polls"] == max(9, hold + 6) and not quick:
+                I2C.gone = False
+            assert st["polls"] < 200, "never came back"
+        if not front[0]:
+            raise KeyboardInterrupt
+    asyncio.sleep_ms = nap
+
+    async def rest(s):
+        if not front[0]:
+            raise KeyboardInterrupt         # another app is in front: the test is over
+        await sleep(0)
+    asyncio.sleep = rest
+
+    async def render_update():
+        a.draw(bs.CountCtx())
+        assert a.error is None, a.error
+    try:
+        asyncio.run(a.run(render_update))
+    except KeyboardInterrupt:
+        pass
+    asyncio.sleep = sleep
+    I2C.gone = False
+    return a, pages, st, front[0]
+
+
+a, pages, st, front = unplug()
+assert st["frames"] == 12 and front and ("unplugged", False, False) in pages and ("unplugged", True, False) in pages, (st, pages)
+assert st["played"] == 0 and a.real.paused             # it waited, and waits for the player
+a, pages, st, front = unplug(quick=True)
+assert st["frames"] == 12 and front, st
+a, pages, st, front = unplug(leave=True)
+assert not front and a.monitor is None and a.error is None and st["frames"] == 5, st
+a, pages, st, front = unplug(hold=40)                   # F held to speed up, then let go
+assert front and st["frames"] == 12 and a.real.paused, st
+a, pages, st, front = unplug(hold=40, leave=True)       # and pressed again after that
+assert not front and st["polls"] >= 50, st
+a, pages, st, front = unplug(match=True)
+assert st["played"] and not a.real.paused and ("unplugged", False, True) in pages, st      # the others play on
+print("the hexpansion taken out in flight: says so, waits, comes back; F leaves; a match goes on: ok")
 shutil.rmtree(ROOT, ignore_errors=True)
 print("ALL PACKAGE TESTS PASSED")
