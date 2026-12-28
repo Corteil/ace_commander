@@ -1,5 +1,13 @@
 # Handover for the next session
 
+## Ace: HDMI 0.9.2: done (2026-12-28)
+
+Published on the 1.4.0 release in place of 0.9.1 (zip and notes swapped, no new tag); PRs #160 and #161. Tried by Brian on the 2026 badge.
+- The badge's F leaves the error screens, and opening the app again tries again.
+- With the HDMI hexpansion unplugged in flight the game pauses and says so. Plugged back in, it returns to the monitor, paused.
+
+The latest release is **v1.4.0** (2026-12-25, builds up to 283). Its notes are `plans/RELEASE_1.4.0.md`.
+
 ## Ace: HDMI on a standard badge: done (2026-12-26, build 284)
 
 It works on the stock badge (ordinary firmware v2.2.1-rc1), without a gamepad: results under build 284 in BUILD_NOTES.md.
@@ -11,7 +19,7 @@ Merged as PR #158, and published as Ace: HDMI 0.9.1 on the 1.4.0 release (zip an
 
 ---
 
-# The earlier handover (2026-12-22, after build 274; parts are done since, such as the 1.3.0 release)
+# The earlier handover (2026-12-22, after build 274; parts are done since, such as the 1.3.0 and 1.4.0 releases)
 
 For the Claude session on Brian's Raspberry Pi, from a cloud session that couldn't reach any device.
 Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in BUILD_NOTES.md.
@@ -23,7 +31,7 @@ Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in 
   goes in a release.
 
 ## Where things stand
-- **main is version 1.3.0, not released yet.** The latest release is v1.2.0 (builds up to 265).
+- As it was on 2026-12-22: main is version 1.3.0, not released yet. **Since then 1.3.0 and 1.4.0 are both out.**
 - Merged on 2026-12-22, PRs #141 and #142:
   - 266: Adafruit's Mini I2C Gamepad (seesaw) on the Tufty (`hosts/i2c_pads.py`).
   - 267: the Presto (`hosts/presto/`), everything but multiplayer.
@@ -31,7 +39,7 @@ Read CLAUDE.md first (files, rules, the badge workflow), then builds 266-274 in 
   - 274: the PicoSystem is released as a `.uf2`, with its key guide.
 - The badge game, the Pi's and the multiplayer packets (envelope 0xA5) are unchanged since 1.2.0.
 
-## Job 1: release 1.3.0
+## Job 1: release 1.3.0 (done; for the next release the same steps, with its own version and notes)
 1. `git checkout main && git pull`; the tree must be clean.
 2. Install littlefs-python for the Python that runs `make_release.py` (new: the PicoSystem's `.uf2` needs it).
    As before it also needs ReportLab, the DejaVu fonts, pygame, the badge's mpy-cross 1.28 and
