@@ -59,7 +59,10 @@ The pause menu has a line BADGE: VIEW / STATUS for what the badge's screen shows
 
 - While the gamepad is on, the badge's other USB socket is cut off: no `mpremote` until you quit.
 - A gamepad doesn't work at the same time as a keyboard and mouse in a hub.
+- If the HDMI hexpansion is unplugged while you play, the game pauses and the badge says so. Plug it back
+  in and the game returns to the monitor in 2 to 5 seconds, still paused. F leaves instead. A multiplayer match can't pause: it goes on.
 - An SD card in SPI mode can't be used while Ace: HDMI has the monitor.
 - The picture stops for about a quarter of a second now and then, while the badge tidies its memory.
 
-If it can't start, the badge's screen says why: press F to go back.
+If it can't start, the badge's screen says why: press F to go back. Once
+you've put that right, open Ace: HDMI again.
