@@ -71,6 +71,10 @@ def more_memory():
         return None
 
 
+PLUG_MS = 250           # between looks at whether the HDMI hexpansion is still plugged in
+SETTLE_MS = 4500        # after it is plugged in, how long its own app may take to restart it and start the mirror
+AGAIN_MS = 1000         # then between tries
+F_UP_MS = 400           # F is up when it has been quiet this long: held, the badge says "pressed" every 200-300 ms
 VIEW_MS = 250           # between pictures of the rear or front view on the badge's own screen
 _SETTING = __file__.rsplit("/", 1)[0] + "/badge.txt"
 
@@ -207,6 +211,82 @@ class AceCockpit(app.App):
         if self.pads is not None:       # (the first time: once the game has loaded)
             self.pads.start()
 
+    def _slots(self):
+        """The ports with an HDMI hexpansion in, or None if this firmware can't say."""
+        try:
+            from system.hexpansion.util import get_slots_by_vid_pid
+            return get_slots_by_vid_pid(0x1969, 0x4544)
+        except Exception:
+            return None
+
+    def _mirror(self, port):
+        try:
+            import display
+            return bool(display.is_mirror_active(port))
+        except Exception:
+            return False
+
+    def _lost(self):
+        """Has the hexpansion gone? Out and in again quickly counts: its own app has then put the
+        mirror back, on the wires that are being drawn over."""
+        slots = self._slots()
+        return slots is not None and (self.port not in slots or self._mirror(self.port))
+
+    def _unplugged(self):
+        """Let go of the port, and stop the game where it is (not a match: the others play on)."""
+        m, self.monitor = self.monitor, None
+        if m is not None:
+            m._was_mirror = False       # no mirror on an empty port
+            m.close()
+        a = self.real
+        if a.mode == "flight" and a.game is not None and not a.game.over and not a.dueling and not a.paused:
+            a.paused = True             # as the pause button does
+            a.fmenu = 0
+            a.fsub = a.chart = a.d_t = None
+            a.game.looking = True
+
+    async def _no_monitor(self, scheduler):
+        """Until the hexpansion is back and drawn on, or F, or another app is in front."""
+        last = time.ticks_ms()
+        self._f_pressed()
+        self.buttons.clear()
+        up = 0                      # F held to fly faster isn't F to leave: it must be let go first
+        seen = shown = None
+        settle = SETTLE_MS
+        while self.monitor is None and not self.leaving and scheduler.app_is_foregrounded(self):
+            now = time.ticks_ms()
+            ms, last = min(250, time.ticks_diff(now, last)), now
+            slots = self._slots()
+            if slots is not None and not slots:
+                seen, settle = None, SETTLE_MS
+            elif seen is None:
+                seen = now
+            elif time.ticks_diff(now, seen) > settle or (settle == SETTLE_MS and slots and self._mirror(slots[0])):
+                try:
+                    self._open()
+                    break
+                except OSError as e:        # not answering yet
+                    print("Ace: HDMI:", e)
+                    self.monitor = None
+                    seen, settle = now, AGAIN_MS
+            if self.real.dueling:
+                self.pads.poll(ms)
+                self.real.update(ms)
+            if not self._f_pressed():
+                up += ms
+            elif up < F_UP_MS:
+                up = 0
+            else:
+                self.leaving = True
+                self.minimise()
+                break
+            self.page = ("unplugged", seen is not None, bool(self.real.dueling))
+            if self.page != shown:
+                shown = self.page
+                scheduler.render_needed.set()
+            await asyncio.sleep_ms(50)
+        self.real.pad.clear()      # what was pressed meanwhile wasn't for the game
+
     def _labels(self):
         """The gamepad's names for the badge's buttons, or None without one."""
         return self.pads.pads.labels() if self.pads.last else None
@@ -233,6 +313,19 @@ class AceCockpit(app.App):
         self.monitor.show()
 
     async def run(self, render_update):
+        """The game; when it couldn't start, or stopped, the reason stays up until F."""
+        while True:
+            await self._play(render_update)
+            again = False
+            while not again:
+                self.update(50)         # (nothing else calls it: this is the app's own loop)
+                # The badge keeps the app after F, so opening it once more comes back to here: if the
+                # game never started, look again, as what was missing may be there now.
+                again = await render_update() and self.real is None
+            self.error = self.page = None
+            self.ours = {}              # a newer game may have been put on since
+
+    async def _play(self, render_update):
         global GAME
         await render_update()
         try:
@@ -254,8 +347,6 @@ class AceCockpit(app.App):
         finally:
             self._close()
             self._leave()
-        while True:             # the reason stays up until F
-            await render_update()
 
     def frame(self, ms):
         """One frame: the game's update, its drawing, and the picture sent."""
@@ -282,6 +373,7 @@ class AceCockpit(app.App):
         self.real = game
         last = lcd = drawn = time.ticks_ms()
         half = None             # the badge's picture, drawn but not yet shown
+        looked = last
         self.page = None
         await render_update()
         while True:
@@ -300,9 +392,25 @@ class AceCockpit(app.App):
                 while not scheduler.app_is_foregrounded(self):
                     await asyncio.sleep(0.2)
                 self._enter()
-                self._open()
+                try:
+                    self._open()
+                except OSError as e:        # unplugged while another app was in front
+                    print("Ace: HDMI:", e)
+                    self._unplugged()
                 last = time.ticks_ms()
             now = time.ticks_ms()
+            if self.monitor is not None and time.ticks_diff(now, looked) > PLUG_MS:
+                looked = now
+                if self._lost():
+                    self._unplugged()
+            if self.monitor is None:
+                if half is not None:
+                    display.end_frame(half)
+                    half = None
+                await self._no_monitor(scheduler)
+                self.page = None
+                last = time.ticks_ms()
+                continue
             self.frame(min(250, time.ticks_diff(now, last)))
             last = now
             if half is not None:
@@ -331,17 +439,34 @@ class AceCockpit(app.App):
         return ctx
 
     # ---- the badge's own screen ----------------------------------------------------
+    def _f_pressed(self):
+        from events.input import Buttons, BUTTON_TYPES
+        if not hasattr(self, "buttons"):
+            self.buttons = Buttons(self)
+        if self.buttons.get(BUTTON_TYPES["CANCEL"]):
+            self.buttons.clear()
+            return True
+        return False
+
     def update(self, delta):
-        if self.error is not None:
-            from events.input import Buttons, BUTTON_TYPES
-            if not hasattr(self, "buttons"):
-                self.buttons = Buttons(self)
-            if self.buttons.get(BUTTON_TYPES["CANCEL"]):
-                self.buttons.clear()
-                self.minimise()
+        if self.error is not None and self._f_pressed():
+            self.minimise()
 
     def draw(self, ctx):
         ctx.save()
+        if self.error is None and self.page is not None and self.page[0] == "unplugged":
+            _, back, match = self.page
+            ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+            ctx.text_align = ctx.CENTER
+            for y, size, rgb, s in ((-50, 22, (1, 0.85, 0.2), "HDMI found" if back else "HDMI unplugged"),
+                                    (-10, 16, (1, 1, 1), "Starting..." if back else "Plug it back in"),
+                                    (14, 16, (1, 1, 1), "The match goes on" if match else "to play on"),
+                                    (85, 15, (0.6, 0.6, 0.6), "F: leave")):
+                if not (back and s == "to play on"):
+                    ctx.font_size = size
+                    ctx.rgb(*rgb).move_to(0, y).text(s)
+            ctx.restore()
+            return
         if self.error is None and self.page is not None:
             if self.page[0] == "view" and self.inside:
                 try:
